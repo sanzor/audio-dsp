@@ -2,19 +2,19 @@ use crate::dispatcher_enum::DispatcherEnum;
 use crate::dispatchers::*;
 use std::collections::HashMap;
 
-pub struct DispatchProvider {
+pub struct DispatchersProvider {
     pub dispatch_map: HashMap<String, DispatcherEnum>,
 }
 
-impl DispatchProvider {
-    pub fn new() -> DispatchProvider {
-        DispatchProvider {
+impl DispatchersProvider {
+    pub fn new() -> DispatchersProvider {
+        DispatchersProvider {
             dispatch_map: Self::create_dispatch_map(),
         }
     }
     fn create_dispatch_map() -> HashMap<String, DispatcherEnum> {
         let mut hash_map: HashMap<String, DispatcherEnum> = HashMap::new();
-        DispatchProvider::populate_dispatchers(&mut hash_map);
+        DispatchersProvider::populate_dispatchers(&mut hash_map);
         return hash_map;
     }
 
