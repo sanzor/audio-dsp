@@ -1,6 +1,7 @@
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::fmt::Display;
-pub enum Command {
+
+use serde::Serialize;
+pub enum DspCommand {
     Load {
         name: Option<String>,
         filename: Option<String>,

@@ -1,15 +1,14 @@
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
-pub struct ListDispatcher {}
+pub(crate) struct ListDispatcher {}
 impl CommandDispatch for ListDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
         let guard = state.read().unwrap();
         let result = match envelope.command {
-            Command::Ls => self.internal_dispatch(&*guard),
+            DspCommand::Ls => self.internal_dispatch(&*guard),
             _ => Err("".to_owned()),
         };
         return result;

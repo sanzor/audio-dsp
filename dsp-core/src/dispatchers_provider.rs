@@ -2,7 +2,7 @@ use crate::dispatcher_enum::DispatcherEnum;
 use crate::dispatchers::*;
 use std::collections::HashMap;
 
-pub struct DispatchersProvider {
+pub(crate) struct DispatchersProvider {
     pub dispatch_map: HashMap<String, DispatcherEnum>,
 }
 

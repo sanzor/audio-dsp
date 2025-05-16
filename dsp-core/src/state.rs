@@ -3,10 +3,10 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use crate::track::{Track, TrackInfo, TrackRef, TrackRefMut};
+use dsp_domain::track::{self, Track, TrackInfo, TrackRef, TrackRefMut};
 
 pub type SharedState = Arc<RwLock<State>>;
-pub struct State {
+pub(crate) struct State {
     tracks: HashMap<String, Track>,
 }
 pub fn create_shared_state() -> SharedState {

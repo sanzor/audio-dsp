@@ -1,11 +1,14 @@
+use dsp_domain::command::CommandResult;
+use dsp_domain::envelope::Envelope;
+
 use crate::dispatchers::{
     CopyDispatcher, DeleteDispatcher, GainDispatcher, HighPassDispatcher, InfoDispatcher,
     ListDispatcher, LoadDispatcher, LowPassDispatcher, NormalizeDispatcher, UploadDispatcher,
 };
 use crate::state::SharedState;
-use crate::{command::CommandResult, command_dispatch::CommandDispatch, envelope::Envelope};
+use crate::{ command_dispatch::CommandDispatch};
 
-pub enum DispatcherEnum {
+pub(crate) enum DispatcherEnum {
     Load(LoadDispatcher),
     Info(InfoDispatcher),
     List(ListDispatcher),

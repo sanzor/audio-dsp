@@ -1,9 +1,9 @@
 use std::sync::mpsc::Sender;
 
-use crate::command::{Command, CommandResult};
+use crate::command::{DspCommand, CommandResult};
 
 pub struct Caller(Sender<CommandResult>);
 pub struct Envelope {
-    pub command: Command,
+    pub command: DspCommand,
     pub from: Option<Caller>,
 }

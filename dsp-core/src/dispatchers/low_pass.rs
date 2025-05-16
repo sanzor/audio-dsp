@@ -1,12 +1,10 @@
 use audiolib::audio_transform::AudioTransformMut;
-
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
-pub struct LowPassDispatcher {}
+pub(crate) struct LowPassDispatcher {}
 
 impl CommandDispatch for LowPassDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
@@ -16,7 +14,7 @@ impl CommandDispatch for LowPassDispatcher {
             .and_then(|mut guard| {
                 let s = &mut *guard;
                 match envelope.command {
-                    Command::LowPass { name, cutoff } => self.internal_dispatch(name, cutoff, s),
+                    DspCommand::LowPass { name, cutoff } => self.internal_dispatch(name, cutoff, s),
                     _ => Err("err".to_string()),
                 }
             });

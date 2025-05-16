@@ -1,13 +1,14 @@
 use audiolib::audio_transform::AudioTransformMut;
-
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
+
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
+
     state::{SharedState, State},
 };
-pub struct NormalizeDispatcher {}
-impl CommandDispatch for NormalizeDispatcher {
+pub(crate) struct HighPassDispatcher {}
+
+impl CommandDispatch for HighPassDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
         let rez = state
             .try_write()
@@ -15,7 +16,7 @@ impl CommandDispatch for NormalizeDispatcher {
             .and_then(|mut guard| {
                 let s = &mut *guard;
                 match envelope.command {
-                    Command::Normalize { name, mode: _ } => self.internal_dispatch(name, s),
+                    DspCommand::HighPass { name, cutoff } => self.internal_dispatch(name, cutoff, s),
                     _ => Err("err".to_string()),
                 }
             });
@@ -23,17 +24,18 @@ impl CommandDispatch for NormalizeDispatcher {
     }
 }
 
-impl NormalizeDispatcher {
+impl HighPassDispatcher {
     fn internal_dispatch(
         &self,
         name: Option<String>,
+        cutoff: f32,
         state: &mut State,
     ) -> Result<CommandResult, String> {
-        let name = name.ok_or("Invalid name for track to perform normalize on")?;
+        let name = name.ok_or("Invalid name for track to high_pass on")?;
         let track_ref = state
             .get_track_ref_mut(&name)
             .ok_or_else(|| "Could not find track ref")?;
-        let _ = track_ref.inner.data.normalize_mut();
+        let _ = track_ref.inner.data.high_pass_mut(cutoff);
         Ok(CommandResult {
             output: format!("Normalize track {} succesful", name),
         })

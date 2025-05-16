@@ -1,10 +1,9 @@
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
-pub struct InfoDispatcher {}
+pub(crate) struct InfoDispatcher {}
 
 impl CommandDispatch for InfoDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
@@ -14,7 +13,7 @@ impl CommandDispatch for InfoDispatcher {
             .and_then(|guard| {
                 let state_ref = &*guard;
                 match envelope.command {
-                    Command::Info { name } => self.internal_dispatch(name, state_ref),
+                    DspCommand::Info { name } => self.internal_dispatch(name, state_ref),
                     _ => Err("".to_owned()),
                 }
             });

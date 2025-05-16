@@ -1,14 +1,12 @@
 use std::path::PathBuf;
+use dsp_domain::{command::{CommandResult, DspCommand}, envelope::Envelope, track::{Track, TrackInfo}};
 
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
-    track::{Track, TrackInfo},
 };
 
-pub struct LoadDispatcher {}
+pub(crate) struct LoadDispatcher {}
 
 impl CommandDispatch for LoadDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
@@ -18,7 +16,7 @@ impl CommandDispatch for LoadDispatcher {
             .and_then(|mut guard| {
                 let state_ref = &mut *guard;
                 match envelope.command {
-                    Command::Load { name, filename } => {
+                    DspCommand::Load { name, filename } => {
                         self.internal_dispatch(name, filename, state_ref)
                     }
                     _ => Err("".to_owned()),

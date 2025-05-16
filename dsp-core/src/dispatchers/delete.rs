@@ -1,17 +1,16 @@
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
-pub struct DeleteDispatcher {}
+pub(crate) struct DeleteDispatcher {}
 
 impl CommandDispatch for DeleteDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
         let mut guard = state.try_write().map_err(|e| e.to_string())?;
         let state = &mut *guard;
         match envelope.command {
-            Command::Delete { name } => self.internal_dispatch(name, state),
+            DspCommand::Delete { name } => self.internal_dispatch(name, state),
             _ => Err("".to_string()),
         }
     }

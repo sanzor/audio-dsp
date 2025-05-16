@@ -1,13 +1,11 @@
 use audiolib::audio_transform::AudioTransformMut;
-
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
 
-pub struct GainDispatcher {}
+pub(crate) struct GainDispatcher {}
 
 impl CommandDispatch for GainDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
@@ -15,7 +13,7 @@ impl CommandDispatch for GainDispatcher {
         let state = &mut *guard;
 
         match envelope.command {
-            Command::Gain { name, gain, mode } => self.internal_dispatch(name, gain, state),
+            DspCommand::Gain { name, gain, mode } => self.internal_dispatch(name, gain, state),
             _ => Err("err".to_string()),
         }
     }

@@ -1,11 +1,11 @@
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
+
 use crate::{
-    command::{Command, CommandResult},
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
     state::{SharedState, State},
 };
 
-pub struct CopyDispatcher {}
+pub(crate) struct CopyDispatcher {}
 
 impl CommandDispatch for CopyDispatcher {
     fn dispatch(&self, envelope: Envelope, state: SharedState) -> Result<CommandResult, String> {
@@ -13,7 +13,7 @@ impl CommandDispatch for CopyDispatcher {
         let state = &mut *guard;
 
         match envelope.command {
-            Command::Copy { name, copy_name } => self.internal_dispatch(name, copy_name, state),
+            DspCommand::Copy { name, copy_name } => self.internal_dispatch(name, copy_name, state),
             _ => Err("Could not perform copy".to_owned()),
         }
     }

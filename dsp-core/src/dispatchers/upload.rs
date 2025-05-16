@@ -1,14 +1,14 @@
 use std::{path::PathBuf, str::FromStr};
-
+use dsp_domain::{command::{DspCommand, CommandResult}, envelope::Envelope};
 use audiolib::audio_parse;
 
 use crate::{
-    command::{Command, CommandResult},
+
     command_dispatch::CommandDispatch,
-    envelope::Envelope,
+
     state::{SharedState, State},
 };
-pub struct UploadDispatcher {}
+pub(crate) struct UploadDispatcher {}
 
 impl UploadDispatcher {
     fn internal_dispatch(
@@ -41,7 +41,7 @@ impl CommandDispatch for UploadDispatcher {
             .and_then(|mut guard| {
                 let state_ref = &mut *guard;
                 match envelope.command {
-                    Command::Upload { name, filename } => {
+                    DspCommand::Upload { name, filename } => {
                         self.internal_dispatch(name, filename, state_ref)
                     }
                     _ => Err("".to_owned()),
