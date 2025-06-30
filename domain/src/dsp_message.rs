@@ -3,17 +3,21 @@ use std::fmt::Display;
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-use crate::tracks_message_result::TracksMessageResult;
-#[derive(clap::Subcommand, Debug, Serialize, Deserialize)]
+use crate::{track::Track, tracks_message_result::TracksMessageResult};
+#[derive(Debug, Serialize, Deserialize)]
 pub enum DspMessage {
     Load {
         user_name: Option<String>,
         track_name: Option<String>,
         filename: Option<String>,
     },
-    Insert {
+    InsertRaw {
         user_name: Option<String>,
         track_payload: Option<String>,
+    },
+    InsertTrack {
+        user_id: String,
+        track: Track,
     },
     Upload {
         user_name: Option<String>,

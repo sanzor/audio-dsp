@@ -17,7 +17,7 @@ impl CommandDispatch for InsertDispatcher {
         state: &mut TracksState,
     ) -> Result<TracksMessageResult, String> {
         match envelope.command {
-            DspMessage::Insert {
+            DspMessage::InsertRaw {
                 user_name,
                 track_payload,
             } => {
