@@ -8,8 +8,7 @@ use std::collections::HashMap;
 use ulid::Ulid;
 
 use crate::{
-    get_all_tracks_result::GetAllTrackInfosResult,
-    tracks_provider::{LocalTrackStoreProvider, TracksProvider},
+    get_all_track_infos_result::GetAllTrackInfosResult, tracks_provider::{LocalTrackStoreProvider, TracksProvider}
 };
 
 impl LocalTrackStoreProvider {

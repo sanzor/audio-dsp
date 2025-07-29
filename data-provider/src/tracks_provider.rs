@@ -6,7 +6,8 @@ use domain::{
 use tokio::sync::Mutex;
 use std::collections::HashMap;
 
-use crate::get_all_tracks_result::GetAllTrackInfosResult;
+use crate::get_all_track_infos_result::GetAllTrackInfosResult;
+
 
 pub struct LocalTrackStoreProvider {
     pub tracks: Mutex<HashMap<String, Track>>,
