@@ -1,13 +1,13 @@
 use actix_web::dev::{Service, ServiceRequest, ServiceResponse, Transform};
 use std::{future::{ready, Ready}, sync::Arc};
 
-use crate::users::user_provider::UserProvider;
+use crate::memberships::memberships_provider::MembershipsProvider;
 
 use super::role_context_middleware_service::RoleContextMiddlewareService;
 
 #[derive(Clone)]
 pub struct RoleContextMiddleware {
-    pub user_provider: Arc<dyn UserProvider>,
+    pub memberships: Arc<dyn MembershipsProvider>,
 }
 
 impl<S, B> Transform<S, ServiceRequest> for RoleContextMiddleware
@@ -25,7 +25,7 @@ where
     fn new_transform(&self, service: S) -> Self::Future {
         ready(Ok(RoleContextMiddlewareService {
             service: std::rc::Rc::new(service),
-            user_provider: Arc::clone(&self.user_provider),
+            memberships: Arc::clone(&self.memberships),
         }))
     }
 }
