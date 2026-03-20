@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { superAdminNavItems, type NavItem } from "../app/routes";
+import { superAdminNavItems } from "../app/routes";
 import { cn } from "@/lib/utils";
 
 export default function AdminSidebar() {
