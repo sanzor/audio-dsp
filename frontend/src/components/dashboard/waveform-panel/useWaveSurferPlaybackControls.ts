@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type WaveSurfer from "wavesurfer.js";
 
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export const PLAYBACK_RATE_PRESETS = [1, 1.5, 2] as const;
 
-export interface WaveSurferPlaybackController {
+export interface WaveSurferPlaybackControls {
   isLoading: boolean;
   error: string | null;
   isPlaying: boolean;
@@ -23,9 +23,9 @@ export interface WaveSurferPlaybackController {
   stepPlaybackRate: (direction: -1 | 1) => void;
 }
 
-export function useWaveSurferPlaybackController(
+export function useWaveSurferPlaybackControls(
   waveRef: RefObject<WaveSurfer | null>,
-): WaveSurferPlaybackController {
+): WaveSurferPlaybackControls {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
