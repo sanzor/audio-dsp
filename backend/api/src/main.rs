@@ -25,8 +25,7 @@ use api::{
         memberships_provider_service::MembershipsProviderService,
     },
     middlewares::{
-        authz::transform_access_middleware::TransformAccessMiddleware, jwt::JwtAuthMiddleware,
-        membership::MembershipMiddleware,
+        jwt::JwtAuthMiddleware, membership::MembershipMiddleware,
         permissions_context::permissions_context_middleware::PermissionsContextMiddleware,
     },
     player::{player_app_data::PlayerAppData, player_service::PlayerService},
@@ -76,14 +75,12 @@ use api::{
     },
     transform_drafts::{
         data_provider::transform_drafts_data_provider_service::PostgresTransformDraftsDataProvider,
-        processor::{build_job_config::BuildJobConfig, processor::Processor},
+        processor::{
+            build_job_config::{BuildJobConfig, CompileUser},
+            processor::Processor,
+        },
         transform_drafts_app_data::TransformDraftsAppData,
         transform_drafts_provider_service::TransformDraftsProviderService,
-    },
-    transform_grants::{
-        data_provider::transform_grants_data_provider_service::PostgresTransformGrantsDataProvider,
-        transform_grants_app_data::TransformGrantsAppData,
-        transform_grants_provider_service::TransformGrantsProviderService,
     },
     transforms::{
         data_provider::transforms_data_provider_service::PostgresTransformsDataProvider,
@@ -378,11 +375,6 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
     > = Arc::new(PostgresTransformsDataProvider::new(pool.clone()));
     let transform_drafts_data_provider: Arc<dyn api::transform_drafts::data_provider::transform_drafts_data_provider::TransformDraftsDataProvider> =
         Arc::new(PostgresTransformDraftsDataProvider::new(pool.clone()));
-    let transform_grants_app_data = TransformGrantsAppData {
-        transform_grants_service: Arc::new(TransformGrantsProviderService::new(Arc::new(
-            PostgresTransformGrantsDataProvider::new(pool.clone()),
-        ))),
-    };
 
     // Path to the transform-sdk crate the generated per-compile Cargo.toml
     // depends on. Defaults to the workspace-relative path for local dev;
@@ -398,7 +390,10 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
     let transform_cargo_target_dir = std::env::var("TRANSFORM_CARGO_TARGET_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::env::temp_dir().join("audio-dsp-cargo-target"));
-    let transform_cargo_home = std::env::var("CARGO_HOME")
+    // TRANSFORM_CARGO_HOME lets the image give compiles their own CARGO_HOME,
+    // writable by the compile user, separate from the toolchain's.
+    let transform_cargo_home = std::env::var("TRANSFORM_CARGO_HOME")
+        .or_else(|_| std::env::var("CARGO_HOME"))
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| {
             std::path::PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/root".to_string()))
@@ -424,7 +419,14 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
         cargo_home: transform_cargo_home,
         compile_timeout: std::time::Duration::from_secs(transform_compile_timeout_secs),
         max_wasm_bytes: transform_max_wasm_bytes,
+        compile_user: CompileUser::from_env()?,
     };
+    match build_job_config.compile_user {
+        Some(user) => tracing::info!(uid = user.uid, gid = user.gid, "transform compiles run as a separate user"),
+        None => tracing::warn!(
+            "TRANSFORM_COMPILE_UID is unset: transform compiles run as the API user and can read its environment and files; dev only"
+        ),
+    }
 
     let transforms_app_data = TransformsAppData {
         transforms_service: Arc::new(TransformsProviderService::new(Arc::clone(
@@ -458,9 +460,6 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
         memberships: Arc::clone(&memberships_service),
     };
     let users_permissions_middleware = PermissionsContextMiddleware::allow_all();
-    let transform_access_middleware = TransformAccessMiddleware {
-        transforms_service: Arc::clone(&transforms_app_data.transforms_service),
-    };
 
     println!("Server running at http://{host}:{port}");
 
@@ -502,7 +501,6 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
             .app_data(web::Data::new(usage_app_data.clone()))
             .app_data(web::Data::new(transforms_app_data.clone()))
             .app_data(web::Data::new(transform_drafts_app_data.clone()))
-            .app_data(web::Data::new(transform_grants_app_data.clone()))
             .app_data(web::Data::new(stored_tracks_app_data.clone()))
             .app_data(web::Data::new(workspace_app_data.clone()))
             .configure(controllers::openapi_controller::init)
@@ -585,14 +583,11 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
             )
             .service(
                 web::scope("/transforms")
-                    .wrap(transform_access_middleware.clone())
                     .wrap(jwt_middleware.clone())
-                    .configure(controllers::transforms_controller::init)
-                    .configure(controllers::transform_grants_controller::init),
+                    .configure(controllers::transforms_controller::init),
             )
             .service(
                 web::scope("/draft_transforms")
-                    .wrap(transform_access_middleware.clone())
                     .wrap(jwt_middleware.clone())
                     .configure(controllers::transform_drafts_controller::init),
             )

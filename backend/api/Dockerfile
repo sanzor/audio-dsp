@@ -54,6 +54,26 @@ RUN cd /opt/transform-sdk && \
     CARGO_TARGET_DIR=/opt/transform-sdk/target cargo build --release --target wasm32-unknown-unknown --offline
 ENV TRANSFORM_BUILD_WORKDIR=/tmp/audio-dsp-builds
 
+# Creator source is attacker-controlled and rustc reads files at compile
+# time, so cargo runs as its own unprivileged user (see build_job_config.rs).
+# The API stays root so it can switch to that uid. A different uid can't read
+# /proc/1/environ (the API's secrets) or anything the API keeps private.
+# The compile user gets its own CARGO_HOME (a copy of the pre-fetched
+# registry) and owns the shared target dir. The toolchain in RUSTUP_HOME and
+# the SDK source stay root-owned and read-only to it.
+# An existing `transform-cargo-target` volume from before this change is
+# root-owned and must be recreated (docker volume rm).
+ARG TRANSFORM_COMPILE_UID=10001
+RUN groupadd --system --gid ${TRANSFORM_COMPILE_UID} transform-builder && \
+    useradd --system --uid ${TRANSFORM_COMPILE_UID} --gid ${TRANSFORM_COMPILE_UID} \
+      --no-create-home --shell /usr/sbin/nologin transform-builder && \
+    mkdir -p /opt/transform-cargo-home && \
+    cp -r /usr/local/cargo/registry /opt/transform-cargo-home/registry && \
+    chown -R transform-builder:transform-builder /opt/transform-cargo-home /opt/transform-sdk/target
+ENV TRANSFORM_CARGO_HOME=/opt/transform-cargo-home
+ENV TRANSFORM_COMPILE_UID=${TRANSFORM_COMPILE_UID}
+ENV TRANSFORM_COMPILE_GID=${TRANSFORM_COMPILE_UID}
+
 WORKDIR /app
 COPY --from=builder /app/target/release/api /usr/local/bin/app
 

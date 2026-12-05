@@ -1,6 +1,6 @@
-import { Handle, Position, type NodeProps } from "reactflow";
+import { Handle, Position } from "reactflow";
 
-export function SinkNode(_: NodeProps) {
+export function SinkNode() {
   return (
     <div
       style={{

@@ -257,10 +257,8 @@ pub struct WorkspaceTransformsResponse {
     pub transforms: Vec<WorkspaceTransformSummaryDto>,
 }
 
-/// Transforms usable inside this workspace: owned by the caller, granted
-/// directly to the caller, or granted to this workspace. Workspace
-/// membership is already verified by `membership_middleware` before this
-/// handler runs.
+/// The caller's Creator drafts. The globally usable published catalog is
+/// served separately by `/transforms/published`.
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/transforms", tag = "Workspaces",
     responses((status = 200, body = WorkspaceTransformsResponse), (status = 403)))]
 #[get("/{workspace_id}/transforms")]
@@ -293,10 +291,9 @@ pub async fn list_workspace_transforms(
     }
 }
 
-/// "The store" — the subset of `list_workspace_transforms` that has
-/// actually been published at least once. This is what the Creator's
-/// composite canvas offers as draggable leaves; an unpublished draft has no
-/// resolvable artifact to instantiate yet.
+/// "The store" — every transform that has been published at least once.
+/// This global catalog is what both Editor and Creator use as draggable
+/// leaves; unpublished drafts are never resolvable runtime artifacts.
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/transforms/published", tag = "Workspaces",
     responses((status = 200, body = WorkspaceTransformsResponse), (status = 403)))]
 #[get("/{workspace_id}/transforms/published")]

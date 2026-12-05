@@ -77,6 +77,7 @@ fn test_config() -> BuildJobConfig {
         cargo_home,
         compile_timeout: Duration::from_secs(120),
         max_wasm_bytes: 5 * 1024 * 1024,
+        compile_user: None,
     }
 }
 
@@ -196,4 +197,27 @@ async fn server_env_does_not_leak_through_compile_error_output() {
         err.contains(LEAK_PROBE_VAR),
         "expected an env!-not-defined error, got: {err}"
     );
+}
+
+/// `env_clear` alone doesn't stop compile-time file reads: rustc can read the
+/// API's own `/proc/<pid>/environ`, which holds the environment it started
+/// with. Both read vectors must be refused before cargo ever runs.
+#[tokio::test]
+#[ignore]
+async fn compile_time_file_reads_of_server_environ_are_refused() {
+    let config = test_config();
+    let environ = format!("/proc/{}/environ", std::process::id());
+    for source in [
+        format!("compile_error!(include_str!({environ:?}));"),
+        format!("#[path = {environ:?}] mod leak;"),
+    ] {
+        let err = compile_transform_source(&config, &source)
+            .await
+            .expect_err("file-reading source must be rejected");
+        assert!(
+            !err.contains("CARGO_MANIFEST_DIR="),
+            "compile output leaked the server environment: {err}"
+        );
+        assert!(err.contains("can't read files"), "unexpected error: {err}");
+    }
 }

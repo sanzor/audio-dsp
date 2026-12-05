@@ -47,7 +47,10 @@ export function TransformsSidebar() {
     }
   }
 
-  const allTransforms = query.data?.pages.flatMap((p) => p.transforms) ?? [];
+  const allTransforms = useMemo(
+    () => query.data?.pages.flatMap((page) => page.transforms) ?? [],
+    [query.data],
+  );
 
   // Merge each row's bucket-3 (published) summary with its resolved bucket-2
   // draft, so a Save-edited name/description shows up here without any

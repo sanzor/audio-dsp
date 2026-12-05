@@ -1,10 +1,7 @@
 use crate::{
     domain::service_error::ServiceError,
     middlewares::{
-        authz::{
-            transform_access_context::TransformAccessContext,
-            transform_authz::{require_access, require_owner},
-        },
+        authz::transform_authz::{require_access, require_owner},
         jwt::jwt_context::JwtContext,
     },
     transforms::{
@@ -76,10 +73,9 @@ pub async fn get_transform(
     jwt: JwtContext,
     path: web::Path<TransformIdPath>,
     app: web::Data<TransformsAppData>,
-    access: TransformAccessContext,
 ) -> HttpResponse {
     let transform_id = path.into_inner().transform_id;
-    if let Err(resp) = require_access(&app, &access, transform_id, &jwt).await {
+    if let Err(resp) = require_access(&app, transform_id, &jwt).await {
         return resp;
     }
     match app.transforms_service.get_transform(transform_id).await {
@@ -96,11 +92,10 @@ pub async fn get_transforms(
     jwt: JwtContext,
     body: web::Json<TransformIdsRequest>,
     app: web::Data<TransformsAppData>,
-    access: TransformAccessContext,
 ) -> HttpResponse {
     let request = body.into_inner();
     for id in &request.ids {
-        if let Err(resp) = require_access(&app, &access, *id, &jwt).await {
+        if let Err(resp) = require_access(&app, *id, &jwt).await {
             return resp;
         }
     }
@@ -120,11 +115,10 @@ pub async fn get_transform_binaries(
     jwt: JwtContext,
     body: web::Json<TransformIdsRequest>,
     app: web::Data<TransformsAppData>,
-    access: TransformAccessContext,
 ) -> HttpResponse {
     let request = body.into_inner();
     for id in &request.ids {
-        if let Err(resp) = require_access(&app, &access, *id, &jwt).await {
+        if let Err(resp) = require_access(&app, *id, &jwt).await {
             return resp;
         }
     }

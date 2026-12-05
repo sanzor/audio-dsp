@@ -1,7 +1,7 @@
 "use client"
 
 import { Plus } from "lucide-react"
-import { NavMain } from "@/components/nav-main"
+import { NavMain } from "./nav-main"
 import { NavUser } from "@/components/nav-user"
 import { TeamSwitcher } from "@/components/team-switcher"
 
@@ -15,14 +15,12 @@ import {
 
 import type { TrackMetaViewModel } from "@/domain/Track/TrackMetaViewModel"
 import { Button } from "../../ui/button"
-import type { OpenedContext, RightClickContext, SelectedContext } from "@/Stores/UIStore"
+import type { RightClickContext } from "@/Stores/UIStore"
 
 export interface AppSidebarProps {
   tracks: TrackMetaViewModel[]
   onAddTrackClick: () => void
   onRightClick: (context: RightClickContext) => void
-  onSelect: (ctx: SelectedContext) => void
-  onOpen: (ctx: OpenedContext) => void;
   user: {
     name: string
     email: string
@@ -39,8 +37,6 @@ export function AppSidebar({
   tracks,
   onAddTrackClick,
   onRightClick,
-  onSelect,
-  onOpen,
   user,
   teams
 }: AppSidebarProps) {
@@ -70,8 +66,6 @@ export function AppSidebar({
         <NavMain
           tracks={tracks}
           onRightClick={onRightClick}
-          onSelect={onSelect}
-          onOpen={onOpen}
         />
       </SidebarContent>
 

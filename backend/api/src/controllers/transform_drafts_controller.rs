@@ -1,12 +1,6 @@
 use crate::{
     domain::service_error::ServiceError,
-    middlewares::{
-        authz::{
-            transform_access_context::TransformAccessContext,
-            transform_draft_authz::{require_access, require_owner},
-        },
-        jwt::jwt_context::JwtContext,
-    },
+    middlewares::{authz::transform_draft_authz::require_owner, jwt::jwt_context::JwtContext},
     transform_drafts::{
         dto::{
             requests::{
@@ -74,10 +68,9 @@ pub async fn get_transform_draft(
     jwt: JwtContext,
     path: web::Path<TransformDraftIdPath>,
     app: web::Data<TransformDraftsAppData>,
-    access: TransformAccessContext,
 ) -> HttpResponse {
     let draft_transform_id = path.into_inner().draft_transform_id;
-    if let Err(resp) = require_access(&app, &access, draft_transform_id, &jwt).await {
+    if let Err(resp) = require_owner(&app, draft_transform_id, &jwt).await {
         return resp;
     }
     match app
@@ -98,11 +91,10 @@ pub async fn get_transform_drafts(
     jwt: JwtContext,
     body: web::Json<TransformDraftIdsRequest>,
     app: web::Data<TransformDraftsAppData>,
-    access: TransformAccessContext,
 ) -> HttpResponse {
     let request = body.into_inner();
     for id in &request.ids {
-        if let Err(resp) = require_access(&app, &access, *id, &jwt).await {
+        if let Err(resp) = require_owner(&app, *id, &jwt).await {
             return resp;
         }
     }
@@ -204,7 +196,8 @@ pub async fn get_primitive_draft_binary(
             Some(wasm) => HttpResponse::Ok()
                 .insert_header(("Content-Type", "application/wasm"))
                 .body(wasm),
-            None => HttpResponse::BadRequest().body("save a successfully compiled draft before previewing"),
+            None => HttpResponse::BadRequest()
+                .body("save a successfully compiled draft before previewing"),
         },
         Err(e) => map_service_error(e),
     }
@@ -249,6 +242,9 @@ pub async fn publish_draft(
     body: web::Json<PublishDraftParams>,
     app: web::Data<TransformDraftsAppData>,
 ) -> HttpResponse {
+    if !jwt.is_admin {
+        return HttpResponse::Forbidden().body("only an admin can publish transforms");
+    }
     let draft_transform_id = path.into_inner().draft_transform_id;
     if let Err(resp) = require_owner(&app, draft_transform_id, &jwt).await {
         return resp;

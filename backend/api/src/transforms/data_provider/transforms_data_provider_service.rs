@@ -110,21 +110,17 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
     async fn get_transforms_for_workspace_and_user(
         &self,
         user_id: UserId,
-        workspace_id: domain::db::WorkspaceId,
+        _workspace_id: domain::db::WorkspaceId,
     ) -> Result<Vec<DbTransform>, DataError> {
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             SELECT DISTINCT {TRANSFORM_ROW_COLUMNS}
             FROM transform t
-            WHERE t.is_default
-               OR t.owner_user_id = $1
-               OR EXISTS (SELECT 1 FROM transform_grants g WHERE g.transform_id = t.transform_id AND g.grantee_user_id = $1)
-               OR EXISTS (SELECT 1 FROM transform_grants g WHERE g.transform_id = t.transform_id AND g.grantee_workspace_id = $2)
+            WHERE t.owner_user_id = $1
             ORDER BY t.created_at DESC
             "#,
         ))
         .bind(user_id)
-        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
 
@@ -133,25 +129,17 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
 
     async fn get_published_transforms_for_workspace_and_user(
         &self,
-        user_id: UserId,
-        workspace_id: domain::db::WorkspaceId,
+        _user_id: UserId,
+        _workspace_id: domain::db::WorkspaceId,
     ) -> Result<Vec<DbTransform>, DataError> {
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             SELECT DISTINCT {TRANSFORM_ROW_COLUMNS}
             FROM transform t
             WHERE t.metadata IS NOT NULL
-              AND (
-                t.is_default
-                OR t.owner_user_id = $1
-                OR EXISTS (SELECT 1 FROM transform_grants g WHERE g.transform_id = t.transform_id AND g.grantee_user_id = $1)
-                OR EXISTS (SELECT 1 FROM transform_grants g WHERE g.transform_id = t.transform_id AND g.grantee_workspace_id = $2)
-              )
             ORDER BY t.created_at DESC
             "#,
         ))
-        .bind(user_id)
-        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
 
@@ -160,7 +148,7 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
 
     async fn get_transform(&self, id: TransformId) -> Result<DbTransform, DataError> {
         let row = sqlx::query_as::<_, DbTransformRow>(&format!(
-            r#"SELECT {TRANSFORM_ROW_COLUMNS} FROM transform t WHERE t.transform_id = $1"#,
+            r#"SELECT {TRANSFORM_ROW_COLUMNS} FROM transform t WHERE t.transform_id = $1 AND t.metadata IS NOT NULL"#,
         ))
         .bind(id)
         .fetch_one(&self.pool)
@@ -178,7 +166,7 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
             r#"
             SELECT {TRANSFORM_ROW_COLUMNS}
             FROM transform t
-            WHERE t.transform_id = ANY($1)
+            WHERE t.transform_id = ANY($1) AND t.metadata IS NOT NULL
             "#,
         ))
         .bind(ids)

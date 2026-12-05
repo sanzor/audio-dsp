@@ -1,6 +1,6 @@
-import { Handle, Position, type NodeProps } from "reactflow";
+import { Handle, Position } from "reactflow";
 
-export function SourceNode(_: NodeProps) {
+export function SourceNode() {
   return (
     <div
       style={{

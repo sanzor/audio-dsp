@@ -44,6 +44,15 @@ function inputPortsOf(transformId: number): TransformPort[] {
     .sort((a, b) => a.port_order - b.port_order);
 }
 
+function orderedParamsForTransform(transformId: number, values: Record<string, number>): number[] {
+  const definition = useTransformStore.getState().definitions.get(transformId);
+  if (!definition) return Object.values(values);
+
+  return [...definition.params]
+    .sort((left, right) => left.param_order - right.param_order)
+    .map((param) => values[param.name] ?? param.default_value);
+}
+
 // Falls back to 1 (today's single-input-port assumption) when the
 // transform's definition hasn't been fetched into the store yet, so a node
 // whose ports simply haven't loaded doesn't get starved of input.
@@ -332,7 +341,7 @@ function buildNodes(
     return {
       nodeId,
       transformId:       node.transformId,
-      params:            Object.values(node.params),
+      params:            orderedParamsForTransform(node.transformId, node.params),
       inputs,
       outputBufferIndex: (hasForwardOut || hasBackOut) ? nodeOutputBuf.get(nodeId)! : -1,
       writesToOutput: !hasForwardOut,

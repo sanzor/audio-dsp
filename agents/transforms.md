@@ -50,6 +50,16 @@ the other:
 
 A save never gets published on its own — this is a deliberate rejection of the earlier "v1 auto-publish-on-success" behavior, and remains true post-0010: a successful Save is not the same claim as "the creator wants this live now."
 
+### Alpha catalog policy
+
+- Only a SuperAdmin may publish a draft.
+- Every published transform is part of one global catalog. Any authenticated
+  user may discover it, resolve its definition, fetch its binary, and use it
+  in Creator or Editor.
+- Drafts and their preview binaries remain owner-only. The older grants and
+  ownership tables are dormant implementation detail for a future lease or
+  entitlement model; they do not filter catalog reads in this alpha.
+
 ### Bucket 2 — Save (primitive: compiles inline)
 
 As of `agents/decisions/0011-transform-draft-api-reshape.md`, both draft

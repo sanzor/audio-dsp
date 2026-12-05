@@ -15,12 +15,9 @@ pub trait TransformsDataProvider: Send + Sync {
         offset: i64,
         limit: i64,
     ) -> Result<(Vec<DbTransform>, i64), DataError>;
-    /// Catalog for one workspace — default transforms, caller-owned
-    /// transforms, and transforms granted directly to the caller or workspace.
-    /// Includes drafts that have never been published (a `transform` row
-    /// exists from the moment its draft is created, `metadata`/
-    /// `wasm_bytecode` NULL until the first publish) — this is the Creator's
-    /// browse/select/edit/delete list, which needs to reach those too.
+    /// The caller's own Creator drafts, including transforms that have never
+    /// been published. The shared published catalog is exposed separately by
+    /// `get_published_transforms_for_workspace_and_user`.
     async fn get_transforms_for_workspace_and_user(
         &self,
         user_id: UserId,
