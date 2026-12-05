@@ -42,6 +42,12 @@ impl StubTracksProvider {
     }
 }
 
+impl Default for StubTracksProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[async_trait::async_trait]
 impl TracksProvider for StubTracksProvider {
     async fn get_track(&self, track_id: &ProviderTrackId) -> Result<DbTrack, String> {
@@ -141,6 +147,12 @@ impl StubRegionSetsProvider {
     }
 }
 
+impl Default for StubRegionSetsProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[async_trait::async_trait]
 impl RegionSetsProvider for StubRegionSetsProvider {
     async fn create_region_set(
@@ -229,7 +241,7 @@ impl RegionSetsProvider for StubRegionSetsProvider {
         let region_id = self.next_region_id.fetch_add(1, Ordering::Relaxed);
         let region = DbRegion {
             region_id,
-            region_set_id: params.region_set_id.clone(),
+            region_set_id: params.region_set_id,
             name: params.name,
             start_time_seconds: params.start_time,
             end_time_seconds: params.end_time,
@@ -275,7 +287,7 @@ impl RegionSetsProvider for StubRegionSetsProvider {
         let region_id = self.next_region_id.fetch_add(1, Ordering::Relaxed);
         let region = DbRegion {
             region_id,
-            region_set_id: params.destination_region_set_id.clone(),
+            region_set_id: params.destination_region_set_id,
             name: params.region_copy_name,
             start_time_seconds: source.start_time_seconds,
             end_time_seconds: source.end_time_seconds,

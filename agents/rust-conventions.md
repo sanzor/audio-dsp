@@ -23,6 +23,7 @@ Applies to all Rust code in `backend/`. These are style/structure rules a review
 ## File organization
 
 - Tests live in their own file (e.g. `foo.rs` + `foo_tests.rs`, or a `tests/` submodule file), not inline `#[cfg(test)] mod tests { ... }` blocks inside the implementation file.
+- Never use `mod.rs`. A module named `foo` lives in `foo.rs`; if it has children, they live in `foo/` and `foo.rs` is the façade that declares internal modules and intentionally re-exports its public API. `lib.rs` exposes only the crate's top-level façades.
 - One DTO per file.
 - Database DTOs (the ones mapping directly to a table row, typically named `Db<Something>`) must declare a type alias for each primary/foreign key column instead of using a bare `i32`/`i64`/`Uuid`, e.g.:
   ```rust
