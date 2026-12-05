@@ -128,7 +128,11 @@ WASM compilation is a backend concern. The creator frontend submits source and p
 
 That remains true even when source is AI-generated inside the creator UI. AI-assisted authoring changes how source is produced, not how compilation works.
 
-After a transform is successfully compiled and published, it becomes part of the editor-side transform catalog.
+After a transform is successfully compiled and published by a SuperAdmin, it
+becomes part of the global editor-side transform catalog. Every authenticated
+user may discover, resolve, download, and use that published artifact in both
+Creator and Editor. Drafts remain private to their creator; grants, leases,
+and paid entitlements are deliberately deferred.
 The editor may fetch those published binaries and cache them locally for runtime use, but it does not submit compile jobs or trigger backend compilation.
 
 Creator source compiles against `backend/transform-sdk` — see `agents/transforms.md` for the full ABI, compilation pipeline, and metadata-validation details.

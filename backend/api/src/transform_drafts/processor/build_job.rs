@@ -1,9 +1,12 @@
+use std::os::unix::fs::chown;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use tokio::process::Command;
 
-use crate::transform_drafts::processor::build_job_config::BuildJobConfig;
+use crate::transform_drafts::processor::build_job_config::{BuildJobConfig, CompileUser};
+use crate::transform_drafts::processor::source_guard::reject_filesystem_access;
 
 /// Compiler output (stdout+stderr combined) is capped before being stored as
 /// a save's rejection message — rustc diagnostics can be enormous, and this
@@ -29,9 +32,6 @@ fn next_job_id(prefix: &str) -> String {
     )
 }
 
-/// Config for the subprocess Rust->wasm32 build. All paths/limits are backend
-/// operator settings, never user-controlled.
-
 /// Writes `source_code` as a creator transform's `src/lib.rs` plus a
 /// backend-authored `Cargo.toml` (the user has no way to add dependencies)
 /// into a fresh job directory, and removes that directory again once `run`
@@ -45,6 +45,8 @@ async fn with_job_dir<T>(
     source_code: &str,
     run: impl AsyncFnOnce(&BuildJobConfig, &std::path::Path) -> Result<T, String>,
 ) -> Result<T, String> {
+    reject_filesystem_access(source_code)?;
+
     let job_dir = config.build_workdir.join(job_id);
     let src_dir = job_dir.join("src");
 
@@ -55,7 +57,11 @@ async fn with_job_dir<T>(
     let cargo_toml = generate_cargo_toml(&config.sdk_path);
     let write_result = async {
         tokio::fs::write(job_dir.join("Cargo.toml"), cargo_toml).await?;
-        tokio::fs::write(job_dir.join("src").join("lib.rs"), source_code).await
+        tokio::fs::write(src_dir.join("lib.rs"), source_code).await?;
+        match config.compile_user {
+            Some(user) => hand_job_dir_to(user, &job_dir).await,
+            None => Ok(()),
+        }
     }
     .await;
 
@@ -68,6 +74,25 @@ async fn with_job_dir<T>(
         tracing::warn!(job_id, error = %e, "failed to clean up build job directory");
     }
     result
+}
+
+/// cargo writes `Cargo.lock` into the job dir, so the compile user must own
+/// it. Only the per-job dir is chowned; the API keeps ownership of
+/// `build_workdir` itself.
+async fn hand_job_dir_to(user: CompileUser, job_dir: &Path) -> std::io::Result<()> {
+    let paths = [
+        job_dir.to_path_buf(),
+        job_dir.join("Cargo.toml"),
+        job_dir.join("src"),
+        job_dir.join("src").join("lib.rs"),
+    ];
+    tokio::task::spawn_blocking(move || {
+        paths
+            .iter()
+            .try_for_each(|path| chown(path, Some(user.uid), Some(user.gid)))
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 /// Compiles `source_code` as a creator transform's `src/lib.rs` against the
@@ -177,6 +202,13 @@ async fn run_cargo(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // Applied in the child between fork and exec. When the parent is root,
+    // std also drops supplementary groups before setuid.
+    // HOME points at the job dir so nothing in the toolchain goes looking in
+    // the API user's home, which the compile user can't read anyway.
+    if let Some(user) = config.compile_user {
+        command.uid(user.uid).gid(user.gid).env("HOME", job_dir);
+    }
 
     let child = command
         .spawn()

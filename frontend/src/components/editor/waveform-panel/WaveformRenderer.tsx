@@ -105,7 +105,7 @@ export function WaveformRenderer({
             (regionId) => onRegionDetailsRef.current?.(regionId),
             (regionId) => onRegionSelectRef.current?.(regionId),
             (time) => seekToTimeRef.current(time),
-            async (updatedRegion, side) => {
+            async (updatedRegion) => {
                 const currentRegionSet = regionSetRef.current;
                 if (!currentRegionSet?.regions) return;
                 const editingBounds = editingRegionBoundsRef.current;
@@ -130,7 +130,7 @@ export function WaveformRenderer({
                     updatedRegion.end,
                     currentRegionSet.regions,
                     waveform.getDuration(),
-                    side,
+                    undefined,
                 );
 
                 if (clamped.start !== updatedRegion.start || clamped.end !== updatedRegion.end) {

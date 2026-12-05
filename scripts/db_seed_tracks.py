@@ -376,6 +376,18 @@ LIMIT 1;
         ensure_default_graph_for_region(int(region_id))
 
 
+def seed_is_available(seed: dict[str, object]) -> bool:
+    # samples/ is untracked (local-only audio), so a fresh clone has none of
+    # these files. Those seeds are skipped rather than failing the run.
+    source_path = seed.get("source_path")
+    if not source_path:
+        return True
+    if (ROOT_DIR / str(source_path)).is_file():
+        return True
+    print(f"Skipping seed '{seed['name']}': local sample not found at {source_path}")
+    return False
+
+
 def track_payload_for_seed(seed: dict[str, object]) -> tuple[bytes, str, float]:
     duration_seconds = float(seed["duration_seconds"])
     source_path = seed.get("source_path")
@@ -468,9 +480,10 @@ WHERE NOT EXISTS (
 def main() -> None:
     ensure_seed_users_exist()
     use_track_storage = has_track_storage_table()
-    for track_seed in TRACK_SEEDS:
+    seeds = [seed for seed in TRACK_SEEDS if seed_is_available(seed)]
+    for track_seed in seeds:
         upsert_track(track_seed, use_track_storage)
-    print(f"Seeded {len(TRACK_SEEDS)} canonical tracks across all seed workspaces.")
+    print(f"Seeded {len(seeds)} canonical tracks across all seed workspaces.")
 
 
 if __name__ == "__main__":

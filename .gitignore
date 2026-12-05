@@ -11,3 +11,11 @@
 frt/*
 frontend/node_modules/*
 /temp/
+
+# Local-only audio. Never commit copyrighted music; db_seed_tracks.py skips
+# any samples/ file that isn't present.
+/samples/
+__pycache__/
+*.pyc
+desktop.ini
+/code.html

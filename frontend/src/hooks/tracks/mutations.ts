@@ -30,7 +30,8 @@ export const normalizeTrackWithCascade = (trackApi: TrackMeta): NormalizedTrackM
     regionSetsIds.push(regionSet.id);
   }
 
-  const { regionSets: _regionSets, ...rest } = trackApi;
+  const { regionSets, ...rest } = trackApi;
+  void regionSets;
   return { ...rest, region_sets_ids: regionSetsIds };
 };
 

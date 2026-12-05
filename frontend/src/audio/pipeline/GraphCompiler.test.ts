@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { useTransformStore } from "@/Stores/TransformStore";
 import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
 import {
+  compileGraph,
   process as compileGraphInput,
   inputPortCountOf,
   inputPortIndexByName,
@@ -190,6 +191,40 @@ describe("GraphCompiler cycle handling (composite preview call path)", () => {
     const node3 = result.graph.executionOrder.find((n) => n.nodeId === 3)!;
     expect(node3.outputBufferIndex).toBe(-1);
     expect(node3.writesToOutput).toBe(true);
+  });
+});
+
+describe("GraphCompiler parameter order", () => {
+  it("uses metadata order rather than object insertion order", () => {
+    useTransformStore.getState().clear();
+    useTransformStore.getState().upsertDefinition({
+      ...singleIoDefinition(10),
+      params: [
+        { param_id: 1, name: "drive", param_order: 1, default_value: 0.5 },
+        { param_id: 2, name: "mix", param_order: 0, default_value: 1 },
+      ],
+    });
+
+    const graph = {
+      id: 1,
+      regionId: 1,
+      name: "ordered params",
+      nodes: new Map([[1, {
+        id: 1,
+        transformId: 10,
+        position: { x: 0, y: 0 },
+        params: { drive: 0.8, mix: 0.25 },
+        binary: null,
+        binaryStatus: "idle" as const,
+        binaryError: null,
+      }]]),
+      edges: new Map(),
+      isDirty: false,
+      enabled: true,
+    };
+
+    const compiled = compileGraph(graph);
+    expect(compiled?.executionOrder[0].params).toEqual([0.25, 0.8]);
   });
 });
 

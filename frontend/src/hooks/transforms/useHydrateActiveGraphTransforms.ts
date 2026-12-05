@@ -10,7 +10,6 @@ export function useHydrateActiveGraphTransforms(): void {
   const activeGraph = useGraphStore((state) =>
     activeGraphId != null ? state.graphs.get(activeGraphId) : undefined
   );
-  const activeGraphVersion = activeGraph?.updatedAt?.getTime() ?? 0;
   const definitions = useTransformStore((state) => state.definitions);
   const upsertDefinitions = useTransformStore((state) => state.upsertDefinitions);
 
@@ -23,7 +22,7 @@ export function useHydrateActiveGraphTransforms(): void {
           .filter((id): id is number => id != null)
       )
     );
-  }, [activeGraph, activeGraphVersion]);
+  }, [activeGraph]);
 
   usePreloadBinaries(transformIds);
 

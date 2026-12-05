@@ -212,7 +212,7 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         }
 
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
-            r#"SELECT {TRANSFORM_ROW_COLUMNS_BARE} FROM transform WHERE transform_id = ANY($1)"#,
+            r#"SELECT {TRANSFORM_ROW_COLUMNS_BARE} FROM transform WHERE transform_id = ANY($1) AND metadata IS NOT NULL"#,
         ))
         .bind(ids)
         .fetch_all(&self.pool)
@@ -289,7 +289,7 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         let row = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             UPDATE transform
-            SET name = $2, description = $3, metadata = $4
+            SET name = $2, description = $3, metadata = $4, is_default = true
             WHERE transform_id = $1
             RETURNING {TRANSFORM_ROW_COLUMNS_BARE}
             "#,
@@ -316,7 +316,7 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         let row = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             UPDATE transform
-            SET name = $2, description = $3, source_code = $4, wasm_bytecode = $5, metadata = $6
+            SET name = $2, description = $3, source_code = $4, wasm_bytecode = $5, metadata = $6, is_default = true
             WHERE transform_id = $1
             RETURNING {TRANSFORM_ROW_COLUMNS_BARE}
             "#,

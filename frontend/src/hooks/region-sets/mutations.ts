@@ -43,7 +43,8 @@ export const normalizeRegionSetWithCascade = (regionSetApi: RegionSetCacheShape)
     regionIds.push(...normalizedRegions.map((region) => region.regionId));
   }
 
-  const { regions: _regions, ...rest } = regionSetApi;
+  const { regions, ...rest } = regionSetApi;
+  void regions;
   return { ...rest, region_ids: regionIds };
 };
 

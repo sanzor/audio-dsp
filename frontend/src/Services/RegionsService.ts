@@ -84,11 +84,13 @@ export interface RemoveRegionResult {
   regionSet: TrackRegionSet;
 }
 
-export function apiGetRegion(_regionId: number): Promise<TrackRegion> {
+export function apiGetRegion(regionId: number): Promise<TrackRegion> {
+  void regionId;
   throw new Error("apiGetRegion is not implemented by the backend");
 }
 
-export function apiGetRegionsForRegionSet(_regionSetId: number): Promise<GetRegionsForRegionSetResult> {
+export function apiGetRegionsForRegionSet(regionSetId: number): Promise<GetRegionsForRegionSetResult> {
+  void regionSetId;
   throw new Error("apiGetRegionsForRegionSet is not implemented by the backend");
 }
 

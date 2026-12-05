@@ -12,7 +12,7 @@ export function createWaveFormPlayer(
   onRegionDetails?: (regionId: number) => void,
   onRegionSelect?: (regionId: number) => void,
   onRegionSeek?: (time: number) => void,
-  onRegionUpdated?: (region: Region, side?: "start" | "end") => Promise<void> | void,
+  onRegionUpdated?: (region: Region) => Promise<void> | void,
 ): { wave: WaveSurfer; regions: RegionsPlugin } {
   let activeRegion: Region | null = null;
   const regions = RegionsPlugin.create();
@@ -80,8 +80,8 @@ export function createWaveFormPlayer(
     onRegionDetails?.(Number(region.id));
   });
 
-  regions.on("region-updated", (region, side) => {
-    void onRegionUpdated?.(region, side);
+  regions.on("region-updated", (region) => {
+    void onRegionUpdated?.(region);
   });
 
   wave.on("interaction", () => {

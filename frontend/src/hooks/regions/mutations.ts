@@ -37,7 +37,8 @@ export const normalizeRegionSetWithCascade = (regionSetApi: TrackRegionSet): Nor
 
   replaceRegionsBySetId(regionSetApi.id, normalizedRegions);
 
-  const { regions: _regions, ...rest } = regionSetApi;
+  const { regions, ...rest } = regionSetApi;
+  void regions;
   return { ...rest, region_ids: regionIds };
 };
 

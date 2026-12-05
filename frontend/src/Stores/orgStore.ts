@@ -31,7 +31,10 @@ export const useOrgStore = create<OrgState>()(
       name: "vigul-org-storage",
       version: 3,
       migrate: (persistedState, version) => {
-        const state = persistedState as any;
+        const state = persistedState as {
+          memberships?: unknown;
+          activeMembership?: (Partial<MembershipDTO> & { role_name?: unknown }) | null;
+        };
         if (version < 2) {
           delete state?.memberships;
           const active = state?.activeMembership;

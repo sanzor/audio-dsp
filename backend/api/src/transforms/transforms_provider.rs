@@ -15,7 +15,7 @@ pub trait TransformsProvider: Send + Sync {
         offset: i64,
         limit: i64,
     ) -> Result<(Vec<DbTransform>, i64), ServiceError>;
-    /// Catalog for one workspace — see `TransformsDataProvider::list_transforms_for_workspace_and_user`.
+    /// The caller's Creator drafts — see `TransformsDataProvider::get_transforms_for_workspace_and_user`.
     async fn get_transforms_for_workspace_and_user(
         &self,
         user_id: UserId,
