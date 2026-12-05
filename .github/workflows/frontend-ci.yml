@@ -1,0 +1,23 @@
+name: Frontend CI
+
+on:
+  workflow_call:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: cd frontend && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: false
+          tags: audio-dsp-web:ci

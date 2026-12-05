@@ -1,9 +1,10 @@
 pub mod audio_player_actor;
 pub mod region_sets;
+#[cfg(test)]
+pub mod tests;
 pub mod tracks;
 #[cfg(test)]
-#[path = "tests/mod.rs"]
-pub mod user_actor_test;
+pub use tests as user_actor_test;
 
 #[derive(Debug)]
 pub enum AudioPlayerInternalMessage {

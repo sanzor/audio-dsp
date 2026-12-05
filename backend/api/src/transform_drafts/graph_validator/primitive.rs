@@ -5,7 +5,7 @@ use super::node_position::NodePosition;
 
 /// A node referencing an already-published primitive transform by
 /// `transform_id`, resolved to its real ports (`build_node_ports` in
-/// `mod.rs` rejects `transform_id` resolving to anything but a primitive).
+/// the parent module rejects `transform_id` resolving to anything but a primitive).
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Primitive {
     pub node_id: i64,
