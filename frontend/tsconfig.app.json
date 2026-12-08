@@ -32,7 +32,6 @@
   "include": ["src"],
   "exclude": [
     "src/hooks/auth/**",
-    "src/components/layout/admin/**",
-    "src/components/layout/ModeSwitcher.tsx"
+    "src/components/layout/admin/**"
   ]
 }
