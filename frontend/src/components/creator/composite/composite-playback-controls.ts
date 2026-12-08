@@ -42,16 +42,17 @@ export function useCompositePlaybackControls(transformId: number) {
       (e) => enabledIds.has(e.from_node_id) && enabledIds.has(e.to_node_id)
     );
 
+    const definitions = useTransformStore.getState().definitions;
     const graphInput: GraphInput = {
       nodes: new Map(
         nodes.map((n) => {
-          const params = [...(useTransformStore.getState().definitions.get(n.transform_id)?.params ?? [])]
+          const params = [...(definitions.get(n.transform_id)?.params ?? [])]
             .sort((a, b) => a.param_order - b.param_order)
             .reduce<Record<string, number>>((acc, p) => {
               acc[p.name] = p.default_value;
               return acc;
             }, {});
-          return [n.node_id, { id: n.node_id, transformId: n.transform_id, params, inputPortCount: inputPortCountOf(n.transform_id) }];
+          return [n.node_id, { id: n.node_id, transformId: n.transform_id, params, inputPortCount: inputPortCountOf(definitions, n.transform_id) }];
         })
       ),
       edges: new Map(
@@ -63,14 +64,14 @@ export function useCompositePlaybackControls(transformId: number) {
               id: i,
               fromNodeId: e.from_node_id,
               toNodeId: e.to_node_id,
-              toPortIndex: toTransformId != null ? inputPortIndexByName(toTransformId, e.to_port) : 0,
+              toPortIndex: toTransformId != null ? inputPortIndexByName(definitions, toTransformId, e.to_port) : 0,
             },
           ];
         })
       ),
     };
 
-    const result = compileGraphInput(graphInput);
+    const result = compileGraphInput(graphInput, definitions);
     if (!result.ok) return;
 
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];

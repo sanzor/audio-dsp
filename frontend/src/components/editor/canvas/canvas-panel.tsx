@@ -472,7 +472,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
             const appliedLive =
               transformId != null &&
               definitions.has(transformId) &&
-              workletController.updateParams(nodeId, orderedParamsForTransform(transformId, params));
+              workletController.updateParams(nodeId, orderedParamsForTransform(definitions, transformId, params));
             if (!appliedLive) compileNow(updatedNodes);
             handleSave(updatedNodes, { recompile: false });
           }}

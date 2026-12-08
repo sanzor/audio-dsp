@@ -3,6 +3,7 @@ import type { Edge as RFEdge, Node as RFNode } from "reactflow"
 import { useGraphBinaries } from "@/hooks/transforms/queries"
 import { runPipeline, type CompileGraphResult } from "@/audio/pipeline/runPipeline"
 import { useAudioEffectsStore, type RuntimeStatus } from "@/Stores/AudioEffectsStore"
+import { useTransformStore } from "@/Stores/TransformStore"
 import { useWorkletStore } from "@/Stores/WorkletStore"
 
 function getRuntimeStatus(result: CompileGraphResult): RuntimeStatus {
@@ -34,15 +35,17 @@ export function useGraphCompiler(
   edges: RFEdge[],
 ): { compileNow: (nodesOverride?: RFNode[]) => CompileGraphResult } {
   const binaries = useGraphBinaries(nodes)
+  const definitions = useTransformStore((s) => s.definitions)
 
   const compileNow = useCallback((nodesOverride?: RFNode[]): CompileGraphResult => {
     const result = runPipeline({
       graphParams: { graphId, nodes: nodesOverride ?? nodes, edges },
       binaries,
+      definitions,
     })
     saveCompileResult(result)
     return result
-  }, [graphId, nodes, edges, binaries])
+  }, [graphId, nodes, edges, binaries, definitions])
 
   return { compileNow }
 }

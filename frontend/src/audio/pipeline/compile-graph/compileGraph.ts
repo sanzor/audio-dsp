@@ -1,5 +1,5 @@
-import { compileActiveGraph, type CompileResult } from "@/audio/pipeline/GraphCompiler";
-import type { ActiveGraph } from "@/Stores/ActiveGraphState";
+import { compileActiveGraph, type CompileResult, type TransformDefinitions } from "@/audio/pipeline/GraphCompiler";
+import type { ActiveGraph } from "@/domain/ActiveGraph";
 import type { CompiledGraph } from "./compiledGraph";
 
 export interface CompiledGraphResult {
@@ -11,9 +11,9 @@ export interface CompiledGraphResult {
   graphId?: number | null;
 }
 
-export function compileGraph(graph: ActiveGraph): CompileResult {
+export function compileGraph(graph: ActiveGraph, definitions: TransformDefinitions): CompileResult {
   try {
-    return compileActiveGraph(graph)
+    return compileActiveGraph(graph, definitions)
   } catch (error) {
     return { ok: false, reason: "invalid_graph", detail: `Compile failed: ${String(error)}` }
   }
