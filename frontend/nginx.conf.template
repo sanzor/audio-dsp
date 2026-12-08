@@ -4,10 +4,15 @@ server {
   root /usr/share/nginx/html;
   index index.html;
 
+  # The app is built with VITE_API_BASE_URL=/api, but the backend serves its
+  # routes at the root (/auth, /v1/...). The trailing slash on proxy_pass
+  # strips the /api prefix.
   location /api/ {
-    proxy_pass ${API_UPSTREAM};
+    proxy_pass ${API_UPSTREAM}/;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
   }
@@ -15,4 +20,9 @@ server {
   location / {
     try_files $uri $uri/ /index.html;
   }
+}
+
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
 }

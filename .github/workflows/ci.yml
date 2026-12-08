@@ -23,3 +23,34 @@ jobs:
     steps:
       - run: test "${{ needs.frontend.result }}" = success
       - run: test "${{ needs.backend.result }}" = success
+
+  # A push to main is the release event: images are published only after
+  # every gate above has passed. Branch pushes stop at `quality`.
+  publish-images:
+    needs: quality
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      API_IMAGE: ghcr.io/${{ github.repository }}
+      WEB_IMAGE: ghcr.io/${{ github.repository }}-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/api/Dockerfile
+          push: true
+          tags: ${{ env.API_IMAGE }}:${{ github.sha }},${{ env.API_IMAGE }}:main
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: ${{ env.WEB_IMAGE }}:${{ github.sha }},${{ env.WEB_IMAGE }}:main

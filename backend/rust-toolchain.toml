@@ -1,2 +1,7 @@
 [toolchain]
 channel = "1.90.0"
+# Listed here so rustup installs them for the pinned toolchain wherever cargo
+# runs (CI, Docker, local). Without these, CI installs them for `stable`
+# while cargo in backend/ switches to 1.90.0 and can't find them.
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
