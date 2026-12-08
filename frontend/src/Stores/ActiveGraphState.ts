@@ -30,12 +30,24 @@ export interface ActiveEdge {
   toPortId: number;
 }
 
+// An edge from the graph's Source node: raw pipeline audio routed into one
+// input port of a transform node (any port, program or sidechain).
+export interface ActiveRawInputEdge {
+  id: number;
+  toNodeId: number;
+  toPortId: number;
+}
+
 export interface ActiveGraph {
   id: number | null;                   // null = not yet saved to backend
   regionId: number | null;
   name: string;
   nodes: Map<number, ActiveNode>;
   edges: Map<number, ActiveEdge>;
+  // Present for editor-built graphs, where the Source node's edges say which
+  // port receives raw input. Absent = legacy behavior (raw audio feeds port 0
+  // of every node with no incoming edge).
+  rawInputEdges?: ActiveRawInputEdge[];
   isDirty: boolean;
   enabled: boolean;                    // whether audio routes through the graph on play
 }

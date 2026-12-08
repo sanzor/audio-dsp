@@ -158,6 +158,12 @@ The same rule applies to an agentic editor flow. The AI may inspect the availabl
 - create explicit graph edits
 - persist through the same graph save path as manual UI actions
 
+### Ports in editor graphs
+
+Editor transform nodes (`components/editor/canvas/transform-node.tsx`) expose one target handle per input port (`in-<port_id>`, ordered by `port_order`, sidechain styled differently) and one source handle per output port (`out-<port_id>`). The ids are persisted in `graph_state` edges as `fromPortId` / `toPortId` (`GraphController.handleSaveGraph`); older edges with no port are attached to the transform's first program input port once its definition is known (`canvas-connections.ts`). A port with `cardinality: single` accepts one incoming edge; duplicates are judged by handle pair.
+
+`buildRuntimeGraph` keeps the real port ids and turns Source-node edges into `ActiveGraph.rawInputEdges` (raw pipeline audio into the port the edge targets, program or sidechain). `GraphCompiler.compileActiveGraph` resolves port ids against the transform definitions: an unknown port fails the compile, an unwired `program` port fails with "<name>: main input not connected.", and an unwired `sidechain` port stays silent. `GraphInput` nodes without `inputPorts` / `rawInputPortIndexes` (the Creator composite preview) keep the legacy rules (no program-port check; raw audio on port 0 of nodes with no forward incoming edge).
+
 ## Runtime and audio layers
 
 Audio runtime concerns currently span:

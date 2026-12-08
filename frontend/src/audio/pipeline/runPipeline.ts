@@ -4,6 +4,7 @@ import { resolveBinaries } from "./resolve-binaries/resolveBinaries"
 import type { CompiledGraphResult } from "./compile-graph/compileGraph"
 import type { PipelineErrorResult } from "./pipelineErrorResult"
 import { validateGraph } from "./validateRuntimeGraph"
+import { errorResult } from "./pipelineErrorResult"
 import type { RunPipelineParams } from "./RunPipelineParams"
 
 
@@ -26,8 +27,17 @@ export function runPipeline(
   const validated = validateGraph(runtimeGraph)
   if (!validated.ok) return validated
 
-  const compiled = compileGraph(validated.value.graph)
-  if (!compiled) return { ok: false, reason: "compile_failed", detail: "Compile failed.", transformIds: validated.value.transformIds }
+  const compileResult = compileGraph(validated.value.graph)
+  if (!compileResult.ok) {
+    const { transformIds } = validated.value
+    if (compileResult.reason === "empty_graph") return errorResult("empty_graph", "No transform nodes.", transformIds)
+    return errorResult(
+      compileResult.reason === "missing_definitions" ? "missing_definitions" : "compile_failed",
+      compileResult.detail,
+      transformIds,
+    )
+  }
+  const compiled = compileResult.graph
 
   const nodeTransformMap = new Map(
     Array.from(validated.value.graph.nodes.entries(), ([nodeId, node]) => [nodeId, node.transformId])

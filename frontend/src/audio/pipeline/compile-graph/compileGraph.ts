@@ -1,4 +1,4 @@
-import { compileGraph as compileActiveGraph } from "@/audio/pipeline/GraphCompiler";
+import { compileActiveGraph, type CompileResult } from "@/audio/pipeline/GraphCompiler";
 import type { ActiveGraph } from "@/Stores/ActiveGraphState";
 import type { CompiledGraph } from "./compiledGraph";
 
@@ -11,10 +11,10 @@ export interface CompiledGraphResult {
   graphId?: number | null;
 }
 
-export function compileGraph(graph: ActiveGraph): CompiledGraph | null {
+export function compileGraph(graph: ActiveGraph): CompileResult {
   try {
-    return compileActiveGraph(graph) ?? null
-  } catch {
-    return null
+    return compileActiveGraph(graph)
+  } catch (error) {
+    return { ok: false, reason: "invalid_graph", detail: `Compile failed: ${String(error)}` }
   }
 }
