@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useTransformStore } from "@/Stores/TransformStore";
 import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
+import type { ActiveGraph, ActiveNode } from "@/Stores/ActiveGraphState";
 import {
   compileGraph,
+  compileActiveGraph,
   process as compileGraphInput,
   inputPortCountOf,
   inputPortIndexByName,
@@ -219,6 +221,8 @@ describe("GraphCompiler parameter order", () => {
         binaryError: null,
       }]]),
       edges: new Map(),
+      // The editor's Source edge feeding the node's main input (port_id 101).
+      rawInputEdges: [{ id: 1, toNodeId: 1, toPortId: 101 }],
       isDirty: false,
       enabled: true,
     };
@@ -290,5 +294,163 @@ describe("generateTransformFunction write-through codegen", () => {
 
     expect(lane.buffers).toHaveLength(0);
     expect(output[0]).toBe(0.5);
+  });
+});
+
+// ─── Editor path: per-port routing (compileActiveGraph) ──────────────────────
+
+// transform 20 = a "compressor": program "in" (port 201), sidechain "key" (202), output (203).
+// transform 21 = a one-input effect: program "in" (211), output (212).
+function twoInputDefinition(): TransformDefinition {
+  return {
+    transform_id: 20,
+    name: "Compressor",
+    kind: "primitive",
+    ports: [
+      { port_id: 201, name: "in", direction: "input", port_order: 0, kind: "program", cardinality: "single" },
+      { port_id: 202, name: "key", direction: "input", port_order: 1, kind: "sidechain", cardinality: "single" },
+      { port_id: 203, name: "out", direction: "output", port_order: 0, kind: "program", cardinality: "single" },
+    ],
+    params: [],
+  };
+}
+
+function oneInputDefinition(): TransformDefinition {
+  return {
+    transform_id: 21,
+    name: "Gain",
+    kind: "primitive",
+    ports: [
+      { port_id: 211, name: "in", direction: "input", port_order: 0, kind: "program", cardinality: "single" },
+      { port_id: 212, name: "out", direction: "output", port_order: 0, kind: "program", cardinality: "single" },
+    ],
+    params: [],
+  };
+}
+
+function activeNode(id: number, transformId: number): ActiveNode {
+  return { id, transformId, position: { x: 0, y: 0 }, params: {}, binary: null, binaryStatus: "idle", binaryError: null };
+}
+
+function activeGraph(
+  nodes: ActiveNode[],
+  edges: { id: number; fromNodeId: number; toNodeId: number; fromPortId: number; toPortId: number }[],
+  rawInputEdges: { id: number; toNodeId: number; toPortId: number }[],
+): ActiveGraph {
+  return {
+    id: 1,
+    regionId: null,
+    name: "g",
+    nodes: new Map(nodes.map((n) => [n.id, n])),
+    edges: new Map(edges.map((e) => [e.id, e])),
+    rawInputEdges,
+    isDirty: false,
+    enabled: true,
+  };
+}
+
+describe("compileActiveGraph per-port routing", () => {
+  beforeEach(() => {
+    useTransformStore.getState().clear();
+    useTransformStore.getState().upsertDefinitions([twoInputDefinition(), oneInputDefinition()]);
+  });
+
+  it("routes each edge to the input port it targets", () => {
+    // gain(1) -> compressor.in ; gain(2) -> compressor.key ; Source -> both gains
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(1, 21), activeNode(2, 21), activeNode(3, 20)],
+      [
+        { id: 10, fromNodeId: 1, toNodeId: 3, fromPortId: 212, toPortId: 201 },
+        { id: 11, fromNodeId: 2, toNodeId: 3, fromPortId: 212, toPortId: 202 },
+      ],
+      [{ id: 20, toNodeId: 1, toPortId: 211 }, { id: 21, toNodeId: 2, toPortId: 211 }],
+    ));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const order = result.graph.executionOrder;
+    const comp = order.find((n) => n.nodeId === 3)!;
+    const g1 = order.find((n) => n.nodeId === 1)!;
+    const g2 = order.find((n) => n.nodeId === 2)!;
+    expect(comp.inputs).toHaveLength(2);
+    expect(comp.inputs[0]).toEqual([{ kind: "buffer", bufferIndex: g1.outputBufferIndex }]);
+    expect(comp.inputs[1]).toEqual([{ kind: "buffer", bufferIndex: g2.outputBufferIndex }]);
+  });
+
+  it("routes raw input to the sidechain port its Source edge targets", () => {
+    // Source -> gain -> compressor.in ; Source -> compressor.key (raw sidechain)
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(1, 21), activeNode(3, 20)],
+      [{ id: 10, fromNodeId: 1, toNodeId: 3, fromPortId: 212, toPortId: 201 }],
+      [{ id: 20, toNodeId: 1, toPortId: 211 }, { id: 21, toNodeId: 3, toPortId: 202 }],
+    ));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const comp = result.graph.executionOrder.find((n) => n.nodeId === 3)!;
+    expect(comp.inputs[0].some((s) => s.kind === "raw")).toBe(false); // main input is NOT fed raw
+    expect(comp.inputs[1]).toEqual([{ kind: "raw" }]);
+    const gain = result.graph.executionOrder.find((n) => n.nodeId === 1)!;
+    expect(gain.inputs[0]).toEqual([{ kind: "raw" }]);
+  });
+
+  it("leaves an unwired sidechain port empty (silence) without failing", () => {
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(3, 20)],
+      [],
+      [{ id: 20, toNodeId: 3, toPortId: 201 }],
+    ));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.graph.executionOrder[0].inputs).toEqual([[{ kind: "raw" }], []]);
+  });
+
+  it("fails when an edge targets a port the transform doesn't have", () => {
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(1, 21), activeNode(3, 20)],
+      [{ id: 10, fromNodeId: 1, toNodeId: 3, fromPortId: 212, toPortId: 999 }],
+      [{ id: 20, toNodeId: 1, toPortId: 211 }],
+    ));
+    expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
+    expect(!result.ok && "detail" in result && result.detail).toContain("Compressor");
+  });
+
+  it("fails when a raw input edge targets an unknown port", () => {
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(1, 21)],
+      [],
+      [{ id: 20, toNodeId: 1, toPortId: -1 }],
+    ));
+    expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
+  });
+
+  it("fails with a readable message when a program port is unwired", () => {
+    // Only the sidechain is wired; the main input has nothing.
+    const result = compileActiveGraph(activeGraph(
+      [activeNode(3, 20)],
+      [],
+      [{ id: 20, toNodeId: 3, toPortId: 202 }],
+    ));
+    expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
+    expect(!result.ok && "detail" in result && result.detail).toBe("Compressor: main input not connected.");
+  });
+
+  it("fails a graph with no Source edge at all (nothing feeds the head node)", () => {
+    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], []));
+    expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
+  });
+
+  it("reports missing definitions as a transient condition, not an invalid graph", () => {
+    useTransformStore.getState().clear();
+    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], [{ id: 1, toNodeId: 1, toPortId: 211 }]));
+    expect(result).toMatchObject({ ok: false, reason: "missing_definitions" });
+  });
+
+  it("keeps the composite preview's legacy raw-to-port-0 rule when no raw ports are given", () => {
+    const result = compileGraphInput({
+      nodes: new Map([[1, { id: 1, transformId: 21, params: {}, inputPortCount: 1 }]]),
+      edges: new Map(),
+    });
+    expect(result.ok && result.graph.executionOrder[0].inputs).toEqual([[{ kind: "raw" }]]);
   });
 });

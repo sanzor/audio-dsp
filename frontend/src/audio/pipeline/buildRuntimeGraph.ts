@@ -1,5 +1,6 @@
 import type { Edge as RFEdge, Node as RFNode } from "reactflow"
-import type { ActiveEdge, ActiveGraph, ActiveNode } from "@/Stores/ActiveGraphState"
+import type { ActiveEdge, ActiveGraph, ActiveNode, ActiveRawInputEdge } from "@/Stores/ActiveGraphState"
+import { parsePortHandle } from "./portHandles"
 
 function toNumericId(raw: string | number): number | null {
   const numeric = Number(raw)
@@ -39,21 +40,39 @@ export function buildRuntimeGraph(
 
   if (runtimeNodes.size === 0) return null
 
+  // A port id of -1 means "no usable port on this edge" (e.g. a legacy edge the
+  // canvas hasn't resolved yet); the compiler rejects it as an unknown port
+  // instead of silently routing it to port 0.
+  const NO_PORT = -1
   const runtimeEdges = new Map<number, ActiveEdge>()
+  const rawInputEdges: ActiveRawInputEdge[] = []
   for (const edge of edges) {
     const edgeId = toNumericId(edge.id)
     const fromNodeId = toNumericId(edge.source)
     const toNodeId = toNumericId(edge.target)
     if (edgeId == null || fromNodeId == null || toNodeId == null) continue
 
-    if (
-      sourceIds.has(fromNodeId) || sinkIds.has(toNodeId) ||
-      sourceIds.has(toNodeId) || sinkIds.has(fromNodeId)
-    ) continue
+    // Edges into the Sink only mark the node as audible; they carry no signal
+    // the compiler needs (a node with no forward consumer already writes to the
+    // output). Nothing leaves the Sink or enters the Source.
+    if (sinkIds.has(toNodeId) || sinkIds.has(fromNodeId) || sourceIds.has(toNodeId)) continue
+    if (!runtimeNodes.has(toNodeId)) continue
 
-    if (!runtimeNodes.has(fromNodeId) || !runtimeNodes.has(toNodeId)) continue
+    const toPortId = parsePortHandle(edge.targetHandle, "in") ?? NO_PORT
 
-    runtimeEdges.set(edgeId, { id: edgeId, fromNodeId, toNodeId, fromPortId: 0, toPortId: 0 })
+    if (sourceIds.has(fromNodeId)) {
+      rawInputEdges.push({ id: edgeId, toNodeId, toPortId })
+      continue
+    }
+    if (!runtimeNodes.has(fromNodeId)) continue
+
+    runtimeEdges.set(edgeId, {
+      id: edgeId,
+      fromNodeId,
+      toNodeId,
+      fromPortId: parsePortHandle(edge.sourceHandle, "out") ?? NO_PORT,
+      toPortId,
+    })
   }
 
   return {
@@ -62,6 +81,7 @@ export function buildRuntimeGraph(
     name: "Live Canvas Graph",
     nodes: runtimeNodes,
     edges: runtimeEdges,
+    rawInputEdges,
     isDirty: false,
     enabled: true,
   }

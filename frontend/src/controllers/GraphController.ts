@@ -4,6 +4,7 @@ import { useUIStore } from "@/Stores/UIStore";
 import { useDeleteGraph, useEditGraph, useSaveGraphState } from "@/hooks/graphs/mutations";
 import { useGraphStore } from "@/Stores/GraphStore";
 import type { Node as RFNode, Edge as RFEdge } from "reactflow";
+import { parsePortHandle } from "@/audio/pipeline/portHandles";
 
 export function useGraphController() {
   // Zustand selectors
@@ -116,6 +117,10 @@ export function useGraphController() {
           id: normalizeId(String(e.id), normalizedEdgeIds),
           fromNodeId: normalizeId(String(e.source), normalizedNodeIds),
           toNodeId: normalizeId(String(e.target), normalizedNodeIds),
+          // Port ids come from the canvas handles (`out-<id>` / `in-<id>`);
+          // null for the Source/Sink nodes' unnamed handles.
+          fromPortId: parsePortHandle(e.sourceHandle, "out"),
+          toPortId: parsePortHandle(e.targetHandle, "in"),
         })),
       };
       await saveGraphStateMutation.mutateAsync({ graphId, state: JSON.stringify(repr) });

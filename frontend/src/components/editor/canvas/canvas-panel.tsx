@@ -26,6 +26,9 @@ import { CanvasToolbar } from "./canvas-toolbar";
 import { useGraphController } from "@/controllers/GraphController";
 import { SourceNode } from "./source-node";
 import { SinkNode } from "./sink-node";
+import { TransformNode } from "./transform-node";
+import { hasUnresolvedEdgePorts, isConnectionAllowed, resolveLegacyEdgePorts } from "./canvas-connections";
+import { inHandleId, outHandleId } from "@/audio/pipeline/portHandles";
 import { useActiveGraphId } from "@/hooks/graphs/useActiveGraphId";
 import { NodeDetailsModal } from "../modals/graph/node-details-modal";
 import { apiGetTransformDefinition } from "@/Services/TransformService";
@@ -39,7 +42,7 @@ import { RuntimeStatusOverlay } from "./runtime-status-overlay";
 import { useSaveCompileFlow } from "./useSaveCompileFlow";
 
 
-const NODE_TYPES = { source: SourceNode, sink: SinkNode };
+const NODE_TYPES = { source: SourceNode, sink: SinkNode, transform: TransformNode };
 
 function defaultParamsForTransform(transform?: TransformDefinition) {
   if (!transform) return {};
@@ -58,18 +61,6 @@ function nextTempIdSeed(graph?: { nodes: Array<{ id: number }>; edges: Array<{ i
 
   const minId = ids.length > 0 ? Math.min(...ids, -1) : -1;
   return minId - 1;
-}
-
-// Minimal validity notion for this surface: no self-loops, no exact duplicate
-// (source, target) pairs. There's no named-port/cardinality concept here (unlike
-// Creator's composite canvas) — nodes have at most one unnamed handle per side,
-// so this is deliberately the whole rule set the current model supports.
-function isConnectionAllowed(edges: Edge[], connection: Connection | Edge): boolean {
-  if (connection.source == null || connection.target == null) return false;
-  if (connection.source === connection.target) return false;
-  return !edges.some(
-    (e) => e.source === connection.source && e.target === connection.target
-  );
 }
 
 // ─── Canvas ───────────────────────────────────────────────────────────────────
@@ -122,7 +113,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           : String(n.id);
         return {
           id: String(n.id),
-          type: (n.nodeType ?? "default") as NodeType,
+          type: isStructural ? (n.nodeType as NodeType) : "transform",
           position: n.position,
           deletable: !isStructural,
           draggable: true,
@@ -136,14 +127,22 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         };
       }) ?? []
     );
+    // Persisted port ids become handle ids. Edges saved before ports existed
+    // have none and are resolved by the effect below once definitions load.
     setEdges(
       graph?.edges.map((e) => ({
         id: String(e.id),
         source: String(e.fromNodeId),
         target: String(e.toNodeId),
+        sourceHandle: e.fromPortId != null ? outHandleId(e.fromPortId) : undefined,
+        targetHandle: e.toPortId != null ? inHandleId(e.toPortId) : undefined,
       })) ?? []
     );
   }, [regionId, graphId, graph, setNodes, setEdges, summaries]);
+
+  useEffect(() => {
+    setEdges((current) => resolveLegacyEdgePorts(nodes, current, definitions));
+  }, [nodes, definitions, setEdges]);
 
   useEffect(() => {
     setNodes((current) =>
@@ -182,7 +181,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   const onConnect = useCallback(
     (connection: Connection) =>
       setEdges((es) => {
-        if (!isConnectionAllowed(es, connection)) return es;
+        if (!isConnectionAllowed(nodes, es, definitions, connection)) return es;
         return addEdge(
           {
             ...connection,
@@ -191,12 +190,12 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           es
         );
       }),
-    [setEdges, nextCanvasTempId]
+    [setEdges, nextCanvasTempId, nodes, definitions]
   );
 
   const isValidConnection = useCallback(
-    (connection: Connection) => isConnectionAllowed(edges, connection),
-    [edges]
+    (connection: Connection) => isConnectionAllowed(nodes, edges, definitions, connection),
+    [nodes, edges, definitions]
   );
 
   const onReconnect = useCallback(
@@ -246,7 +245,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         ...ns,
         {
           id: String(tempNodeId),
-          type: "default",
+          type: "transform",
           position,
           data: {
             label: name,
@@ -304,6 +303,8 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     }
     // Wait for the canvas to hold this graph's nodes and for their definitions.
     if (!graph || !transformNodes.every((n) => definitions.has(n.data.transformId as number))) return;
+    // Legacy edges (no port yet) get their port from the effect above first.
+    if (hasUnresolvedEdgePorts(nodes, edges)) return;
     // `nodes` lags `graph` by a render after a switch: only compile once the
     // canvas holds exactly this graph's transform nodes.
     const graphTransformIds = new Set(graph.nodes.filter((n) => n.nodeType === "default").map((n) => String(n.id)));
@@ -311,8 +312,10 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
 
     const result = compileNow();
     // Binaries still downloading: stay pending, compileNow is re-created when they land.
-    if (result.ok || result.reason !== "missing_binaries") autoCompilePendingRef.current = false;
-  }, [nodes, graph, definitions, compileNow]);
+    if (result.ok || (result.reason !== "missing_binaries" && result.reason !== "missing_definitions")) {
+      autoCompilePendingRef.current = false;
+    }
+  }, [nodes, edges, graph, definitions, compileNow]);
   const { uploadToWorklet, canUploadToWorklet} = useWorklet();
 
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({

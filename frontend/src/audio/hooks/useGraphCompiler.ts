@@ -8,7 +8,7 @@ import { useWorkletStore } from "@/Stores/WorkletStore"
 function getRuntimeStatus(result: CompileGraphResult): RuntimeStatus {
   if (result.ok) return "idle"
   if (result.reason === "empty_graph") return "idle"
-  if (result.reason === "missing_binaries") return "hydrating"
+  if (result.reason === "missing_binaries" || result.reason === "missing_definitions") return "hydrating"
   return "error"
 }
 

@@ -14,6 +14,19 @@ export interface GraphInputNode {
   // `Transform::process(samples: &[&[f32]], ...)` contract: one slice per
   // declared input port, in port_order).
   inputPortCount: number;
+  // Optional, supplied by the editor. When present, an unwired `program` port
+  // makes the compile fail (see compileInputs) instead of silently running
+  // with silence; `sidechain` ports are allowed to stay unwired. Indexed like
+  // the node's input ports (port_order). Absent = no such check (composite
+  // preview).
+  inputPorts?: { name: string; kind: 'program' | 'sidechain' }[];
+  // Name used in compile error messages.
+  label?: string;
+  // Optional. Input-port ordinals that receive the raw pipeline input (the
+  // editor's Source node edges). When present, ONLY these ports get raw audio;
+  // when absent, the legacy rule applies: a node with no forward incoming edge
+  // gets raw audio on port 0.
+  rawInputPortIndexes?: number[];
 }
 
 export interface GraphInputEdge {
@@ -61,9 +74,10 @@ export function inputPortCountOf(transformId: number, fallback = 1): number {
   return def ? inputPortsOf(transformId).length : fallback;
 }
 
+// -1 when the transform has no such input port — callers must treat that as
+// an error rather than falling back to port 0.
 export function inputPortIndexById(transformId: number, portId: number): number {
-  const idx = inputPortsOf(transformId).findIndex((p) => p.port_id === portId);
-  return idx === -1 ? 0 : idx;
+  return inputPortsOf(transformId).findIndex((p) => p.port_id === portId);
 }
 
 export function inputPortIndexByName(transformId: number, portName: string): number {
@@ -106,41 +120,78 @@ export interface CompiledNode {
 
 export type CompileResult =
   | { ok: true;  graph: CompiledGraph }
-  | { ok: false; reason: 'empty_graph' };
+  | { ok: false; reason: 'empty_graph' }
+  // The graph can't run as wired (unknown port, unwired program port, ...).
+  // `detail` is user-facing.
+  | { ok: false; reason: 'invalid_graph'; detail: string }
+  // A node's transform definition (its ports) isn't in the store yet.
+  | { ok: false; reason: 'missing_definitions'; detail: string };
 
 // ─── High-level entry point ───────────────────────────────────────────────────
 //
-// Converts an ActiveGraph into a compiled graph descriptor.
-// Returns null if the graph is empty/invalid.
-export function compileGraph(
-  graph: ActiveGraph,
-): CompiledGraph | null {
+// Converts an ActiveGraph (the editor's runtime graph) into a compiled graph.
+// Port ids on edges are resolved against each transform's definition: an edge
+// naming a port the transform doesn't have fails the compile.
+export function compileActiveGraph(graph: ActiveGraph): CompileResult {
+  const missing = [...graph.nodes.values()].filter(
+    (node) => !useTransformStore.getState().definitions.has(node.transformId),
+  );
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      reason: 'missing_definitions',
+      detail: `Transform definitions not loaded yet: ${[...new Set(missing.map((n) => n.transformId))].join(', ')}.`,
+    };
+  }
+
+  const labelOf = (transformId: number) =>
+    useTransformStore.getState().definitions.get(transformId)?.name ?? `Transform ${transformId}`;
+  const invalid = (detail: string): CompileResult => ({ ok: false, reason: 'invalid_graph', detail });
+
+  const rawPortsByNode = new Map<number, number[]>();
+  for (const raw of graph.rawInputEdges ?? []) {
+    const node = graph.nodes.get(raw.toNodeId);
+    if (!node) continue;
+    const portIndex = inputPortIndexById(node.transformId, raw.toPortId);
+    if (portIndex === -1) return invalid(`${labelOf(node.transformId)}: input connection targets an unknown port.`);
+    rawPortsByNode.set(raw.toNodeId, [...(rawPortsByNode.get(raw.toNodeId) ?? []), portIndex]);
+  }
+
+  const edges = new Map<number, GraphInputEdge>();
+  for (const [id, edge] of graph.edges) {
+    const toNode = graph.nodes.get(edge.toNodeId);
+    if (!toNode) continue;
+    const toPortIndex = inputPortIndexById(toNode.transformId, edge.toPortId);
+    if (toPortIndex === -1) return invalid(`${labelOf(toNode.transformId)}: input connection targets an unknown port.`);
+    edges.set(id, { id, fromNodeId: edge.fromNodeId, toNodeId: edge.toNodeId, toPortIndex });
+  }
+
   const input: GraphInput = {
     nodes: new Map(
       [...graph.nodes.entries()].map(([id, node]) => [
         id,
-        { id, transformId: node.transformId, params: node.params, inputPortCount: inputPortCountOf(node.transformId) },
+        {
+          id,
+          transformId: node.transformId,
+          params: node.params,
+          inputPortCount: inputPortCountOf(node.transformId),
+          inputPorts: inputPortsOf(node.transformId).map((p) => ({ name: p.name, kind: p.kind })),
+          label: labelOf(node.transformId),
+          // Editor graphs always say explicitly where raw input goes (maybe nowhere).
+          rawInputPortIndexes: rawPortsByNode.get(id) ?? [],
+        },
       ]),
     ),
-    edges: new Map(
-      [...graph.edges.entries()].map(([id, edge]) => {
-        const toTransformId = graph.nodes.get(edge.toNodeId)?.transformId;
-        return [
-          id,
-          {
-            id,
-            fromNodeId: edge.fromNodeId,
-            toNodeId: edge.toNodeId,
-            toPortIndex: toTransformId != null ? inputPortIndexById(toTransformId, edge.toPortId) : 0,
-          },
-        ];
-      }),
-    ),
+    edges,
   };
 
-  const result = process(input);
-  if (!result.ok) return null;
-  return result.graph;
+  return process(input);
+}
+
+// Thin wrapper kept for callers that only want the graph.
+export function compileGraph(graph: ActiveGraph): CompiledGraph | null {
+  const result = compileActiveGraph(graph);
+  return result.ok ? result.graph : null;
 }
 
 // ─── Entry point ──────────────────────────────────────────────────────────────
@@ -183,7 +234,11 @@ export function process(input: GraphInput): CompileResult {
   const backEdgeIds      = findBackEdges(nodes, edges);
   const executionOrder   = topoSort(nodes, edges, backEdgeIds);
   const bufferMap        = assignOutputBuffers(executionOrder, edges, backEdgeIds);
-  const compiledNodes    = buildNodes(executionOrder, nodes, edges, backEdgeIds, bufferMap);
+  const errors: string[] = [];
+  const compiledNodes    = buildNodes(executionOrder, nodes, edges, backEdgeIds, bufferMap, errors);
+  if (errors.length > 0) {
+    return { ok: false, reason: 'invalid_graph', detail: errors.join(' ') };
+  }
 
   return {
     ok: true,
@@ -305,6 +360,7 @@ function buildNodes(
   edges: GraphInput['edges'],
   backEdgeIds: Set<number>,
   bufferMap: BufferMap,
+  errors: string[],
 ): CompiledNode[] {
   const inEdgesByNode  = buildEdgesByTo(edges);
   const outEdgesByNode = buildEdgesByFromFlat(edges);
@@ -320,10 +376,10 @@ function buildNodes(
     const hasBackOut    = outgoing.some((e) =>  backEdgeIds.has(e.id));
 
     // One bucket per declared input port; each edge's toPortIndex says which
-    // bucket it feeds. A bucket with no edges resolves to silence in the
-    // worklet, except port 0 on a true source node (no forward incoming
-    // edges at all), which falls back to the raw pipeline input — same as
-    // every existing single-input-port transform already gets.
+    // bucket it feeds. A bucket with no sources resolves to silence in the
+    // worklet. Raw pipeline input goes to the ports named by
+    // rawInputPortIndexes; without that field (composite preview) it falls
+    // back to port 0 of a true source node (no forward incoming edges).
     const inputs: NodeInputSource[][] = Array.from({ length: node.inputPortCount }, () => []);
     for (const edge of incoming) {
       const bucket = inputs[edge.toPortIndex];
@@ -334,8 +390,23 @@ function buildNodes(
           : { kind: 'buffer',   bufferIndex: nodeOutputBuf.get(edge.fromNodeId)! },
       );
     }
-    if (!hasForwardIn && inputs.length > 0) {
-      inputs[0] = [{ kind: 'raw' }, ...inputs[0]];
+    const rawPorts = node.rawInputPortIndexes
+      ?? (!hasForwardIn && inputs.length > 0 ? [0] : []);
+    for (const portIndex of new Set(rawPorts)) {
+      const bucket = inputs[portIndex];
+      if (bucket) inputs[portIndex] = [{ kind: 'raw' }, ...bucket];
+    }
+
+    // An unwired program port must never run silently; a sidechain may stay
+    // unwired (it resolves to silence).
+    if (node.inputPorts) {
+      const programCount = node.inputPorts.filter((p) => p.kind === 'program').length;
+      node.inputPorts.forEach((port, portIndex) => {
+        if (port.kind === 'program' && (inputs[portIndex]?.length ?? 0) === 0) {
+          const which = programCount === 1 ? 'main input' : `input "${port.name}"`;
+          errors.push(`${node.label ?? `Transform ${node.transformId}`}: ${which} not connected.`);
+        }
+      });
     }
 
     return {

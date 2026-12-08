@@ -7,6 +7,7 @@ export type CompileRuntimeGraphErrorReason =
   | "invalid_graph"
   | "binary_load_failed"
   | "missing_binaries"
+  | "missing_definitions"
   | "compile_failed";
 
 
