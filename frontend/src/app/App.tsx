@@ -8,7 +8,7 @@ import {
   superAdminNavItems,
 } from "@/app/routes";
 import { Dashboard } from "@/components/editor/dashboard";
-import { CreatorShell } from "@/components/creator";
+import { CreatorShell } from "@/creator/components";
 import AdminSectionPage from "@/app/pages/admin/AdminSectionPage";
 import AccountProfile from "@/app/pages/account/AccountProfile";
 import AccountSubscriptions from "@/app/pages/account/AccountSubscriptions";
