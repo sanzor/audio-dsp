@@ -20,7 +20,9 @@ function saveCompileResult(result: CompileGraphResult): void {
     setGraphPlaybackState({ compiled: true, playable: false, reason: "Compiled graph is ready to activate." })
     setRuntimeState("idle", null)
   } else {
+    // A failed compile must not leave the previous graph's effects running.
     setCompiledGraph(null)
+    useWorkletStore.getState().workletController.clearGraph()
     setGraphPlaybackState({ compiled: false, playable: false, reason: null })
     setRuntimeState(getRuntimeStatus(result), result.detail)
   }

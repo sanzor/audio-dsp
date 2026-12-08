@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 import type WaveSurfer from 'wavesurfer.js'
 import { useWorkletStore } from '@/Stores/WorkletStore'
+import { useAudioEffectsStore } from '@/Stores/AudioEffectsStore'
 import { GRAPH_WORKLET_NODE_OPTIONS } from '@/audio/worklet/graphWorkletNodeOptions'
 
 const GRAPH_WORKLET_URL = new URL('../worklet/graph-worklet.js', import.meta.url).href
@@ -41,7 +42,10 @@ export function useWorkletSetup() {
         source.connect(workletNode)
         workletNode.connect(audioCtx.destination)
         graphController.connectWorklet(workletNode.port)
-        graphController.setEffects(useWorkletStore.getState().effectsEnabled)
+        // A new worklet starts bypassed; it only goes live once there is a
+        // graph for it to run, not merely because effects are switched on.
+        const hasGraph = useAudioEffectsStore.getState().compiledGraph != null
+        graphController.setEffects(hasGraph && useWorkletStore.getState().effectsEnabled)
       } catch (error) {
         if (disposed) return
         if (error instanceof DOMException && error.name === 'InvalidStateError') return
