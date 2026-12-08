@@ -5,8 +5,8 @@
 import { useEffect, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "reactflow";
 import { useCompositeCanvasStore } from "@/Stores/CompositeCanvasStore";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { IO_NODE_PORT_NAME } from "@/domain/Transform/CompositeGraphDefinition";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { IO_NODE_PORT_NAME } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import type { NodeDisableSafety } from "./compositeReachability";
 import { NodeHeader, SAFETY_COLOR } from "./composite-node-header";
 import { PortColumn, ROW_HEIGHT } from "./composite-node-ports";

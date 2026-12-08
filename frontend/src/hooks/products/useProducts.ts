@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { listProducts } from "@/Services/products/productsService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useProducts(activeOnly = true) {
   return useQuery({

@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { CreatorTransformPlayback } from "@/components/creator/creatorTransformPlayback";
-import type { CompiledGraph } from "@/audio/pipeline/compile-graph/compiledGraph";
+import type { CompiledGraph } from "@/shared/worklet/compiledGraph";
 import { apiGetSourceAudio } from "@/Services/SourceService";
 import { apiAddSourceMulti } from "@/Services/SourceService";
-import { encodeWav, interleave } from "@/audio/utils";
+import { encodeWav, interleave } from "@/shared/audio/utils";
 
 // Shared "Try it" live-audition session for the creator surface. Unpersisted
 // — mirrors WorkletStore.ts's shape (a module-scope class instance held

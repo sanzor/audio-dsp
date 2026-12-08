@@ -2,9 +2,9 @@
 
 
 import { useEffect, useState } from "react";
-import { Button } from "../../../ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../ui/dialog";
-import { Input } from "../../../ui/input";
+import { Button } from "../../../../shared/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../../shared/ui/dialog";
+import { Input } from "../../../../shared/ui/input";
 import { useTrackStore } from "@/Stores/TrackStore";
 
 

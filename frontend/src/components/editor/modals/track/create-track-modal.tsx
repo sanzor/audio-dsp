@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Button } from "@/shared/ui/button"
+import { Input } from "@/shared/ui/input"
 import {
   Dialog,
   DialogContent,
@@ -8,12 +8,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../ui/dialog"
+} from "../../../../shared/ui/dialog"
 import type { CreateTrackParams } from "@/Services/TracksService"
-import type { ABuffer } from "@/domain/ABuffer"
+import type { ABuffer } from "@/shared/domain/ABuffer"
 import { getFileExtension } from "@/Utils/AudioUtils"
-import type { CanonicalAudio } from "@/audio/canonicalAudio"
-import { encodeWav, interleave, toAudioBuffer } from "@/audio/utils"
+import type { CanonicalAudio } from "@/shared/audio/canonicalAudio"
+import { encodeWav, interleave, toAudioBuffer } from "@/shared/audio/utils"
 
 interface CreateTrackModalProps {
   open: boolean

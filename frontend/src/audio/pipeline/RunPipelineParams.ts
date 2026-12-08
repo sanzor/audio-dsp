@@ -1,4 +1,4 @@
-import type { TransformDefinitions } from "./GraphCompiler"
+import type { TransformDefinitions } from "../../shared/worklet/GraphCompiler"
 import type { Edge as RFEdge, Node as RFNode } from "reactflow"
 
 export interface RunPipelineParams {

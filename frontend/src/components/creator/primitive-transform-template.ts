@@ -1,4 +1,4 @@
-import type { TransformPort } from "@/domain/Transform/TransformPort";
+import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 
 // The common starting point for every new primitive draft. It deliberately
 // has no parameters and preserves the program signal unchanged, so a creator

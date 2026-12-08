@@ -1,8 +1,8 @@
-import AuthSplitLayout from "@/components/auth/AuthSplitLayout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useVerify } from "@/hooks/auth/useVerify";
+import AuthSplitLayout from "@/shared/auth/components/AuthSplitLayout";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { useVerify } from "@/shared/auth/hooks/useVerify";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 

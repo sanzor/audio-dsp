@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "reactflow";
-import { useTransformStore } from "@/Stores/TransformStore";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { inHandleId, outHandleId } from "@/audio/pipeline/portHandles";
 
 // Editor transform node: one target Handle per input port (`in-<port_id>`,

@@ -1,8 +1,8 @@
-import AuthSplitLayout from "@/components/auth/AuthSplitLayout";
-import { Button } from "@/components/ui/button";
+import AuthSplitLayout from "@/shared/auth/components/AuthSplitLayout";
+import { Button } from "@/shared/ui/button";
 import { bootstrap, createWorkspace } from "@/Services/me/meService";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 

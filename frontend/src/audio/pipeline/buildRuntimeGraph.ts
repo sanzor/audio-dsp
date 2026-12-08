@@ -1,5 +1,5 @@
 import type { Edge as RFEdge, Node as RFNode } from "reactflow"
-import type { ActiveEdge, ActiveGraph, ActiveNode, ActiveRawInputEdge } from "@/domain/ActiveGraph"
+import type { ActiveEdge, ActiveGraph, ActiveNode, ActiveRawInputEdge } from "@/shared/domain/ActiveGraph"
 import { parsePortHandle } from "./portHandles"
 
 function toNumericId(raw: string | number): number | null {

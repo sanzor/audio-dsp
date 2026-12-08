@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../../shared/ui/dialog";
+import { Button } from "@/shared/ui/button";
 import type { ActiveSelection } from "@/Stores/UIStore";
 import { useUIStore } from "@/Stores/UIStore";
 import { useRegionController } from "@/controllers/RegionController";

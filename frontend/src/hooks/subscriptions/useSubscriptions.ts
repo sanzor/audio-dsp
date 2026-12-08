@@ -3,7 +3,7 @@ import {
   listMySubscriptions,
   getMyActiveSubscription,
 } from "@/Services/subscriptions/subscriptionsService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useMySubscriptions() {
   return useQuery({

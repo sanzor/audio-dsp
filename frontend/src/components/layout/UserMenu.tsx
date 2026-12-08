@@ -1,9 +1,9 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { UserAvatar } from "../ui/user-avatar";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
-import { logout } from "@/Services/auth/authService";
+import { UserAvatar } from "../../shared/ui/user-avatar";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
+import { logout } from "@/shared/auth/services/authService";
 
 function getInitials(name: string): string {
   return name

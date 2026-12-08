@@ -16,9 +16,9 @@ import {
   type SaveGraphStateResult,
 } from "@/Services/GraphService";
 import { useGraphStore } from "@/Stores/GraphStore";
-import { useProjectStore } from "@/Stores/projectStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { useRegionStore } from "@/Stores/RegionStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { Graph } from "@/domain/Graph/Graph";
 
 // ─── Cascade helpers ─────────────────────────────────────────────────────────

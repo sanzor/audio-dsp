@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Edge, Node } from "reactflow";
-import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
+import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import { hasUnresolvedEdgePorts, isConnectionAllowed, resolveLegacyEdgePorts } from "./canvas-connections";
 
 const compressor: TransformDefinition = {

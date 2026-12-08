@@ -2,7 +2,7 @@ import { CreatorCanvas } from "./canvas";
 import { CreatorCodeEditor } from "./code-editor";
 import { CompositeCanvas } from "./composite/composite-canvas";
 import { useCreatorStore } from "@/Stores/CreatorStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 
 export function CreatorWorkspace() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);

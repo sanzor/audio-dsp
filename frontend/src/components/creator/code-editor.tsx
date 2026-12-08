@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { useCreatorStore, isMetadataDirty } from "@/Stores/CreatorStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 import { useGetTransformDraft } from "@/hooks/transform-drafts/queries";
 import { useTransformDraftController } from "@/controllers/TransformDraftController";
 import { validateTransformSource } from "./validateTransformSource";

@@ -1,8 +1,8 @@
-import AuthSplitLayout from "@/components/auth/AuthSplitLayout";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useLogin } from "@/hooks/auth/useLogin";
+import AuthSplitLayout from "@/shared/auth/components/AuthSplitLayout";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
+import { useLogin } from "@/shared/auth/hooks/useLogin";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 

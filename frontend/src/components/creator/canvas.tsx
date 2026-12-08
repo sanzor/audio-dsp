@@ -8,8 +8,8 @@ import { Handle, Position } from "reactflow";
 import "reactflow/dist/style.css";
 import { useCreatorStore } from "@/Stores/CreatorStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
-import type { TransformPort } from "@/domain/Transform/TransformPort";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
 
 

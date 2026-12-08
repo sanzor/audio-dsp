@@ -1,11 +1,11 @@
 
 
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../ui/dialog";
-import { Input } from "../../../ui/input";
-import { Button } from "../../../ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../../shared/ui/dialog";
+import { Input } from "../../../../shared/ui/input";
+import { Button } from "../../../../shared/ui/button";
 import { useEffect, useState } from "react";
 import type { PasteGraphParams } from "@/Stores/PasteParams";
-import { Label } from "@/components/ui/label";
+import { Label } from "@/shared/ui/label";
 import { useGraphStore } from "@/Stores/GraphStore";
 
 export interface PasteGraphModalProps {

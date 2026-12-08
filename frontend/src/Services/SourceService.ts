@@ -1,6 +1,6 @@
-import { http, API_BASE_URL } from "@/Services/http";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
+import { http, API_BASE_URL } from "@/shared/api/http";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 
 // Creator-surface "signal sources" — real uploaded audio files selectable in
 // the shared "Try it" preview session, as an alternative to the synthetic

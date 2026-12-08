@@ -1,5 +1,5 @@
 import type { Connection, Edge, Node } from "reactflow";
-import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
+import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import { inHandleId, outHandleId, parsePortHandle } from "@/audio/pipeline/portHandles";
 
 type Definitions = Map<number, TransformDefinition>;

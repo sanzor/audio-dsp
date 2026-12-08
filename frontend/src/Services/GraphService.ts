@@ -1,7 +1,7 @@
 import type { Graph } from "@/domain/Graph/Graph";
 import type { Edge } from "@/domain/Graph/Edge";
 import type { Node, NodeType } from "@/domain/Graph/Node";
-import { http, projectApiPath } from "@/Services/http";
+import { http, projectApiPath } from "@/shared/api/http";
 
 // ─── Params & Results ────────────────────────────────────────────────────────
 

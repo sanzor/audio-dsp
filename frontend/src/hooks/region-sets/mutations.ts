@@ -13,7 +13,7 @@ import {
   type RemoveRegionSetParams,
 } from '@/Services/RegionSetsService';
 import { normalizeRegionWithCascade, cascadeDeleteRegion } from '@/hooks/regions/mutations';
-import { QUERY_KEYS } from '@/constants/queryKeys';
+import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackRegionSet } from '@/domain/RegionSet/NormalizedTrackRegionSet';
 import type { NormalizedTrackRegion } from '@/domain/Region/NormalizedTrackRegion';
 import type { TrackRegionSet } from '@/domain/RegionSet/TrackRegionSet';

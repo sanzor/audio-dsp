@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { Edge as RFEdge, Node as RFNode } from "reactflow";
-import { useResolveTransformDefinitions } from "@/hooks/transforms/queries";
+import { useResolveTransformDefinitions } from "@/shared/catalog/queries";
 import { computeNodeDisableSafety, type NodeDisableSafety } from "./compositeReachability";
 import type { CompositeNodeData, CompositeIoNodeData } from "./composite-canvas-node";
 import type { CanvasNode, EditingCompositeGraph } from "@/Stores/CompositeCanvasStore";

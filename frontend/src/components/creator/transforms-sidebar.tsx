@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { useListTransforms } from "@/hooks/transforms/queries";
+import { useListTransforms } from "@/shared/catalog/queries";
 import { useResolveTransformDrafts } from "@/hooks/transform-drafts/queries";
 import { useCreatorStore } from "@/Stores/CreatorStore";
 import { useTransformDraftController } from "@/controllers/TransformDraftController";
 import { creatorToolbarColors } from "./creatorToolbarColors";
-import type { TransformSummary } from "@/domain/Transform/TransformSummary";
+import type { TransformSummary } from "@/shared/domain/Transform/TransformSummary";
 
 // Persistent per-kind color used for the small dot before each row's name --
 // sibling convention to composite-node-header.tsx's SAFETY_COLOR (a style

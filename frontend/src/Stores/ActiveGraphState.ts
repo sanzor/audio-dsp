@@ -1,6 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { Graph } from '@/domain/Graph/Graph';
-import type { ActiveEdge, ActiveGraph, ActiveNode, BinaryStatus } from '@/domain/ActiveGraph';
+import type { ActiveEdge, ActiveGraph, ActiveNode, BinaryStatus } from '@/shared/domain/ActiveGraph';
 
 // -------------------------------------------------------
 // Temp ID counter — negative so they never collide with DB IDs

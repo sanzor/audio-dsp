@@ -14,7 +14,7 @@ import {
   type RemoveTrackResult,
 } from '@/Services/TracksService';
 import { normalizeRegionSetWithCascade, cascadeDeleteRegionSet } from '@/hooks/region-sets/mutations';
-import { QUERY_KEYS } from '@/constants/queryKeys';
+import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackMeta } from '@/domain/Track/NormalizedTrackMeta';
 import type { TrackMeta } from '@/domain/Track/TrackMeta';
 

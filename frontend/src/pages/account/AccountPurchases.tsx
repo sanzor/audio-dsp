@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { usePurchases } from "@/hooks/purchasedProducts/usePurchases";
 
 function formatDate(iso: string) {

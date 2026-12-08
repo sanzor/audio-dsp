@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { listMyInvoices } from "@/Services/invoices/invoicesService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useMyInvoices(offset = 0) {
   return useQuery({

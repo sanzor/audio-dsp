@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAuthStore } from "@/Stores/authStore";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useGraphStore } from "@/Stores/GraphStore";
 import { useRegionSetStore } from "@/Stores/RegionSetStore";
 import { useRegionStore } from "@/Stores/RegionStore";
 import { useTrackStore } from "@/Stores/TrackStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { Graph } from "@/domain/Graph/Graph";
 import type { NormalizedTrackRegion } from "@/domain/Region/NormalizedTrackRegion";
 import type { NormalizedTrackRegionSet } from "@/domain/RegionSet/NormalizedTrackRegionSet";

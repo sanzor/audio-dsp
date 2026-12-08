@@ -11,7 +11,7 @@
 // that isn't on any currently-live path is "safe" to disable. A node already
 // disabled is reported as "disabled" outright, no traversal needed.
 
-import type { CompositeEdge } from "@/domain/Transform/CompositeGraphDefinition";
+import type { CompositeEdge } from "@/shared/domain/Transform/CompositeGraphDefinition";
 
 export type NodeDisableSafety = "safe" | "load-bearing" | "disabled";
 

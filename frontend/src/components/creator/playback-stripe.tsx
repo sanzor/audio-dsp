@@ -1,7 +1,7 @@
 import { useCreatorStore } from "@/Stores/CreatorStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
 import { useCompositeCanvasStore } from "@/Stores/CompositeCanvasStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 import { useCompositePlaybackControls } from "./composite/composite-playback-controls";
 import { usePrimitivePlaybackControls } from "./primitive-playback-controls";
 import { PlaybackWaveform } from "./playback-waveform";

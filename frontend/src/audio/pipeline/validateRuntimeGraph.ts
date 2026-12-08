@@ -1,4 +1,4 @@
-import type { ActiveGraph } from "@/domain/ActiveGraph";
+import type { ActiveGraph } from "@/shared/domain/ActiveGraph";
 import type { PipelineErrorResult } from "./pipelineErrorResult";
 import { errorResult } from "./pipelineErrorResult";
 

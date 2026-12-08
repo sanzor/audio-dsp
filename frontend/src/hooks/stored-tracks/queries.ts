@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAudioCacheStore } from "@/Stores/AudioCacheStore";
 import { apiGetStoredTrack } from "@/Services/TracksService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export const useGetStoredTrack = (trackId: number | null) => {
   const setAudio = useAudioCacheStore((s) => s.setAudio);

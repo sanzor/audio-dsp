@@ -1,6 +1,6 @@
 import { ExternalLink, Loader2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Separator } from "@/shared/ui/separator";
 import { useMyInvoices } from "@/hooks/invoices/useInvoices";
 import { useMyUsage } from "@/hooks/usage/useUsage";
 

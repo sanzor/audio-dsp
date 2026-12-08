@@ -23,12 +23,12 @@
 //     (wired to a Wavesurfer media element the creator surface doesn't
 //     have). Reusing either would corrupt editor playback state once both
 //     surfaces are visited in one session.
-import { WorkletMessageSender, type WorkletRuntimeError } from "@/audio/transport/WorkletMessageSender";
-import { GRAPH_WORKLET_NODE_OPTIONS } from "@/audio/worklet/graphWorkletNodeOptions";
-import type { CompiledGraph } from "@/audio/pipeline/compile-graph/compiledGraph";
-import type { CompiledNode } from "@/audio/pipeline/GraphCompiler";
+import { WorkletMessageSender, type WorkletRuntimeError } from "@/shared/worklet/WorkletMessageSender";
+import { GRAPH_WORKLET_NODE_OPTIONS } from "@/shared/worklet/graphWorkletNodeOptions";
+import type { CompiledGraph } from "@/shared/worklet/compiledGraph";
+import type { CompiledNode } from "@/shared/worklet/GraphCompiler";
 
-const GRAPH_WORKLET_URL = new URL("../../audio/worklet/graph-worklet.js", import.meta.url).href;
+const GRAPH_WORKLET_URL = new URL("../../shared/worklet/graph-worklet.js", import.meta.url).href;
 
 // The worklet keys binaries by transformId (see WorkletMessageSender.sendGraph
 // and graph-worklet.js's onSetGraph). A "Try it" playback binary has no real

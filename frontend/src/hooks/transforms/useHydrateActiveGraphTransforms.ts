@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
-import { apiResolveTransformDefinitions } from "@/Services/TransformService";
+import { apiResolveTransformDefinitions } from "@/shared/catalog/TransformService";
 import { useGraphStore } from "@/Stores/GraphStore";
-import { useTransformStore } from "@/Stores/TransformStore";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { useActiveGraphId } from "@/hooks/graphs/useActiveGraphId";
-import { usePreloadBinaries } from "@/hooks/transforms/queries";
+import { usePreloadBinaries } from "@/shared/catalog/queries";
 
 export function useHydrateActiveGraphTransforms(): void {
   const activeGraphId = useActiveGraphId();

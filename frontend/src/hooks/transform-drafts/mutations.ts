@@ -10,9 +10,9 @@ import {
   type SaveDraftParams,
   type PublishDraftParams,
 } from "@/Services/transform-drafts/TransformDraftsService";
-import type { CompositeGraphDefinition } from "@/domain/Transform/CompositeGraphDefinition";
+import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import { useTransformDraftStore } from "@/Stores/transform-drafts/TransformDraftStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useCreateTransform() {
   const qc = useQueryClient();

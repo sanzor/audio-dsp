@@ -6,14 +6,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+} from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
+import { Button } from "@/shared/ui/button";
 import { useListSources, useGetSourceAudio } from "@/hooks/sources/queries";
 import { useUploadSource, useRenameSource, useDeleteSource } from "@/hooks/sources/mutations";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
 import type { SourceMeta } from "@/Services/SourceService";
-import { encodeWav, interleave } from "@/audio/utils";
+import { encodeWav, interleave } from "@/shared/audio/utils";
 
 // Creator-surface signal-source management -- upload/list/rename/delete the
 // real audio files selectable as the shared "Try it" playback session's

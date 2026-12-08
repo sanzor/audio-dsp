@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Button } from "@/shared/ui/button";
 import { useCreatorStore, isSourceDirty, isMetadataDirty } from "@/Stores/CreatorStore";
 import { useCompositeCanvasStore } from "@/Stores/CompositeCanvasStore";
 import { useTransformDraftController } from "@/controllers/TransformDraftController";
