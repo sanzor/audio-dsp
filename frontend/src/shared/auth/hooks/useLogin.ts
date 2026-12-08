@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { login } from "../services/authService";
-import { bootstrap } from "../../../Services/me/meService";
+import { bootstrap } from "../services/me/meService";
 import { useAuthStore } from "../stores/authStore";
 import { useProjectStore } from "../stores/projectStore";
 
