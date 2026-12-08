@@ -1,6 +1,6 @@
-import { compileActiveGraph, type CompileResult, type TransformDefinitions } from "@/audio/pipeline/GraphCompiler";
-import type { ActiveGraph } from "@/domain/ActiveGraph";
-import type { CompiledGraph } from "./compiledGraph";
+import { compileActiveGraph, type CompileResult, type TransformDefinitions } from "@/shared/worklet/GraphCompiler";
+import type { ActiveGraph } from "@/shared/domain/ActiveGraph";
+import type { CompiledGraph } from "../../../shared/worklet/compiledGraph";
 
 export interface CompiledGraphResult {
   compiledGraph: CompiledGraph;

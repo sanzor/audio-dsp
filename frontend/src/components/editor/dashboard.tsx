@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuthStore } from "@/Stores/authStore";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { DashboardLayout } from "./dashboard-layout";
 import { TransformStorePanel } from "./store/transform-store-panel";
 import { CanvasPanel } from "./canvas/canvas-panel";
@@ -11,14 +11,14 @@ import { GlobalContextMenu } from "./context-menus/GlobalContextMenu";
 import { GlobalModal } from "./modals/GlobalModal";
 import { useUIStore } from "@/Stores/UIStore";
 import { useTrackController } from "@/controllers/TrackController";
-import { useProjectStore } from "@/Stores/projectStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { useTrackStore } from "@/Stores/TrackStore";
 import { useRegionSetStore } from "@/Stores/RegionSetStore";
 import { useRegionStore } from "@/Stores/RegionStore";
 import { useGraphStore } from "@/Stores/GraphStore";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { useWasmBinaryStore } from "@/Stores/WasmBinaryStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import { useWorkspace } from "@/hooks/workspace/queries";
 import { useActiveGraphId } from "@/hooks/graphs/useActiveGraphId";
 import { useHydrateActiveGraphTransforms } from "@/hooks/transforms/useHydrateActiveGraphTransforms";
@@ -31,7 +31,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/shared/ui/dropdown-menu";
 import { useWorkletStore } from "@/Stores/WorkletStore";
 
 export function Dashboard() {

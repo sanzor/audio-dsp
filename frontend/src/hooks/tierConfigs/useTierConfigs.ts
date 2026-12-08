@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { listTierConfigs } from "@/Services/tierConfigs/tierConfigsService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useTierConfigs() {
   return useQuery({

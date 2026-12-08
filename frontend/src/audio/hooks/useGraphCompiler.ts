@@ -1,9 +1,9 @@
 import { useCallback } from "react"
 import type { Edge as RFEdge, Node as RFNode } from "reactflow"
-import { useGraphBinaries } from "@/hooks/transforms/queries"
+import { useGraphBinaries } from "@/shared/catalog/queries"
 import { runPipeline, type CompileGraphResult } from "@/audio/pipeline/runPipeline"
 import { useAudioEffectsStore, type RuntimeStatus } from "@/Stores/AudioEffectsStore"
-import { useTransformStore } from "@/Stores/TransformStore"
+import { useTransformStore } from "@/shared/catalog/TransformStore"
 import { useWorkletStore } from "@/Stores/WorkletStore"
 
 function getRuntimeStatus(result: CompileGraphResult): RuntimeStatus {

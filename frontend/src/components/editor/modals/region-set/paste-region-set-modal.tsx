@@ -1,10 +1,10 @@
 
 
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../ui/dialog";
-import { Input } from "../../../ui/input";
-import { Button } from "../../../ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../../shared/ui/dialog";
+import { Input } from "../../../../shared/ui/input";
+import { Button } from "../../../../shared/ui/button";
 import { useEffect, useState } from "react";
-import { Label } from "../../../ui/label";
+import { Label } from "../../../../shared/ui/label";
 import type { PasteRegionSetParams } from "@/Stores/PasteParams";
 import { useRegionSetStore } from "@/Stores/RegionSetStore";
 

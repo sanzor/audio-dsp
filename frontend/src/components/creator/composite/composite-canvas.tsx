@@ -12,17 +12,17 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { useCreatorStore, isMetadataDirty } from "@/Stores/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/Stores/CompositeCanvasStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 import { useTransformDraftController } from "@/controllers/TransformDraftController";
-import { useTransformStore } from "@/Stores/TransformStore";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { ToolbarButton } from "../toolbar-button";
 import { CompositePalette } from "./composite-palette";
 import { NODE_TYPES } from "./composite-canvas-node";
 import { useCompositeGraphView } from "./composite-graph-view";
 import { NodeInspectorPanel } from "./composite-node-inspector";
 import { CompositeIoGhostSlot } from "./composite-io-placeholder";
-import type { TransformPort } from "@/domain/Transform/TransformPort";
-import { IO_NODE_PORT_NAME, type CompositeEdge } from "@/domain/Transform/CompositeGraphDefinition";
+import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
+import { IO_NODE_PORT_NAME, type CompositeEdge } from "@/shared/domain/Transform/CompositeGraphDefinition";
 
 function portsFor(transformId: number): TransformPort[] {
   return useTransformStore.getState().definitions.get(transformId)?.ports ?? [];

@@ -6,7 +6,7 @@ import {
   type AddSourceMultiParams,
   type RenameSourceParams,
 } from "@/Services/SourceService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useUploadSource() {
   const qc = useQueryClient();

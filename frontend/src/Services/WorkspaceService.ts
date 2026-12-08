@@ -4,7 +4,7 @@ import type { Node } from "@/domain/Graph/Node";
 import type { TrackRegion } from "@/domain/Region/TrackRegion";
 import type { TrackRegionSet } from "@/domain/RegionSet/TrackRegionSet";
 import type { TrackMeta } from "@/domain/Track/TrackMeta";
-import { http } from "@/Services/http";
+import { http } from "@/shared/api/http";
 
 interface ApiWorkspaceGraphNode {
   id: number;

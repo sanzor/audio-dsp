@@ -1,4 +1,4 @@
-import { usePublishedTransforms } from "@/hooks/transforms/queries";
+import { usePublishedTransforms } from "@/shared/catalog/queries";
 import { TransformItem } from "./TransformItem";
 
 export function TransformStorePanel() {

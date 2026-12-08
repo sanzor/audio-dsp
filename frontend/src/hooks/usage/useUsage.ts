@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getMyUsage } from "@/Services/usage/usageService";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 export function useMyUsage() {
   return useQuery({

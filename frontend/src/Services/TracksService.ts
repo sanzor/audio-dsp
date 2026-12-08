@@ -1,9 +1,9 @@
 import type { TrackMeta } from '@/domain/Track/TrackMeta';
 import type { TrackInfo } from '@/domain/Track/TrackInfo';
-import type { ABuffer } from '@/domain/ABuffer';
-import { http, API_BASE_URL, projectApiPath } from '@/Services/http';
-import { useAuthStore } from '@/Stores/authStore';
-import { useProjectStore } from '@/Stores/projectStore';
+import type { ABuffer } from '@/shared/domain/ABuffer';
+import { http, API_BASE_URL, projectApiPath } from '@/shared/api/http';
+import { useAuthStore } from '@/shared/auth/stores/authStore';
+import { useProjectStore } from '@/shared/auth/stores/projectStore';
 
 // ─── Params & Results ────────────────────────────────────────────────────────
 

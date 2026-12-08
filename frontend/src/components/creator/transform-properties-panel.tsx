@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useCreatorStore } from "@/Stores/CreatorStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
-import type { TransformPort } from "@/domain/Transform/TransformPort";
-import type { TransformParam } from "@/domain/Transform/TransformParam";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
+import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 import { useGetTransformDraft } from "@/hooks/transform-drafts/queries";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
 

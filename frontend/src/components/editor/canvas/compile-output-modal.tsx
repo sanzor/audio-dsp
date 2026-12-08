@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
+} from "@/shared/ui/dialog";
 
 const STEP_STATUS_STYLES: Record<CompileStepStatus, { dot: string; text: string }> = {
   pending: { dot: "rgba(148, 163, 184, 0.75)", text: "var(--text-muted)" },

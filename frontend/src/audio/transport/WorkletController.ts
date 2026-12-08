@@ -1,9 +1,9 @@
-import { WorkletMessageSender } from './WorkletMessageSender'
+import { WorkletMessageSender } from '../../shared/worklet/WorkletMessageSender'
 import type { CompiledGraphResult } from '@/audio/pipeline/compile-graph/compileGraph'
-import type { CompiledGraph } from '@/audio/pipeline/compile-graph/compiledGraph'
+import type { CompiledGraph } from '@/shared/worklet/compiledGraph'
 import { useWorkletStore } from '@/Stores/WorkletStore'
 import { useAudioEffectsStore } from '@/Stores/AudioEffectsStore'
-import { useTransformStore } from '@/Stores/TransformStore'
+import { useTransformStore } from '@/shared/catalog/TransformStore'
 
 function transformLabel(transformId: number | null | undefined): string {
   if (transformId == null) return 'A transform'

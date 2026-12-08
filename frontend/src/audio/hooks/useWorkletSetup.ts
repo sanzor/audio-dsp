@@ -2,9 +2,9 @@ import { useCallback, useRef } from 'react'
 import type WaveSurfer from 'wavesurfer.js'
 import { useWorkletStore } from '@/Stores/WorkletStore'
 import { useAudioEffectsStore } from '@/Stores/AudioEffectsStore'
-import { GRAPH_WORKLET_NODE_OPTIONS } from '@/audio/worklet/graphWorkletNodeOptions'
+import { GRAPH_WORKLET_NODE_OPTIONS } from '@/shared/worklet/graphWorkletNodeOptions'
 
-const GRAPH_WORKLET_URL = new URL('../worklet/graph-worklet.js', import.meta.url).href
+const GRAPH_WORKLET_URL = new URL('../../shared/worklet/graph-worklet.js', import.meta.url).href
 
 export function useWorkletSetup() {
   const graphController = useWorkletStore(s => s.workletController)

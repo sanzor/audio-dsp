@@ -1,13 +1,13 @@
 import type * as React from "react";
 import { Check, Loader2, Zap, Shield, Building2, Crown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/ui/button";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from "@/shared/ui/card";
 import { useMySubscriptions, useActiveSubscription } from "@/hooks/subscriptions/useSubscriptions";
 import { useTierConfigs } from "@/hooks/tierConfigs/useTierConfigs";
 import type { TierConfig } from "@/Services/tierConfigs/tierConfigsService";

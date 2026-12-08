@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { superAdminNavItems } from "../app/routes";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 export default function AdminSidebar() {
   const visibleItems = superAdminNavItems;

@@ -1,6 +1,6 @@
 import type { TrackRegionSet } from "@/domain/RegionSet/TrackRegionSet";
 import type { TrackRegion } from "@/domain/Region/TrackRegion";
-import { http, projectApiPath } from "@/Services/http";
+import { http, projectApiPath } from "@/shared/api/http";
 
 interface ApiRegion {
   regionId: number;

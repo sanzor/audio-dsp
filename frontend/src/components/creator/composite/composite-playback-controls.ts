@@ -1,8 +1,8 @@
 import { useCompositeCanvasStore, type CanvasLeafNode } from "@/Stores/CompositeCanvasStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { apiGetTransformBinaries } from "@/Services/TransformService";
-import { process as compileGraphInput, inputPortCountOf, inputPortIndexByName, type GraphInput } from "@/audio/pipeline/GraphCompiler";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { apiGetTransformBinaries } from "@/shared/catalog/TransformService";
+import { process as compileGraphInput, inputPortCountOf, inputPortIndexByName, type GraphInput } from "@/shared/worklet/GraphCompiler";
 
 // ─── Playback: compiles the in-progress graph and runs it through the same
 // playback session single-transform playback uses (CreatorPlaybackStore).

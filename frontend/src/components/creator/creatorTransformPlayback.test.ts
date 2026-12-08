@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { WorkletMessageSender } from "@/audio/transport/WorkletMessageSender";
+import { WorkletMessageSender } from "@/shared/worklet/WorkletMessageSender";
 import { buildPrimitivePlaybackGraph, sendGraphAndAwaitReady } from "./creatorTransformPlayback";
 
 function setup() {

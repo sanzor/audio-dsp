@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Editor from "@monaco-editor/react";
-import { useTransformStore } from "@/Stores/TransformStore";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { useCreatorPlaybackStore } from "@/Stores/CreatorPlaybackStore";
 import { ParamRow, PortsList } from "../transform-properties-panel";
 

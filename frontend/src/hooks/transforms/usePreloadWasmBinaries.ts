@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { usePreloadBinaries } from "@/hooks/transforms/queries";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { usePreloadBinaries } from "@/shared/catalog/queries";
 
 export function usePreloadWasmBinaries(): void {
   const summaries = useTransformStore((s) => s.summaries);

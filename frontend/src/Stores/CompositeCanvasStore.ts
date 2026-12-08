@@ -3,8 +3,8 @@ import type {
   CompositeEdge,
   CompositeGraphDefinition,
   CompositeNode,
-} from "@/domain/Transform/CompositeGraphDefinition";
-import { useTransformStore } from "@/Stores/TransformStore";
+} from "@/shared/domain/Transform/CompositeGraphDefinition";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 
 // The in-progress composite-transform wiring graph being authored on the
 // Creator's composite canvas. Kept as its own store rather than folded into

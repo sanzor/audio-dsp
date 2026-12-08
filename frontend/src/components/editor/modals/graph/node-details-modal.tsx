@@ -4,13 +4,13 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+} from "@/shared/ui/dialog";
+import { Button } from "@/shared/ui/button";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { Input } from "@/shared/ui/input";
+import { Label } from "@/shared/ui/label";
 import { useEffect, useState } from "react";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 
 interface NodeDetailsModalProps {
   nodeId: number | null;

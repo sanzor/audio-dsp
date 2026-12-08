@@ -1,5 +1,5 @@
 import { Pause, Play, Square } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/shared/ui/button";
 
 // Creator-scoped sibling of
 // components/editor/waveform-panel/PlaybackControls.tsx -- same button

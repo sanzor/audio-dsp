@@ -31,7 +31,7 @@
   },
   "include": ["src"],
   "exclude": [
-    "src/hooks/auth/**",
+    "src/shared/auth/hooks/**",
     "src/components/layout/admin/**"
   ]
 }

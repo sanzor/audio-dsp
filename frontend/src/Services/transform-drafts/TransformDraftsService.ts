@@ -1,8 +1,8 @@
-import type { CompositeGraphDefinition } from "@/domain/Transform/CompositeGraphDefinition";
+import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import type { TransformDraftDefinition } from "@/domain/transform-drafts/TransformDraftDefinition";
-import { http, API_BASE_URL } from "@/Services/http";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
+import { http, API_BASE_URL } from "@/shared/api/http";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 
 // ─── Params ──────────────────────────────────────────────────────────────────
 

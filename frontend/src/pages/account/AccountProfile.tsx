@@ -1,6 +1,6 @@
-import { useAuthStore } from "@/Stores/authStore";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Separator } from "@/shared/ui/separator";
 
 export default function AccountProfile() {
   const user = useAuthStore((s) => s.user);

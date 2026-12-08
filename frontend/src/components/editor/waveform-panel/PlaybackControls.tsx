@@ -1,6 +1,6 @@
 import { Pause, Play, Square, Volume2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
+import { Button } from "@/shared/ui/button";
+import { Slider } from "@/shared/ui/slider";
 import { PLAYBACK_RATE_PRESETS, PLAYBACK_RATES } from "./useWaveSurferPlaybackControls";
 
 interface PlaybackControlsProps {

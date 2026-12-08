@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiListSources, apiGetSourceAudio } from "@/Services/SourceService";
 import { useSourceAudioCacheStore } from "@/Stores/SourceAudioCacheStore";
-import { useAuthStore } from "@/Stores/authStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
 // list-sources isn't project-scoped server-side (returns sources from every
 // project -- a known, accepted backend gap), so this only gates on being

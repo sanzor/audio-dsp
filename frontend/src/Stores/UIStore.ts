@@ -4,7 +4,7 @@ import type { PasteGraphParams, PasteRegionParams, PasteRegionSetParams } from '
 import { useRegionSetStore } from './RegionSetStore';
 import { useRegionStore } from './RegionStore';
 import { useGraphStore } from './GraphStore';
-import type { CanonicalAudio } from '@/audio/canonicalAudio';
+import type { CanonicalAudio } from '@/shared/audio/canonicalAudio';
 
 export type RightClickContext =
   | { type: 'track'; trackId: number; x: number; y: number }

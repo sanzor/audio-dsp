@@ -26,7 +26,7 @@ import type {
   PublishDraftParams,
   ValidateGraphResponse,
 } from "@/Services/transform-drafts/TransformDraftsService";
-import type { CompositeGraphDefinition } from "@/domain/Transform/CompositeGraphDefinition";
+import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 
 // `transformId` is optional (defaults to -1, mirroring the `selectedId ?? -1`
 // pattern code-editor.tsx/composite-canvas.tsx used directly against the

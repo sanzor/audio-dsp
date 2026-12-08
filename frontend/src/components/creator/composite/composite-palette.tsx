@@ -1,4 +1,4 @@
-import { usePublishedTransforms } from "@/hooks/transforms/queries";
+import { usePublishedTransforms } from "@/shared/catalog/queries";
 
 // The composite canvas's own palette: the I/O boundary blocks (static, not
 // fetched) plus "the store" -- published transforms draggable onto the

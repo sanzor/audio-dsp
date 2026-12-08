@@ -1,5 +1,5 @@
 import { Music2 } from "lucide-react";
-import { useProjectStore, type ActiveProject } from "@/Stores/projectStore";
+import { useProjectStore, type ActiveProject } from "@/shared/auth/stores/projectStore";
 
 export function ProjectsPanel() {
   const { projects, activeProject, setActiveProject } = useProjectStore();

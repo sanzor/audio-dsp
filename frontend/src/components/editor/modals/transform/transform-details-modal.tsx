@@ -4,10 +4,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { useTransformStore } from "@/Stores/TransformStore";
-import { useGetTransformDefinition } from "@/hooks/transforms/queries";
+} from "@/shared/ui/dialog";
+import { Button } from "@/shared/ui/button";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { useGetTransformDefinition } from "@/shared/catalog/queries";
 
 interface TransformDetailsModalProps {
   transformId: number;

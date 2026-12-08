@@ -1,4 +1,4 @@
-import type { ProjectRole } from "../../Stores/projectStore";
+import type { ProjectRole } from "../../shared/auth/stores/projectStore";
 
 export type MeUser = {
   id: number;

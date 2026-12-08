@@ -1,5 +1,5 @@
 import { Handle, Position } from "reactflow";
-import type { TransformPort } from "@/domain/Transform/TransformPort";
+import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 
 export const ROW_HEIGHT = 28;
 

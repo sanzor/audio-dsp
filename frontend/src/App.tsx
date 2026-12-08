@@ -1,8 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import AdminShell from "@/components/layout/admin/AdminShell";
 import AccountShell from "@/components/layout/account/AccountShell";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import {
   DEFAULT_SUPER_ADMIN_PATH,
   superAdminNavItems,

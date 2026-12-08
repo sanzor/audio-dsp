@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGetTransformDraft, apiResolveTransformDrafts } from "@/Services/transform-drafts/TransformDraftsService";
 import { useTransformDraftStore } from "@/Stores/transform-drafts/TransformDraftStore";
-import { useAuthStore } from "@/Stores/authStore";
-import { useProjectStore } from "@/Stores/projectStore";
-import { QUERY_KEYS } from "@/constants/queryKeys";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
+import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { TransformDraftDefinition } from "@/domain/transform-drafts/TransformDraftDefinition";
 
 // Bucket 2 — a draft's currently-persisted name/description/source/metadata,
