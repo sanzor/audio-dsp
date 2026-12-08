@@ -471,3 +471,96 @@ describe("GraphWorklet load ids", () => {
     expect(posted(p, "RUNTIME_ERROR")[0]).toMatchObject({ loadId: 9, transformId: 1 });
   });
 });
+
+// ─── Reloading without dry gaps, param updates, clearing ─────────────────────
+
+const paramGain: ProcessFn = (inputs, params) => Array.from(inputs[0], (s) => s * params[0]);
+
+function paramGraph(transformId: number, initial: number): CompiledGraph {
+  return {
+    executionOrder: [node(transformId, [[{ kind: "raw" }]], { params: [initial] })],
+    bufferCount: 0,
+    feedbackBufferIndices: [],
+  };
+}
+
+// compile() for `heldId` waits on the returned release(); everything else is immediate.
+function stubWasmHolding(heldId: number, byTransform: Record<number, ProcessFn>) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  vi.spyOn(WebAssembly, "compile").mockImplementation(async (bytes) => {
+    const id = new Uint8Array(bytes as ArrayBuffer)[0];
+    if (id === heldId) await gate;
+    return { id } as unknown as WebAssembly.Module;
+  });
+  vi.spyOn(WebAssembly, "instantiate").mockImplementation((async (module: { id: number }) =>
+    fakeInstance(byTransform[module.id])) as unknown as typeof WebAssembly.instantiate);
+  return release;
+}
+
+describe("GraphWorklet reload and param updates", () => {
+  it("keeps the previous graph running (no dry output) while a new graph loads", async () => {
+    const release = stubWasmHolding(2, { 1: gain(2), 2: gain(5) });
+    const p = await loadedProcessor(singleNodeGraph(1), { 1: binaryFor(1) });
+
+    p.onSetGraph(singleNodeGraph(2), { 2: binaryFor(2) }, 2);
+    const during = stereoOut();
+    p.process([[block(0.1), block(0.1)]], during);
+    expect(during[0][0][0]).toBeCloseTo(0.2); // old graph's gain(2), not the dry 0.1
+
+    release();
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY").some((m) => m.loadId === 2)).toBe(true));
+    const after = stereoOut();
+    p.process([[block(0.1), block(0.1)]], after);
+    expect(after[0][0][0]).toBeCloseTo(0.5);
+  });
+
+  it("UPDATE_PARAMS changes the output without reloading", async () => {
+    stubWasm({ 1: paramGain });
+    const p = await loadedProcessor(paramGraph(1, 2), { 1: binaryFor(1) });
+    const out = stereoOut();
+    p.process([[block(0.1), block(0.1)]], out);
+    expect(out[0][0][0]).toBeCloseTo(0.2);
+
+    p.onUpdateParams(0, [3]);
+    p.process([[block(0.1), block(0.1)]], out);
+    expect(out[0][0][0]).toBeCloseTo(0.3);
+    expect(posted(p, "GRAPH_READY")).toHaveLength(1);
+  });
+
+  it("applies an UPDATE_PARAMS sent mid-load to the new graph instead of losing it", async () => {
+    const release = stubWasmHolding(2, { 1: paramGain, 2: paramGain });
+    const p = await loadedProcessor(paramGraph(1, 2), { 1: binaryFor(1) });
+
+    p.onSetGraph(paramGraph(2, 1), { 2: binaryFor(2) }, 2);
+    p.onUpdateParams(0, [4]); // arrives while graph 2 is still loading
+    const during = stereoOut();
+    p.process([[block(0.1), block(0.1)]], during);
+    expect(during[0][0][0]).toBeCloseTo(0.2); // outgoing graph untouched
+
+    release();
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY").some((m) => m.loadId === 2)).toBe(true));
+    const after = stereoOut();
+    p.process([[block(0.1), block(0.1)]], after);
+    expect(after[0][0][0]).toBeCloseTo(0.4); // new graph with the queued value, not its initial 1
+  });
+
+  it("CLEAR_GRAPH passes audio through dry and cancels a load in flight", async () => {
+    const release = stubWasmHolding(2, { 1: gain(2), 2: gain(5) });
+    const p = await loadedProcessor(singleNodeGraph(1), { 1: binaryFor(1) });
+
+    p.onSetGraph(singleNodeGraph(2), { 2: binaryFor(2) }, 2);
+    p.onClearGraph();
+    const out = stereoOut();
+    p.process([[block(0.1), block(0.3)]], out);
+    expect(out[0][0][0]).toBeCloseTo(0.1);
+    expect(out[0][1][0]).toBeCloseTo(0.3);
+
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    // The cancelled load must not swap in afterwards.
+    p.process([[block(0.1), block(0.3)]], out);
+    expect(out[0][0][0]).toBeCloseTo(0.1);
+    expect(posted(p, "GRAPH_READY").some((m) => m.loadId === 2)).toBe(false);
+  });
+});

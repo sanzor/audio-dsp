@@ -29,6 +29,7 @@ import { useActiveGraphId } from "@/hooks/graphs/useActiveGraphId";
 import { NodeDetailsModal } from "../modals/graph/node-details-modal";
 import { apiGetTransformDefinition } from "@/Services/TransformService";
 import { useGraphCompiler } from "@/audio/hooks/useGraphCompiler";
+import { orderedParamsForTransform } from "@/audio/pipeline/GraphCompiler";
 import { useWorklet as useWorklet } from "@/audio/hooks/useWorklet";
 import { CompileOutputModal } from "./compile-output-modal";
 import { SaveCompileStatusOverlay } from "./save-compile-status-overlay";
@@ -92,7 +93,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   const { canDropTransform, regionId } = useCanDropTransform();
 
   const {summaries,definitions,upsertDefinition}=useTransformStore();
-  const  {effectsEnabled,setEffectsEnabled,graphPlaybackState }=useWorkletStore();
+  const  {effectsEnabled,setEffectsEnabled,graphPlaybackState,workletController }=useWorkletStore();
 
   const graphController = useGraphController();
   const isGraphLive = graphId != null && effectsEnabled;
@@ -428,8 +429,16 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
                 : node
             );
             setNodes(updatedNodes);
-            compileNow(updatedNodes);
-            handleSave(updatedNodes);
+            // A params-only change goes straight to the running graph (no
+            // reload, no dry gap, effect state kept) and is just persisted.
+            // Without a running graph that knows the node, compile as before.
+            const transformId = nodeDetailsTarget?.data.transformId as number | null | undefined;
+            const appliedLive =
+              transformId != null &&
+              definitions.has(transformId) &&
+              workletController.updateParams(nodeId, orderedParamsForTransform(transformId, params));
+            if (!appliedLive) compileNow(updatedNodes);
+            handleSave(updatedNodes, { recompile: false });
           }}
         />
       )}

@@ -44,7 +44,7 @@ function inputPortsOf(transformId: number): TransformPort[] {
     .sort((a, b) => a.port_order - b.port_order);
 }
 
-function orderedParamsForTransform(transformId: number, values: Record<string, number>): number[] {
+export function orderedParamsForTransform(transformId: number, values: Record<string, number>): number[] {
   const definition = useTransformStore.getState().definitions.get(transformId);
   if (!definition) return Object.values(values);
 
