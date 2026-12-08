@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useTransformStore } from "@/Stores/TransformStore";
 import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
-import type { ActiveGraph, ActiveNode } from "@/Stores/ActiveGraphState";
+import type { ActiveGraph, ActiveNode } from "@/domain/ActiveGraph";
 import {
   compileGraph,
   compileActiveGraph,
@@ -10,6 +10,9 @@ import {
   inputPortIndexByName,
   type GraphInput,
 } from "./GraphCompiler";
+
+// The compiler takes definitions as a parameter; the tests fill them via the catalog store.
+const defs = () => useTransformStore.getState().definitions;
 
 // ─── Cycle handling, exercised through the composite preview call path ───────
 //
@@ -45,17 +48,17 @@ describe("GraphCompiler cycle handling (composite preview call path)", () => {
   it("marks no back-edges and assigns no feedback buffers for an acyclic composite chain (control case)", () => {
     const graphInput: GraphInput = {
       nodes: new Map([
-        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(1) }],
-        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(2) }],
-        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(3) }],
+        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(defs(), 1) }],
+        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(defs(), 2) }],
+        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(defs(), 3) }],
       ]),
       edges: new Map([
-        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(2, "in") }],
-        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(3, "in") }],
+        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(defs(), 2, "in") }],
+        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(defs(), 3, "in") }],
       ]),
     };
 
-    const result = compileGraphInput(graphInput);
+    const result = compileGraphInput(graphInput, defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -73,20 +76,20 @@ describe("GraphCompiler cycle handling (composite preview call path)", () => {
     // frame is node 3's real audio, not permanent silence.
     const graphInput: GraphInput = {
       nodes: new Map([
-        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(1) }],
-        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(2) }],
-        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(3) }],
-        [4, { id: 4, transformId: 4, params: {}, inputPortCount: inputPortCountOf(4) }],
+        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(defs(), 1) }],
+        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(defs(), 2) }],
+        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(defs(), 3) }],
+        [4, { id: 4, transformId: 4, params: {}, inputPortCount: inputPortCountOf(defs(), 4) }],
       ]),
       edges: new Map([
-        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(2, "in") }],
-        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(3, "in") }],
-        [2, { id: 2, fromNodeId: 3, toNodeId: 1, toPortIndex: inputPortIndexByName(1, "in") }], // back edge, closes the loop
-        [3, { id: 3, fromNodeId: 3, toNodeId: 4, toPortIndex: inputPortIndexByName(4, "in") }], // forward, node 3's "real" downstream
+        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(defs(), 2, "in") }],
+        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(defs(), 3, "in") }],
+        [2, { id: 2, fromNodeId: 3, toNodeId: 1, toPortIndex: inputPortIndexByName(defs(), 1, "in") }], // back edge, closes the loop
+        [3, { id: 3, fromNodeId: 3, toNodeId: 4, toPortIndex: inputPortIndexByName(defs(), 4, "in") }], // forward, node 3's "real" downstream
       ]),
     };
 
-    const result = compileGraphInput(graphInput);
+    const result = compileGraphInput(graphInput, defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -127,18 +130,18 @@ describe("GraphCompiler cycle handling (composite preview call path)", () => {
     // here.
     const graphInput: GraphInput = {
       nodes: new Map([
-        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(1) }],
-        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(2) }],
-        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(3) }],
+        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(defs(), 1) }],
+        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(defs(), 2) }],
+        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(defs(), 3) }],
       ]),
       edges: new Map([
-        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(2, "in") }],
-        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(3, "in") }],
-        [2, { id: 2, fromNodeId: 3, toNodeId: 1, toPortIndex: inputPortIndexByName(1, "in") }], // back edge, closes the loop
+        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(defs(), 2, "in") }],
+        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(defs(), 3, "in") }],
+        [2, { id: 2, fromNodeId: 3, toNodeId: 1, toPortIndex: inputPortIndexByName(defs(), 1, "in") }], // back edge, closes the loop
       ]),
     };
 
-    const result = compileGraphInput(graphInput);
+    const result = compileGraphInput(graphInput, defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -172,17 +175,17 @@ describe("GraphCompiler cycle handling (composite preview call path)", () => {
     // node 2 has a forward outgoing edge and no back edge.
     const graphInput: GraphInput = {
       nodes: new Map([
-        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(1) }],
-        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(2) }],
-        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(3) }],
+        [1, { id: 1, transformId: 1, params: {}, inputPortCount: inputPortCountOf(defs(), 1) }],
+        [2, { id: 2, transformId: 2, params: {}, inputPortCount: inputPortCountOf(defs(), 2) }],
+        [3, { id: 3, transformId: 3, params: {}, inputPortCount: inputPortCountOf(defs(), 3) }],
       ]),
       edges: new Map([
-        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(2, "in") }],
-        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(3, "in") }],
+        [0, { id: 0, fromNodeId: 1, toNodeId: 2, toPortIndex: inputPortIndexByName(defs(), 2, "in") }],
+        [1, { id: 1, fromNodeId: 2, toNodeId: 3, toPortIndex: inputPortIndexByName(defs(), 3, "in") }],
       ]),
     };
 
-    const result = compileGraphInput(graphInput);
+    const result = compileGraphInput(graphInput, defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -227,7 +230,7 @@ describe("GraphCompiler parameter order", () => {
       enabled: true,
     };
 
-    const compiled = compileGraph(graph);
+    const compiled = compileGraph(graph, defs());
     expect(compiled?.executionOrder[0].params).toEqual([0.25, 0.8]);
   });
 });
@@ -364,7 +367,7 @@ describe("compileActiveGraph per-port routing", () => {
         { id: 11, fromNodeId: 2, toNodeId: 3, fromPortId: 212, toPortId: 202 },
       ],
       [{ id: 20, toNodeId: 1, toPortId: 211 }, { id: 21, toNodeId: 2, toPortId: 211 }],
-    ));
+    ), defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -383,7 +386,7 @@ describe("compileActiveGraph per-port routing", () => {
       [activeNode(1, 21), activeNode(3, 20)],
       [{ id: 10, fromNodeId: 1, toNodeId: 3, fromPortId: 212, toPortId: 201 }],
       [{ id: 20, toNodeId: 1, toPortId: 211 }, { id: 21, toNodeId: 3, toPortId: 202 }],
-    ));
+    ), defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -399,7 +402,7 @@ describe("compileActiveGraph per-port routing", () => {
       [activeNode(3, 20)],
       [],
       [{ id: 20, toNodeId: 3, toPortId: 201 }],
-    ));
+    ), defs());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.graph.executionOrder[0].inputs).toEqual([[{ kind: "raw" }], []]);
@@ -410,7 +413,7 @@ describe("compileActiveGraph per-port routing", () => {
       [activeNode(1, 21), activeNode(3, 20)],
       [{ id: 10, fromNodeId: 1, toNodeId: 3, fromPortId: 212, toPortId: 999 }],
       [{ id: 20, toNodeId: 1, toPortId: 211 }],
-    ));
+    ), defs());
     expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
     expect(!result.ok && "detail" in result && result.detail).toContain("Compressor");
   });
@@ -420,7 +423,7 @@ describe("compileActiveGraph per-port routing", () => {
       [activeNode(1, 21)],
       [],
       [{ id: 20, toNodeId: 1, toPortId: -1 }],
-    ));
+    ), defs());
     expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
   });
 
@@ -430,19 +433,19 @@ describe("compileActiveGraph per-port routing", () => {
       [activeNode(3, 20)],
       [],
       [{ id: 20, toNodeId: 3, toPortId: 202 }],
-    ));
+    ), defs());
     expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
     expect(!result.ok && "detail" in result && result.detail).toBe("Compressor: main input not connected.");
   });
 
   it("fails a graph with no Source edge at all (nothing feeds the head node)", () => {
-    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], []));
+    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], []), defs());
     expect(result).toMatchObject({ ok: false, reason: "invalid_graph" });
   });
 
   it("reports missing definitions as a transient condition, not an invalid graph", () => {
     useTransformStore.getState().clear();
-    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], [{ id: 1, toNodeId: 1, toPortId: 211 }]));
+    const result = compileActiveGraph(activeGraph([activeNode(1, 21)], [], [{ id: 1, toNodeId: 1, toPortId: 211 }]), defs());
     expect(result).toMatchObject({ ok: false, reason: "missing_definitions" });
   });
 
@@ -450,7 +453,7 @@ describe("compileActiveGraph per-port routing", () => {
     const result = compileGraphInput({
       nodes: new Map([[1, { id: 1, transformId: 21, params: {}, inputPortCount: 1 }]]),
       edges: new Map(),
-    });
+    }, defs());
     expect(result.ok && result.graph.executionOrder[0].inputs).toEqual([[{ kind: "raw" }]]);
   });
 });

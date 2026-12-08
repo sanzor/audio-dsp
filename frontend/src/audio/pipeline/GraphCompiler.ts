@@ -1,5 +1,5 @@
-import { useTransformStore } from '@/Stores/TransformStore';
-import type { ActiveGraph } from '@/Stores/ActiveGraphState';
+import type { ActiveGraph } from '@/domain/ActiveGraph';
+import type { TransformDefinition } from '@/domain/Transform/TransformDefinition';
 import type { TransformPort } from '@/domain/Transform/TransformPort';
 import type { CompiledGraph } from './compile-graph/compiledGraph';
 
@@ -46,19 +46,26 @@ export interface GraphInput {
 }
 
 // ─── Port lookup helpers ──────────────────────────────────────────────────────
-// Shared by both GraphInput producers below (compileGraph for Editor graphs,
-// composite-canvas.tsx for composite preview) — resolves each caller's own
-// port identifier scheme (numeric port_id for Editor edges, port name for
-// composite edges) against the node's own port list from useTransformStore.
+// Shared by both GraphInput producers (compileActiveGraph for Editor graphs,
+// composite-playback-controls.ts for composite preview) — resolves each
+// caller's own port identifier scheme (numeric port_id for Editor edges, port
+// name for composite edges) against the node's own port list. Definitions are
+// passed in by the caller (this module has no store dependency).
 
-function inputPortsOf(transformId: number): TransformPort[] {
-  return (useTransformStore.getState().definitions.get(transformId)?.ports ?? [])
+export type TransformDefinitions = ReadonlyMap<number, TransformDefinition>;
+
+function inputPortsOf(definitions: TransformDefinitions, transformId: number): TransformPort[] {
+  return [...(definitions.get(transformId)?.ports ?? [])]
     .filter((p) => p.direction === 'input')
     .sort((a, b) => a.port_order - b.port_order);
 }
 
-export function orderedParamsForTransform(transformId: number, values: Record<string, number>): number[] {
-  const definition = useTransformStore.getState().definitions.get(transformId);
+export function orderedParamsForTransform(
+  definitions: TransformDefinitions,
+  transformId: number,
+  values: Record<string, number>,
+): number[] {
+  const definition = definitions.get(transformId);
   if (!definition) return Object.values(values);
 
   return [...definition.params]
@@ -67,21 +74,20 @@ export function orderedParamsForTransform(transformId: number, values: Record<st
 }
 
 // Falls back to 1 (today's single-input-port assumption) when the
-// transform's definition hasn't been fetched into the store yet, so a node
+// transform's definition hasn't been fetched yet, so a node
 // whose ports simply haven't loaded doesn't get starved of input.
-export function inputPortCountOf(transformId: number, fallback = 1): number {
-  const def = useTransformStore.getState().definitions.get(transformId);
-  return def ? inputPortsOf(transformId).length : fallback;
+export function inputPortCountOf(definitions: TransformDefinitions, transformId: number, fallback = 1): number {
+  return definitions.has(transformId) ? inputPortsOf(definitions, transformId).length : fallback;
 }
 
 // -1 when the transform has no such input port — callers must treat that as
 // an error rather than falling back to port 0.
-export function inputPortIndexById(transformId: number, portId: number): number {
-  return inputPortsOf(transformId).findIndex((p) => p.port_id === portId);
+export function inputPortIndexById(definitions: TransformDefinitions, transformId: number, portId: number): number {
+  return inputPortsOf(definitions, transformId).findIndex((p) => p.port_id === portId);
 }
 
-export function inputPortIndexByName(transformId: number, portName: string): number {
-  const idx = inputPortsOf(transformId).findIndex((p) => p.name === portName);
+export function inputPortIndexByName(definitions: TransformDefinitions, transformId: number, portName: string): number {
+  const idx = inputPortsOf(definitions, transformId).findIndex((p) => p.name === portName);
   return idx === -1 ? 0 : idx;
 }
 
@@ -132,9 +138,9 @@ export type CompileResult =
 // Converts an ActiveGraph (the editor's runtime graph) into a compiled graph.
 // Port ids on edges are resolved against each transform's definition: an edge
 // naming a port the transform doesn't have fails the compile.
-export function compileActiveGraph(graph: ActiveGraph): CompileResult {
+export function compileActiveGraph(graph: ActiveGraph, definitions: TransformDefinitions): CompileResult {
   const missing = [...graph.nodes.values()].filter(
-    (node) => !useTransformStore.getState().definitions.has(node.transformId),
+    (node) => !definitions.has(node.transformId),
   );
   if (missing.length > 0) {
     return {
@@ -145,14 +151,14 @@ export function compileActiveGraph(graph: ActiveGraph): CompileResult {
   }
 
   const labelOf = (transformId: number) =>
-    useTransformStore.getState().definitions.get(transformId)?.name ?? `Transform ${transformId}`;
+    definitions.get(transformId)?.name ?? `Transform ${transformId}`;
   const invalid = (detail: string): CompileResult => ({ ok: false, reason: 'invalid_graph', detail });
 
   const rawPortsByNode = new Map<number, number[]>();
   for (const raw of graph.rawInputEdges ?? []) {
     const node = graph.nodes.get(raw.toNodeId);
     if (!node) continue;
-    const portIndex = inputPortIndexById(node.transformId, raw.toPortId);
+    const portIndex = inputPortIndexById(definitions, node.transformId, raw.toPortId);
     if (portIndex === -1) return invalid(`${labelOf(node.transformId)}: input connection targets an unknown port.`);
     rawPortsByNode.set(raw.toNodeId, [...(rawPortsByNode.get(raw.toNodeId) ?? []), portIndex]);
   }
@@ -161,7 +167,7 @@ export function compileActiveGraph(graph: ActiveGraph): CompileResult {
   for (const [id, edge] of graph.edges) {
     const toNode = graph.nodes.get(edge.toNodeId);
     if (!toNode) continue;
-    const toPortIndex = inputPortIndexById(toNode.transformId, edge.toPortId);
+    const toPortIndex = inputPortIndexById(definitions, toNode.transformId, edge.toPortId);
     if (toPortIndex === -1) return invalid(`${labelOf(toNode.transformId)}: input connection targets an unknown port.`);
     edges.set(id, { id, fromNodeId: edge.fromNodeId, toNodeId: edge.toNodeId, toPortIndex });
   }
@@ -174,8 +180,8 @@ export function compileActiveGraph(graph: ActiveGraph): CompileResult {
           id,
           transformId: node.transformId,
           params: node.params,
-          inputPortCount: inputPortCountOf(node.transformId),
-          inputPorts: inputPortsOf(node.transformId).map((p) => ({ name: p.name, kind: p.kind })),
+          inputPortCount: inputPortCountOf(definitions, node.transformId),
+          inputPorts: inputPortsOf(definitions, node.transformId).map((p) => ({ name: p.name, kind: p.kind })),
           label: labelOf(node.transformId),
           // Editor graphs always say explicitly where raw input goes (maybe nowhere).
           rawInputPortIndexes: rawPortsByNode.get(id) ?? [],
@@ -185,12 +191,12 @@ export function compileActiveGraph(graph: ActiveGraph): CompileResult {
     edges,
   };
 
-  return process(input);
+  return process(input, definitions);
 }
 
 // Thin wrapper kept for callers that only want the graph.
-export function compileGraph(graph: ActiveGraph): CompiledGraph | null {
-  const result = compileActiveGraph(graph);
+export function compileGraph(graph: ActiveGraph, definitions: TransformDefinitions): CompiledGraph | null {
+  const result = compileActiveGraph(graph, definitions);
   return result.ok ? result.graph : null;
 }
 
@@ -224,7 +230,7 @@ export function compileGraph(graph: ActiveGraph): CompiledGraph | null {
 //                          order, wiring up which slots each node reads from
 //                          and which slot (or the raw output) it writes to.
 
-export function process(input: GraphInput): CompileResult {
+export function process(input: GraphInput, definitions: TransformDefinitions): CompileResult {
   const { nodes, edges } = input;
 
   if (nodes.size === 0) {
@@ -235,7 +241,7 @@ export function process(input: GraphInput): CompileResult {
   const executionOrder   = topoSort(nodes, edges, backEdgeIds);
   const bufferMap        = assignOutputBuffers(executionOrder, edges, backEdgeIds);
   const errors: string[] = [];
-  const compiledNodes    = buildNodes(executionOrder, nodes, edges, backEdgeIds, bufferMap, errors);
+  const compiledNodes    = buildNodes(executionOrder, nodes, edges, backEdgeIds, bufferMap, errors, definitions);
   if (errors.length > 0) {
     return { ok: false, reason: 'invalid_graph', detail: errors.join(' ') };
   }
@@ -361,6 +367,7 @@ function buildNodes(
   backEdgeIds: Set<number>,
   bufferMap: BufferMap,
   errors: string[],
+  definitions: TransformDefinitions,
 ): CompiledNode[] {
   const inEdgesByNode  = buildEdgesByTo(edges);
   const outEdgesByNode = buildEdgesByFromFlat(edges);
@@ -412,7 +419,7 @@ function buildNodes(
     return {
       nodeId,
       transformId:       node.transformId,
-      params:            orderedParamsForTransform(node.transformId, node.params),
+      params:            orderedParamsForTransform(definitions, node.transformId, node.params),
       inputs,
       outputBufferIndex: (hasForwardOut || hasBackOut) ? nodeOutputBuf.get(nodeId)! : -1,
       writesToOutput: !hasForwardOut,

@@ -21,13 +21,13 @@ export type CompileGraphResult =
 
   
 export function runPipeline(
-  { graphParams: { graphId, nodes, edges }, binaries }: RunPipelineParams,
+  { graphParams: { graphId, nodes, edges }, binaries, definitions }: RunPipelineParams,
 ): CompileGraphResult {
   const runtimeGraph = buildRuntimeGraph(graphId, nodes, edges)
   const validated = validateGraph(runtimeGraph)
   if (!validated.ok) return validated
 
-  const compileResult = compileGraph(validated.value.graph)
+  const compileResult = compileGraph(validated.value.graph, definitions)
   if (!compileResult.ok) {
     const { transformIds } = validated.value
     if (compileResult.reason === "empty_graph") return errorResult("empty_graph", "No transform nodes.", transformIds)
