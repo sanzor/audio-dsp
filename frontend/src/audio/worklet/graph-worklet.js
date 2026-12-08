@@ -270,6 +270,9 @@ class GraphWorklet extends AudioWorkletProcessor {
     this._faulted      = false;
     this._runtimeGraph = null; // { lanes, params, transformFn, transformIds, loadId }
     this._loadToken    = 0;
+    // UPDATE_PARAMS received while a load is in flight: nodeIndex -> params,
+    // applied to the new graph when it swaps in (indices refer to it).
+    this._pendingParams = new Map();
     this._quantumCount = 0;
     this._hasPerf = typeof performance !== 'undefined';
 
@@ -288,6 +291,7 @@ class GraphWorklet extends AudioWorkletProcessor {
     this._loading = false;
     this._runtimeGraph = null;
     this._faulted = false;
+    this._pendingParams.clear();
   }
 
   onSetBypass(bypass) {
@@ -295,7 +299,17 @@ class GraphWorklet extends AudioWorkletProcessor {
   }
 
   onUpdateParams(nodeIndex, params) {
-    const graph = this._runtimeGraph;
+    // nodeIndex refers to the graph most recently sent. While that graph is
+    // still loading the running one is the *previous* graph, so the update
+    // is held and applied to the new graph when it swaps in.
+    if (this._loading) {
+      this._pendingParams.set(nodeIndex, params);
+      return;
+    }
+    this._applyParams(this._runtimeGraph, nodeIndex, params);
+  }
+
+  _applyParams(graph, nodeIndex, params) {
     if (!graph || nodeIndex < 0 || nodeIndex >= graph.params.length) return;
     const current = graph.params[nodeIndex];
     if (current.length === params.length) current.set(params);
@@ -356,10 +370,14 @@ class GraphWorklet extends AudioWorkletProcessor {
       const lanes = laneInstances.map((instances) => createLane(compiledGraph, instances));
       const transformFn = generateTransformFunction(compiledGraph);
 
-      // Atomic swap — process() kept running with the old graph while this loaded.
+      // Atomic swap — process() kept running the old graph (if any) while this loaded.
       this._runtimeGraph = { lanes, params, transformFn, transformIds, loadId };
       this._faulted      = false;
       this._loading      = false;
+      for (const [nodeIndex, pending] of this._pendingParams) {
+        this._applyParams(this._runtimeGraph, nodeIndex, pending);
+      }
+      this._pendingParams.clear();
 
       for (const f of failedNodes) {
         this.port.postMessage({ type: 'MODULE_ERROR', loadId, nodeIndex: f.nodeIndex, transformId: f.transformId, error: f.error });
@@ -381,7 +399,11 @@ class GraphWorklet extends AudioWorkletProcessor {
     if (!output || output.length === 0) return true;
 
     const graph = this._runtimeGraph;
-    const bypass = this._bypass || this._loading || this._faulted || !graph;
+    // A load in flight does NOT bypass: the previous graph keeps running
+    // until the new one swaps in, so a reload never opens a dry gap (and
+    // never resets the running graph's filter/delay state early). Bypass is
+    // only for "no graph at all", a trapped graph, or the explicit toggle.
+    const bypass = this._bypass || this._faulted || !graph;
 
     if (bypass) {
       for (let c = 0; c < output.length; c++) {
