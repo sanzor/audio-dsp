@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { useUIStore } from "@/Stores/UIStore";
 import { useCompositeCanvasStore } from "@/Stores/CompositeCanvasStore";
 
 export interface EditingTransformSource {
@@ -48,6 +47,11 @@ interface CreatorState {
   // Set when a select/create action was blocked by unsaved source changes;
   // the confirm modal resolves or cancels it.
   pendingTransformAction: PendingTransformAction | null;
+
+  // Creator-owned modal state for the "create transform" dialog.
+  createTransformOpen: boolean;
+  openCreateTransform: () => void;
+  closeCreateTransform: () => void;
   requestSelectTransform: (transformId: number) => void;
   requestCreateTransform: () => void;
   resolvePendingTransformAction: () => void;
@@ -76,7 +80,7 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
       });
     } else {
       set({ editingTransformSource: null, editingTransformMetadata: null, pendingTransformAction: null });
-      useUIStore.getState().openModal({ type: "createTransform" });
+      set({ createTransformOpen: true });
     }
   };
 
@@ -127,6 +131,9 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
           }),
 
         pendingTransformAction: null,
+        createTransformOpen: false,
+        openCreateTransform: () => set({ createTransformOpen: true }),
+        closeCreateTransform: () => set({ createTransformOpen: false }),
         requestSelectTransform: (transformId) => {
           const state = get();
           if (state.selectedTransformId === transformId) return;

@@ -10,7 +10,6 @@
 // composite-canvas.tsx) — each mutation is still returned directly so a
 // component can read its isPending/isError/error state inline exactly as
 // before, while the imperative trigger goes through a handle* method here.
-import { useUIStore } from "@/Stores/UIStore";
 import { useCreatorStore } from "@/Stores/CreatorStore";
 import {
   useCreateTransform,
@@ -37,8 +36,8 @@ import type { CompositeGraphDefinition } from "@/shared/domain/Transform/Composi
 // unsaved-creator-changes-modal.tsx) pass the transform they're editing.
 export function useTransformDraftController(transformId: number = -1) {
   // Zustand selectors
-  const closeModal = useUIStore((state) => state.closeModal);
-  const openModal = useUIStore((state) => state.openModal);
+  const closeModal = useCreatorStore((state) => state.closeCreateTransform);
+  const openModal = useCreatorStore((state) => state.openCreateTransform);
   const setSelectedTransformId = useCreatorStore((state) => state.setSelectedTransformId);
   const selectedTransformId = useCreatorStore((state) => state.selectedTransformId);
 
@@ -55,7 +54,7 @@ export function useTransformDraftController(transformId: number = -1) {
     // CREATE TRANSFORM
     // ============================================
     handleCreateTransform: () => {
-      openModal({ type: "createTransform" });
+      openModal();
     },
 
     handleSubmitCreateTransform: async (params: CreateTransformParams) => {
