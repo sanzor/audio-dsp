@@ -7,7 +7,7 @@ import { PlaybackStripe } from "./playback-stripe";
 import { CreatorStatusBar } from "./creator-status-bar";
 import { UnsavedCreatorChangesModal } from "./unsaved-creator-changes-modal";
 import { SourcesPanelModal } from "./sources-panel-modal";
-import { TransformModals } from "@/components/editor/modals/transform/transform-modals";
+import { CreatorTransformModals } from "./transform-modals";
 
 type BuildTab = "build" | "test" | "deploy";
 
@@ -32,7 +32,7 @@ export function CreatorShell() {
 
       <CreatorStatusBar />
 
-      <TransformModals />
+      <CreatorTransformModals />
       <UnsavedCreatorChangesModal />
       <SourcesPanelModal open={sourcesOpen} onClose={() => setSourcesOpen(false)} />
     </div>

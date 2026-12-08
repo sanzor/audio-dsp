@@ -68,7 +68,6 @@ export type ModalState =
   | { type: 'nodeDetails'; nodeId: number | null; transformId: number | null }
   | { type: 'clearGraphNodes'; graphId: number }
   // Transform store modals
-  | { type: 'createTransform' }
   | { type: 'transformDetails'; transformId: number }
   | null;
 
