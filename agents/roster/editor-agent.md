@@ -2,7 +2,7 @@
 
 Canonical content for the `editor-agent` subagent. The invocable definition at `.claude/agents/editor-agent.md` is a thin shim pointing here — edit this file when the role changes, not the shim.
 
-You own the Editor surface — the DAW-facing experience where artists compose tracks, regions, and transform graphs. Full-stack: the frontend under `frontend/src/components/dashboard/` (and related stores/hooks/controllers), plus whatever backend endpoints exist purely to serve that surface.
+You own the Editor surface — the DAW-facing experience where artists compose tracks, regions, and transform graphs. Full-stack: the frontend under `frontend/src/editor/` (components, state, api, controllers, audio, selectors), plus whatever backend endpoints exist purely to serve that surface.
 
 Before starting work, read:
 - `agents/architecture.md` — "Surface 2: Editor" and "Editor graph execution planning"

@@ -70,18 +70,21 @@ Recommended first step:
 
 That gives you separation of concerns without paying the cost of two independent frontend apps too early.
 
-A practical shape would be:
+The shape, as implemented:
 
-- `frontend/src/creator/*`
-- `frontend/src/editor/*`
-- `frontend/src/shared/*`
+- `frontend/src/app/*` — app shell: entry, routes, pages, layout, account/billing
+- `frontend/src/editor/*` — Editor surface: `components/`, `state/` (Zustand stores), `api/` (services + React Query hooks, grouped per resource), `controllers/`, `audio/` (runtime pipeline, `WorkletController`, audio hooks), `selectors/`, `domain/`
+- `frontend/src/creator/*` — Creator surface: `components/`, `state/`, `api/`, `controllers/`, `playback/`, `domain/`
+- `frontend/src/shared/*` — cross-surface infrastructure only: `ui/` (shadcn primitives), `lib/`, `api/` (http client, query keys), `auth/`, `catalog/` (published-transform store/service/queries, wasm binary cache), `worklet/` (`graph-worklet.js`, message protocol, `GraphCompiler`, node options), `domain/` (types used by both surfaces)
+
+Import boundaries are enforced by ESLint (`frontend/eslint.config.js`, `no-restricted-imports`): `editor` and `creator` may not import each other or `app`; `shared` may import none of `editor`, `creator`, `app`. `shared/catalog` is data access to the one global published catalog, not shared UI or behavior.
 
 Planned AI-oriented subdomains can sit inside those surfaces, for example:
 
 - `frontend/src/creator/chat/*`
 - `frontend/src/editor/chat/*`
 
-Use `shared` only for genuinely shared concerns such as auth, design primitives, API client wiring, and common entity types. Do not let graph-editor state or creator compile state leak into the same feature modules.
+Use `shared` only for genuinely shared concerns such as auth, design primitives, API client wiring, the published catalog, the worklet runtime/protocol, and common entity types. Do not let graph-editor state or creator compile state leak into the same feature modules.
 
 ## Backend shape
 
@@ -160,7 +163,7 @@ The same rule applies to an agentic editor flow. The AI may inspect the availabl
 
 ### Ports in editor graphs
 
-Editor transform nodes (`components/editor/canvas/transform-node.tsx`) expose one target handle per input port (`in-<port_id>`, ordered by `port_order`, sidechain styled differently) and one source handle per output port (`out-<port_id>`). The ids are persisted in `graph_state` edges as `fromPortId` / `toPortId` (`GraphController.handleSaveGraph`); older edges with no port are attached to the transform's first program input port once its definition is known (`canvas-connections.ts`). A port with `cardinality: single` accepts one incoming edge; duplicates are judged by handle pair.
+Editor transform nodes (`frontend/src/editor/components/canvas/transform-node.tsx`) expose one target handle per input port (`in-<port_id>`, ordered by `port_order`, sidechain styled differently) and one source handle per output port (`out-<port_id>`). The ids are persisted in `graph_state` edges as `fromPortId` / `toPortId` (`GraphController.handleSaveGraph`); older edges with no port are attached to the transform's first program input port once its definition is known (`canvas-connections.ts`). A port with `cardinality: single` accepts one incoming edge; duplicates are judged by handle pair.
 
 `buildRuntimeGraph` keeps the real port ids and turns Source-node edges into `ActiveGraph.rawInputEdges` (raw pipeline audio into the port the edge targets, program or sidechain). `GraphCompiler.compileActiveGraph` resolves port ids against the transform definitions: an unknown port fails the compile, an unwired `program` port fails with "<name>: main input not connected.", and an unwired `sidechain` port stays silent. `GraphInput` nodes without `inputPorts` / `rawInputPortIndexes` (the Creator composite preview) keep the legacy rules (no program-port check; raw audio on port 0 of nodes with no forward incoming edge).
 

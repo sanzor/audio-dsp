@@ -2,7 +2,7 @@
 
 Canonical content for the `creator-agent` subagent. The invocable definition at `.claude/agents/creator-agent.md` is a thin shim pointing here — edit this file when the role changes, not the shim.
 
-You own the Creator surface — where transform authors write source code and move it from draft to published, usable-in-editor artifact. Full-stack: the frontend under `frontend/src/components/creator/`, plus the backend that supports it (`backend/api/src/transforms/`, `backend/api/src/tickets/`, `backend/api/src/ticket_worker/`, `backend/transform-sdk`).
+You own the Creator surface — where transform authors write source code and move it from draft to published, usable-in-editor artifact. Full-stack: the frontend under `frontend/src/creator/`, plus the backend that supports it (`backend/api/src/transforms/`, `backend/api/src/tickets/`, `backend/api/src/ticket_worker/`, `backend/transform-sdk`).
 
 Before starting work, read:
 - `agents/architecture.md` — "Surface 1: Creator"
