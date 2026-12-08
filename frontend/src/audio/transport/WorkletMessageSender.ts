@@ -1,16 +1,23 @@
 import type { CompiledGraph } from '@/audio/pipeline/compile-graph/compiledGraph';
+import type { FailedNode } from '@/audio/worklet/graph-worklet';
 
 // ─── Message types ────────────────────────────────────────────────────────────
 
 export type WorkletInboundMessage =
-  | { type: 'SET_GRAPH';     graph: CompiledGraph; binaries: Record<number, ArrayBuffer> }
+  // `loadId` is echoed on every reply about this load (GRAPH_READY, MODULE_ERROR,
+  // GRAPH_LOAD_FAILED, and RUNTIME_ERROR while this graph is the running one) so
+  // a caller can discard replies from a superseded load. Optional for callers
+  // that predate it; replies then carry loadId undefined.
+  | { type: 'SET_GRAPH';     graph: CompiledGraph; binaries: Record<number, ArrayBuffer>; loadId?: number }
+  | { type: 'CLEAR_GRAPH' }
   | { type: 'SET_BYPASS';    bypass: boolean }
   | { type: 'UPDATE_PARAMS'; nodeIndex: number; params: number[] };
 
 export type WorkletOutboundMessage =
-  | { type: 'GRAPH_READY' }
-  | { type: 'MODULE_ERROR'; transformId: number; error: string }
-  | { type: 'RUNTIME_ERROR'; nodeIndex: number; transformId: number | null; error: string }
+  | { type: 'GRAPH_READY'; loadId?: number; failedNodes: FailedNode[] }
+  | { type: 'MODULE_ERROR'; loadId?: number; transformId: number; error: string }
+  | { type: 'GRAPH_LOAD_FAILED'; loadId?: number; error: string }
+  | { type: 'RUNTIME_ERROR'; loadId?: number; nodeIndex: number; transformId: number | null; error: string }
   | { type: 'CPU_LOAD'; value: number };
 
 // A transform trapped inside the worklet's process(). The worklet has already
@@ -18,6 +25,7 @@ export type WorkletOutboundMessage =
 // SET_GRAPH. `nodeIndex` is the position in CompiledGraph.executionOrder, or
 // -1 if the failure couldn't be attributed to a node.
 export interface WorkletRuntimeError {
+  loadId?: number;
   nodeIndex: number;
   transformId: number | null;
   error: string;
@@ -25,11 +33,22 @@ export interface WorkletRuntimeError {
 
 // ─── Sender ───────────────────────────────────────────────────────────────────
 
+export interface WorkletGraphReady {
+  loadId?: number;
+  failedNodes: FailedNode[];
+}
+
+export interface WorkletGraphLoadFailed {
+  loadId?: number;
+  error: string;
+}
+
 type UnsubscribeFn = () => void;
 type HandlerSet     = Set<(data: WorkletOutboundMessage) => void>;
 
 export class WorkletMessageSender {
   private handlers = new Map<string, HandlerSet>();
+  private nextLoadId = 1;
 
   constructor(private port: MessagePort) {
     port.onmessage = ({ data }: MessageEvent<WorkletOutboundMessage>) => {
@@ -39,7 +58,9 @@ export class WorkletMessageSender {
 
   // ── Outbound (main → worklet) ──────────────────────────────────────────────
 
-  sendGraph(graph: CompiledGraph, binaries: Record<number, Uint8Array>): void {
+  // Returns the loadId this load was tagged with.
+  sendGraph(graph: CompiledGraph, binaries: Record<number, Uint8Array>): number {
+    const loadId = this.nextLoadId++;
     const transferableBinaries: Record<number, ArrayBuffer> = {};
     const transfers: ArrayBuffer[] = [];
 
@@ -53,8 +74,15 @@ export class WorkletMessageSender {
       type: 'SET_GRAPH',
       graph,
       binaries: transferableBinaries,
+      loadId,
     };
     this.port.postMessage(message, transfers);
+    return loadId;
+  }
+
+  sendClearGraph(): void {
+    const message: WorkletInboundMessage = { type: 'CLEAR_GRAPH' };
+    this.port.postMessage(message);
   }
 
   sendBypass(bypass: boolean): void {
@@ -69,20 +97,28 @@ export class WorkletMessageSender {
 
   // ── Inbound (worklet → main) ───────────────────────────────────────────────
 
-  onGraphReady(cb: () => void): UnsubscribeFn {
-    return this.subscribe('GRAPH_READY', () => cb());
+  onGraphReady(cb: (ready: WorkletGraphReady) => void): UnsubscribeFn {
+    return this.subscribe('GRAPH_READY', (data) => {
+      if (data.type === 'GRAPH_READY') cb({ loadId: data.loadId, failedNodes: data.failedNodes ?? [] });
+    });
   }
 
-  onModuleError(cb: (transformId: number, error: string) => void): UnsubscribeFn {
+  onModuleError(cb: (transformId: number, error: string, loadId?: number) => void): UnsubscribeFn {
     return this.subscribe('MODULE_ERROR', (data) => {
-      if (data.type === 'MODULE_ERROR') cb(data.transformId, data.error);
+      if (data.type === 'MODULE_ERROR') cb(data.transformId, data.error, data.loadId);
+    });
+  }
+
+  onGraphLoadFailed(cb: (failed: WorkletGraphLoadFailed) => void): UnsubscribeFn {
+    return this.subscribe('GRAPH_LOAD_FAILED', (data) => {
+      if (data.type === 'GRAPH_LOAD_FAILED') cb({ loadId: data.loadId, error: data.error });
     });
   }
 
   onRuntimeError(cb: (error: WorkletRuntimeError) => void): UnsubscribeFn {
     return this.subscribe('RUNTIME_ERROR', (data) => {
       if (data.type === 'RUNTIME_ERROR') {
-        cb({ nodeIndex: data.nodeIndex, transformId: data.transformId, error: data.error });
+        cb({ loadId: data.loadId, nodeIndex: data.nodeIndex, transformId: data.transformId, error: data.error });
       }
     });
   }

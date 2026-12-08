@@ -9,6 +9,14 @@ import type { CompiledGraph } from "../pipeline/compile-graph/compiledGraph";
 export const BLOCK_SIZE: number;
 export const CHANNEL_COUNT: number;
 
+// A node whose WASM module failed to load. The node outputs silence; `nodeIndex`
+// is its position in CompiledGraph.executionOrder. Reported on GRAPH_READY.
+export interface FailedNode {
+  nodeIndex: number;
+  transformId: number;
+  error: string;
+}
+
 export interface WasmLikeInstance {
   exports: {
     memory: { buffer: ArrayBuffer };
