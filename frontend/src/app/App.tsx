@@ -7,7 +7,7 @@ import {
   DEFAULT_SUPER_ADMIN_PATH,
   superAdminNavItems,
 } from "@/app/routes";
-import { Dashboard } from "@/components/editor/dashboard";
+import { Dashboard } from "@/editor/components/dashboard";
 import { CreatorShell } from "@/creator/components";
 import AdminSectionPage from "@/app/pages/admin/AdminSectionPage";
 import AccountProfile from "@/app/pages/account/AccountProfile";
