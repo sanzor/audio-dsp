@@ -433,9 +433,10 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     unsubscribeCpuLoad = playback.onCpuLoad((value) => set({ cpuLoadPct: value * 100 }));
     // The worklet keeps running (dry pass-through) after a trap, so this only
     // surfaces the failure; Stop / Play again reloads the graph.
-    unsubscribeRuntimeError = playback.onRuntimeError(({ error }) =>
-      set({ status: "error", error: `Transform crashed during playback: ${error}` }),
-    );
+    unsubscribeRuntimeError = playback.onRuntimeError(({ error, loadId }) => {
+      if (loadId !== playback.currentLoadId) return; // superseded load
+      set({ status: "error", error: `Transform crashed during playback: ${error}` });
+    });
 
     // Real, standard Web Audio numbers — not a measurement of the transform's
     // own algorithmic/lookahead latency, which the ABI doesn't expose.

@@ -58,6 +58,40 @@ export function buildPrimitivePlaybackGraph(params: number[]): CompiledGraph {
   };
 }
 
+// Sends a graph and settles on the reply for *that* load only: resolves on a
+// matching GRAPH_READY with no failed nodes, rejects on a matching GRAPH_READY
+// with failed nodes or a matching GRAPH_LOAD_FAILED. Replies carrying any other
+// loadId (including MODULE_ERROR) are ignored. All listeners are removed on
+// settle so repeated loads don't accumulate handlers. Listeners are attached
+// synchronously after the send; replies arrive via the port in a later task.
+export function sendGraphAndAwaitReady(
+  sender: WorkletMessageSender,
+  graph: CompiledGraph,
+  binaries: Record<number, Uint8Array>,
+): { loadId: number; ready: Promise<void> } {
+  const loadId = sender.sendGraph(graph, binaries);
+  const ready = new Promise<void>((resolve, reject) => {
+    const unsubs: Array<() => void> = [];
+    const settle = (fn: () => void) => {
+      unsubs.forEach((u) => u());
+      fn();
+    };
+    unsubs.push(
+      sender.onGraphReady((r) => {
+        if (r.loadId !== loadId) return;
+        if (r.failedNodes.length === 0) return settle(resolve);
+        const msg = r.failedNodes.map((f) => `transform ${f.transformId}: ${f.error}`).join("; ");
+        settle(() => reject(new Error(msg)));
+      }),
+      sender.onGraphLoadFailed((f) => {
+        if (f.loadId !== loadId) return;
+        settle(() => reject(new Error(f.error)));
+      }),
+    );
+  });
+  return { loadId, ready };
+}
+
 // Creator-scoped connect/disconnect wrapper. One instance per "Try it"
 // session (e.g. per code-editor mount) — construct, call load(), tear down
 // with dispose() on unmount or when switching to a different transform.
@@ -65,6 +99,13 @@ export class CreatorTransformPlayback {
   private audioCtx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private sender: WorkletMessageSender | null = null;
+  private latestLoadId: number | null = null;
+
+  // loadId of the most recent load() — lets callers ignore replies (e.g.
+  // runtime errors) that belong to a superseded graph.
+  get currentLoadId(): number | null {
+    return this.latestLoadId;
+  }
 
   private async ensureConnected(): Promise<{ audioCtx: AudioContext; node: AudioWorkletNode; sender: WorkletMessageSender }> {
     if (this.audioCtx && this.node && this.sender) {
@@ -94,20 +135,8 @@ export class CreatorTransformPlayback {
     const { audioCtx, node, sender } = await this.ensureConnected();
     if (audioCtx.state === "suspended") await audioCtx.resume();
 
-    const ready = new Promise<void>((resolve, reject) => {
-      const unsubReady = sender.onGraphReady(() => {
-        unsubReady();
-        unsubError();
-        resolve();
-      });
-      const unsubError = sender.onModuleError((_transformId, error) => {
-        unsubReady();
-        unsubError();
-        reject(new Error(error));
-      });
-    });
-
-    sender.sendGraph(graph, binaries);
+    const { loadId, ready } = sendGraphAndAwaitReady(sender, graph, binaries);
+    this.latestLoadId = loadId;
     await ready;
 
     node.connect(audioCtx.destination);
