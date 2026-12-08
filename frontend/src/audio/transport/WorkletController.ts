@@ -117,6 +117,9 @@ export class WorkletController {
     this.active = null
     this.pending = null
     this.sender?.sendClearGraph()
+    const { setGraphPlaybackState, setWorkletState } = useWorkletStore.getState()
+    setGraphPlaybackState({ compiled: false, playable: false, reason: null })
+    setWorkletState('idle')
   }
 
   setEffects(enabled: boolean): void {

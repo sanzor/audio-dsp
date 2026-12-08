@@ -1,25 +1,35 @@
 import { useCallback, useEffect } from "react"
 import { useAudioEffectsStore } from "@/Stores/AudioEffectsStore"
 import { useWorkletStore } from "@/Stores/WorkletStore"
+import { useActiveGraphId } from "@/hooks/graphs/useActiveGraphId"
 
 export function useWorklet(): { uploadToWorklet: () => void; canUploadToWorklet: boolean } {
   const workletController = useWorkletStore((s) => s.workletController)
   const compiledGraph = useAudioEffectsStore((s) => s.compiledGraph)
   const workletConnected = useWorkletStore((s) => s.workletConnected)
   const effectsEnabled = useWorkletStore((s) => s.effectsEnabled)
+  const activeGraphId = useActiveGraphId()
 
-  const canUploadToWorklet = compiledGraph != null && workletConnected
+  // Only a graph compiled for the current selection may reach the worklet. A
+  // compiled graph left over from another region/graph is ignored here, which
+  // also covers a worklet re-created on track switch.
+  const matchingGraph =
+    compiledGraph != null && activeGraphId != null && compiledGraph.graphId === activeGraphId
+      ? compiledGraph
+      : null
+
+  const canUploadToWorklet = matchingGraph != null && workletConnected
 
   useEffect(() => {
-    if (compiledGraph && workletConnected && effectsEnabled) {
-      workletController.loadCompiledGraphToWorklet(compiledGraph)
+    if (matchingGraph && workletConnected && effectsEnabled) {
+      workletController.loadCompiledGraphToWorklet(matchingGraph)
     }
-  }, [compiledGraph, workletConnected, effectsEnabled, workletController])
+  }, [matchingGraph, workletConnected, effectsEnabled, workletController])
 
   const uploadToWorklet = useCallback(() => {
-    if (!compiledGraph || !workletConnected) return
-    workletController.loadCompiledGraphToWorklet(compiledGraph)
-  }, [compiledGraph, workletConnected, workletController])
+    if (!matchingGraph || !workletConnected) return
+    workletController.loadCompiledGraphToWorklet(matchingGraph)
+  }, [matchingGraph, workletConnected, workletController])
 
   return { uploadToWorklet,  canUploadToWorklet }
 }

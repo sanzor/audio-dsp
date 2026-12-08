@@ -37,7 +37,7 @@ export function runPipeline(
 
   return {
     ok: true,
-    descriptor: { compiledGraph: compiled, resolved_binaries: resolved.binaries },
+    descriptor: { compiledGraph: compiled, resolved_binaries: resolved.binaries, graphId: graphId ?? null },
     transformIds: validated.value.transformIds,
   }
 }

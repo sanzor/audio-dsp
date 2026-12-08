@@ -18,6 +18,7 @@ import { useUIStore } from "@/Stores/UIStore";
 import { useGraphStore } from "@/Stores/GraphStore";
 import { useTransformStore } from "@/Stores/TransformStore";
 import { useWorkletStore } from "@/Stores/WorkletStore";
+import { useAudioEffectsStore } from "@/Stores/AudioEffectsStore";
 import type { NodeType } from "@/domain/Graph/Node";
 import type { TransformDefinition } from "@/domain/Transform/TransformDefinition";
 import type { Graph } from "@/domain/Graph/Graph";
@@ -280,6 +281,38 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   // ─── Toolbar handlers ───────────────────────────────────────────────────────
 
   const { compileNow } = useGraphCompiler(graphId, nodes, edges);
+
+  // Switching region or graph must stop the previous graph's effects at once:
+  // drop the compiled graph and tell the worklet to pass audio through dry.
+  // The new graph (if it has transforms) is then compiled automatically once
+  // the canvas has loaded it and its transform definitions/binaries are ready.
+  const autoCompilePendingRef = useRef(false);
+  useEffect(() => {
+    useAudioEffectsStore.getState().setCompiledGraph(null);
+    useAudioEffectsStore.getState().setRuntimeState("idle", null);
+    workletController.clearGraph();
+    autoCompilePendingRef.current = graphId != null;
+  }, [regionId, graphId, workletController]);
+
+  useEffect(() => {
+    if (!autoCompilePendingRef.current) return;
+    const transformNodes = nodes.filter((n) => n.data.nodeType === "default" && n.data.transformId != null);
+    if (transformNodes.length === 0) {
+      // Nothing to compile for an empty graph (or the canvas hasn't loaded it yet).
+      if (graph != null && graph.nodes.every((n) => n.nodeType !== "default")) autoCompilePendingRef.current = false;
+      return;
+    }
+    // Wait for the canvas to hold this graph's nodes and for their definitions.
+    if (!graph || !transformNodes.every((n) => definitions.has(n.data.transformId as number))) return;
+    // `nodes` lags `graph` by a render after a switch: only compile once the
+    // canvas holds exactly this graph's transform nodes.
+    const graphTransformIds = new Set(graph.nodes.filter((n) => n.nodeType === "default").map((n) => String(n.id)));
+    if (transformNodes.length !== graphTransformIds.size || !transformNodes.every((n) => graphTransformIds.has(n.id))) return;
+
+    const result = compileNow();
+    // Binaries still downloading: stay pending, compileNow is re-created when they land.
+    if (result.ok || result.reason !== "missing_binaries") autoCompilePendingRef.current = false;
+  }, [nodes, graph, definitions, compileNow]);
   const { uploadToWorklet, canUploadToWorklet} = useWorklet();
 
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({
