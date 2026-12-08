@@ -12,7 +12,8 @@ const BLOCK = 128;
 
 type Processor = {
   port: { postMessage: ReturnType<typeof vi.fn> };
-  onSetGraph: (graph: CompiledGraph, binaries: Record<number, ArrayBuffer>) => void;
+  onSetGraph: (graph: CompiledGraph, binaries: Record<number, ArrayBuffer>, loadId?: number) => void;
+  onClearGraph: () => void;
   onSetBypass: (bypass: boolean) => void;
   onUpdateParams: (nodeIndex: number, params: number[]) => void;
   process: (inputs: Float32Array[][], outputs: Float32Array[][]) => boolean;
@@ -345,5 +346,128 @@ describe("GraphWorklet real-time safety", () => {
     const out = stereoOut();
     p.process([[block(0.5), block(0.5)]], out);
     expect(out[0][0][0]).toBeCloseTo(0.5); // unwired sidechain is silence
+  });
+});
+
+// ─── Load ids, superseded loads, load failures ───────────────────────────────
+
+function posted(p: Processor, type: string) {
+  return p.port.postMessage.mock.calls.map((c) => c[0]).filter((m) => m.type === type);
+}
+
+function singleNodeGraph(transformId: number): CompiledGraph {
+  return { executionOrder: [node(transformId, [[{ kind: "raw" }]])], bufferCount: 0, feedbackBufferIndices: [] };
+}
+
+describe("GraphWorklet load ids", () => {
+  it("echoes loadId on GRAPH_READY with an empty failedNodes list", async () => {
+    stubWasm({ 1: gain(2) });
+    const p = new ProcessorClass();
+    p.onSetBypass(false);
+    p.onSetGraph(singleNodeGraph(1), { 1: binaryFor(1) }, 7);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    expect(posted(p, "GRAPH_READY")[0]).toEqual({ type: "GRAPH_READY", loadId: 7, failedNodes: [] });
+  });
+
+  it("with overlapping SET_GRAPH, only the latest loadId reports and swaps in", async () => {
+    // Hold the first load's compile open until the second has been requested.
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    vi.spyOn(WebAssembly, "compile").mockImplementation(async (bytes) => {
+      const id = new Uint8Array(bytes as ArrayBuffer)[0];
+      if (id === 1) await firstGate;
+      return { id } as unknown as WebAssembly.Module;
+    });
+    vi.spyOn(WebAssembly, "instantiate").mockImplementation((async (module: { id: number }) =>
+      fakeInstance(module.id === 1 ? gain(2) : gain(5))) as unknown as typeof WebAssembly.instantiate);
+
+    const p = new ProcessorClass();
+    p.onSetBypass(false);
+    p.onSetGraph(singleNodeGraph(1), { 1: binaryFor(1) }, 1);
+    p.onSetGraph(singleNodeGraph(2), { 2: binaryFor(2) }, 2);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    releaseFirst();
+    await new Promise((r) => setTimeout(r, 10));
+
+    const ready = posted(p, "GRAPH_READY");
+    expect(ready).toHaveLength(1);
+    expect(ready[0].loadId).toBe(2);
+    const out = stereoOut();
+    p.process([[block(0.1), block(0.1)]], out);
+    expect(out[0][0][0]).toBeCloseTo(0.5); // the second graph, not the first
+  });
+
+  it("discards module errors from a superseded load", async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    vi.spyOn(WebAssembly, "compile").mockImplementation(async (bytes) => {
+      const id = new Uint8Array(bytes as ArrayBuffer)[0];
+      if (id === 1) {
+        await firstGate;
+        throw new Error("bad module 1");
+      }
+      return { id } as unknown as WebAssembly.Module;
+    });
+    vi.spyOn(WebAssembly, "instantiate").mockImplementation((async () => fakeInstance(gain(2))) as unknown as typeof WebAssembly.instantiate);
+
+    const p = new ProcessorClass();
+    p.onSetGraph(singleNodeGraph(1), { 1: binaryFor(1) }, 1);
+    p.onSetGraph(singleNodeGraph(2), { 2: binaryFor(2) }, 2);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    releaseFirst();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(posted(p, "MODULE_ERROR")).toHaveLength(0);
+    expect(posted(p, "GRAPH_READY")).toHaveLength(1);
+  });
+
+  it("reports failed nodes on GRAPH_READY and tags MODULE_ERROR with the loadId", async () => {
+    stubWasm({ 2: gain(3) });
+    const p = new ProcessorClass();
+    p.onSetGraph(
+      {
+        executionOrder: [
+          node(1, [[{ kind: "raw" }]], { writesToOutput: false }),
+          node(2, [[{ kind: "raw" }]]),
+        ],
+        bufferCount: 0,
+        feedbackBufferIndices: [],
+      },
+      { 2: binaryFor(2) },
+      4,
+    );
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+
+    expect(posted(p, "GRAPH_READY")[0].failedNodes).toEqual([
+      { nodeIndex: 0, transformId: 1, error: "Binary not provided" },
+    ]);
+    expect(posted(p, "MODULE_ERROR")[0]).toMatchObject({ loadId: 4, transformId: 1 });
+  });
+
+  it("posts GRAPH_LOAD_FAILED when loading throws, and is not left bypassed or stuck loading", async () => {
+    stubWasm({ 1: gain(2) });
+    const p = new ProcessorClass();
+    p.onSetBypass(false);
+    // A node with no `inputs` makes createLane throw after the modules load.
+    const broken = { executionOrder: [{ nodeId: 1, transformId: 1, params: [], outputBufferIndex: -1, writesToOutput: true }], bufferCount: 0, feedbackBufferIndices: [] } as unknown as CompiledGraph;
+    p.onSetGraph(broken, { 1: binaryFor(1) }, 3);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_LOAD_FAILED")).toHaveLength(1));
+    expect(posted(p, "GRAPH_LOAD_FAILED")[0]).toMatchObject({ loadId: 3 });
+    expect(posted(p, "GRAPH_READY")).toHaveLength(0);
+
+    // A later good load still works.
+    p.onSetGraph(singleNodeGraph(1), { 1: binaryFor(1) }, 4);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    expect(posted(p, "GRAPH_READY")[0].loadId).toBe(4);
+  });
+
+  it("tags RUNTIME_ERROR with the loadId of the graph that trapped", async () => {
+    stubWasm({ 1: () => { throw new WebAssembly.RuntimeError("unreachable"); } });
+    const p = new ProcessorClass();
+    p.onSetBypass(false);
+    p.onSetGraph(singleNodeGraph(1), { 1: binaryFor(1) }, 9);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    p.process([[block(0.1), block(0.1)]], stereoOut());
+    expect(posted(p, "RUNTIME_ERROR")[0]).toMatchObject({ loadId: 9, transformId: 1 });
   });
 });

@@ -7,15 +7,31 @@
  * maps each message type to a handler method on GraphWorklet.
  *
  * Messages in (main → worklet):
- *   SET_GRAPH     — new compiled graph + WASM binaries
+ *   SET_GRAPH     — new compiled graph + WASM binaries, tagged with an
+ *                   optional `loadId` the worklet echoes back on every reply
+ *                   about that load (omitted by older callers: replies then
+ *                   carry loadId undefined)
+ *   CLEAR_GRAPH   — drop the running graph (and cancel any in-flight load);
+ *                   audio passes through dry until the next SET_GRAPH
  *   SET_BYPASS    — toggle raw pass-through
- *   UPDATE_PARAMS — update one node's params without recompiling
+ *   UPDATE_PARAMS — update one node's params without recompiling. Arriving
+ *                   mid-load, it is queued and applied to the new graph when
+ *                   it swaps in
  *
  * Messages out (worklet → main):
- *   GRAPH_READY   — new graph is instantiated and active
- *   MODULE_ERROR  — one WASM module failed to instantiate
- *   RUNTIME_ERROR — a WASM module trapped inside process(); the graph is
- *                   retired (dry pass-through) until the next SET_GRAPH
+ *   GRAPH_READY   — { loadId, failedNodes } new graph is instantiated and
+ *                   active. `failedNodes` lists nodes whose module failed to
+ *                   load ({ nodeIndex, transformId, error }); those nodes
+ *                   output silence, so the caller should treat the graph as
+ *                   not playable when it is non-empty
+ *   MODULE_ERROR  — { loadId, transformId, error } one WASM module failed to
+ *                   instantiate. Posted once per failed node, only for the
+ *                   load that is still current, immediately before GRAPH_READY
+ *   GRAPH_LOAD_FAILED — { loadId, error } loading threw unexpectedly; the
+ *                   previous graph (if any) keeps running
+ *   RUNTIME_ERROR — { loadId, ... } a WASM module trapped inside process();
+ *                   the graph is retired (dry pass-through) until the next
+ *                   SET_GRAPH. `loadId` is that of the graph that trapped
  *   CPU_LOAD      — throttled processing-time-vs-quantum-budget ratio
  *
  * On SET_GRAPH the worklet:
@@ -24,7 +40,8 @@
  *   2. Generates a dedicated transform function from the graph topology
  *      (no interpretation loop at runtime — flat sequential calls)
  *   3. Pre-allocates every buffer the graph needs, then atomically swaps in
- *      the new graph
+ *      the new graph. A newer SET_GRAPH / CLEAR_GRAPH supersedes a load that
+ *      is still instantiating: the superseded load posts nothing
  *
  * Channel layout: the node is created with GRAPH_WORKLET_NODE_OPTIONS
  * (graphWorkletNodeOptions.ts) — exactly CHANNEL_COUNT (2) channels in and
@@ -73,7 +90,8 @@ class WorkletMessageDispatcher {
     };
 
     this.handlers = {
-      SET_GRAPH:     (msg) => worklet.onSetGraph(msg.graph, msg.binaries),
+      SET_GRAPH:     (msg) => worklet.onSetGraph(msg.graph, msg.binaries, msg.loadId),
+      CLEAR_GRAPH:   () => worklet.onClearGraph(),
       SET_BYPASS:    (msg) => worklet.onSetBypass(msg.bypass),
       UPDATE_PARAMS: (msg) => worklet.onUpdateParams(msg.nodeIndex, msg.params),
     };
@@ -250,7 +268,7 @@ class GraphWorklet extends AudioWorkletProcessor {
     this._bypass       = true;
     this._loading      = false;
     this._faulted      = false;
-    this._runtimeGraph = null; // { lanes, params, transformFn, transformIds }
+    this._runtimeGraph = null; // { lanes, params, transformFn, transformIds, loadId }
     this._loadToken    = 0;
     this._quantumCount = 0;
     this._hasPerf = typeof performance !== 'undefined';
@@ -260,8 +278,16 @@ class GraphWorklet extends AudioWorkletProcessor {
 
   // ── Message handlers ────────────────────────────────────────────────────────
 
-  onSetGraph(compiledGraph, binaries) {
-    void this._loadGraph(compiledGraph, binaries);
+  onSetGraph(compiledGraph, binaries, loadId) {
+    void this._loadGraph(compiledGraph, binaries, loadId);
+  }
+
+  onClearGraph() {
+    // Supersede any load still instantiating so it can't swap in afterwards.
+    this._loadToken++;
+    this._loading = false;
+    this._runtimeGraph = null;
+    this._faulted = false;
   }
 
   onSetBypass(bypass) {
@@ -278,55 +304,73 @@ class GraphWorklet extends AudioWorkletProcessor {
 
   // ── Graph loading ────────────────────────────────────────────────────────────
 
-  async _loadGraph(compiledGraph, binaries) {
+  async _loadGraph(compiledGraph, binaries, loadId) {
     // A newer SET_GRAPH may arrive while this one is still instantiating;
-    // only the latest one is allowed to swap in.
+    // only the latest one is allowed to swap in or report anything.
     const token = ++this._loadToken;
     this._loading = true;
 
-    const { executionOrder } = compiledGraph;
-    const laneInstances = Array.from({ length: CHANNEL_COUNT }, () => []);
-    const params = [];
-    const transformIds = [];
+    try {
+      const { executionOrder } = compiledGraph;
+      const laneInstances = Array.from({ length: CHANNEL_COUNT }, () => []);
+      const params = [];
+      const transformIds = [];
+      const failedNodes = [];
 
-    for (const node of executionOrder) {
-      transformIds.push(node.transformId);
-      params.push(new Float32Array(node.params));
+      for (let nodeIndex = 0; nodeIndex < executionOrder.length; nodeIndex++) {
+        const node = executionOrder[nodeIndex];
+        transformIds.push(node.transformId);
+        params.push(new Float32Array(node.params));
 
-      const binary = binaries[node.transformId];
-      let instances = null;
-      if (!binary) {
-        this.port.postMessage({ type: 'MODULE_ERROR', transformId: node.transformId, error: 'Binary not provided' });
-      } else {
-        try {
-          const module = await WebAssembly.compile(binary);
-          instances = [];
-          for (let c = 0; c < CHANNEL_COUNT; c++) {
-            instances.push(await WebAssembly.instantiate(module));
+        const binary = binaries[node.transformId];
+        let instances = null;
+        let failure = null;
+        if (!binary) {
+          failure = 'Binary not provided';
+        } else {
+          try {
+            const module = await WebAssembly.compile(binary);
+            instances = [];
+            for (let c = 0; c < CHANNEL_COUNT; c++) {
+              instances.push(await WebAssembly.instantiate(module));
+            }
+          } catch (err) {
+            failure = String(err);
+            instances = null;
           }
-        } catch (err) {
-          this.port.postMessage({ type: 'MODULE_ERROR', transformId: node.transformId, error: String(err) });
-          instances = null;
         }
+        if (failure !== null) {
+          failedNodes.push({ nodeIndex, transformId: node.transformId, error: failure });
+        }
+        // Always push one entry per node (null on failure) so instances[i],
+        // params[i] and executionOrder[i] stay aligned.
+        for (let c = 0; c < CHANNEL_COUNT; c++) {
+          laneInstances[c].push(instances ? instances[c] : null);
+        }
+        // Bail early once superseded: nothing from this load may be reported.
+        if (token !== this._loadToken) return;
       }
-      // Always push one entry per node (null on failure) so instances[i],
-      // params[i] and executionOrder[i] stay aligned.
-      for (let c = 0; c < CHANNEL_COUNT; c++) {
-        laneInstances[c].push(instances ? instances[c] : null);
+
+      if (token !== this._loadToken) return;
+
+      const lanes = laneInstances.map((instances) => createLane(compiledGraph, instances));
+      const transformFn = generateTransformFunction(compiledGraph);
+
+      // Atomic swap — process() kept running with the old graph while this loaded.
+      this._runtimeGraph = { lanes, params, transformFn, transformIds, loadId };
+      this._faulted      = false;
+      this._loading      = false;
+
+      for (const f of failedNodes) {
+        this.port.postMessage({ type: 'MODULE_ERROR', loadId, nodeIndex: f.nodeIndex, transformId: f.transformId, error: f.error });
       }
+      this.port.postMessage({ type: 'GRAPH_READY', loadId, failedNodes });
+    } catch (err) {
+      // Never leave the worklet stuck mid-load. A superseded load stays silent.
+      if (token !== this._loadToken) return;
+      this._loading = false;
+      this.port.postMessage({ type: 'GRAPH_LOAD_FAILED', loadId, error: String(err) });
     }
-
-    if (token !== this._loadToken) return;
-
-    const lanes = laneInstances.map((instances) => createLane(compiledGraph, instances));
-    const transformFn = generateTransformFunction(compiledGraph);
-
-    // Atomic swap — process() kept running with the old graph while this loaded.
-    this._runtimeGraph = { lanes, params, transformFn, transformIds };
-    this._faulted      = false;
-    this._loading      = false;
-
-    this.port.postMessage({ type: 'GRAPH_READY' });
   }
 
   // ── Audio processing ─────────────────────────────────────────────────────────
@@ -383,6 +427,7 @@ class GraphWorklet extends AudioWorkletProcessor {
     const nodeIndex = lane ? lane.current : -1;
     this.port.postMessage({
       type: 'RUNTIME_ERROR',
+      loadId: this._runtimeGraph ? this._runtimeGraph.loadId : undefined,
       nodeIndex,
       transformId: nodeIndex >= 0 ? transformIds[nodeIndex] : null,
       error: String(err),
