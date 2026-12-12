@@ -54,7 +54,11 @@ async fn with_job_dir<T>(
         .await
         .map_err(|e| format!("failed to create build directory: {e}"))?;
 
-    let cargo_toml = generate_cargo_toml(&config.sdk_path);
+    // Package name is the job id, so every job's compiled artifact lands at
+    // a unique filename in the shared CARGO_TARGET_DIR (see `run_build`) --
+    // without this, two concurrent compiles both produce
+    // `transform_build.wasm` and can read back each other's binary.
+    let cargo_toml = generate_cargo_toml(&config.sdk_path, job_id);
     let write_result = async {
         tokio::fs::write(job_dir.join("Cargo.toml"), cargo_toml).await?;
         tokio::fs::write(src_dir.join("lib.rs"), source_code).await?;
@@ -106,12 +110,10 @@ pub async fn compile_transform_source(
     config: &BuildJobConfig,
     source_code: &str,
 ) -> Result<Vec<u8>, String> {
-    with_job_dir(
-        config,
-        &next_job_id("build"),
-        source_code,
-        async |config, job_dir| run_build(config, job_dir).await,
-    )
+    let job_id = next_job_id("build");
+    with_job_dir(config, &job_id, source_code, async |config, job_dir| {
+        run_build(config, job_dir, &job_id).await
+    })
     .await
 }
 
@@ -132,7 +134,11 @@ pub async fn check_draft_source_code(
     .await
 }
 
-async fn run_build(config: &BuildJobConfig, job_dir: &std::path::Path) -> Result<Vec<u8>, String> {
+async fn run_build(
+    config: &BuildJobConfig,
+    job_dir: &std::path::Path,
+    job_id: &str,
+) -> Result<Vec<u8>, String> {
     run_cargo(
         config,
         job_dir,
@@ -146,15 +152,25 @@ async fn run_build(config: &BuildJobConfig, job_dir: &std::path::Path) -> Result
     )
     .await?;
 
+    // Cargo derives the cdylib artifact name from the package name (set to
+    // `job_id` in the generated Cargo.toml), replacing `-` with `_`.
+    let artifact_name = job_id.replace('-', "_");
     let wasm_path = config
         .cargo_target_dir
         .join("wasm32-unknown-unknown")
         .join("release")
-        .join("transform_build.wasm");
+        .join(format!("{artifact_name}.wasm"));
 
     let bytes = tokio::fs::read(&wasm_path)
         .await
         .map_err(|e| format!("build succeeded but produced no wasm artifact: {e}"))?;
+
+    // Unlike the per-job source dir, this artifact lives in the *shared*
+    // CARGO_TARGET_DIR under its own unique name, so it doesn't get cleaned
+    // up by `with_job_dir`'s teardown -- remove it now that it's read.
+    if let Err(e) = tokio::fs::remove_file(&wasm_path).await {
+        tracing::warn!(job_id, path = %wasm_path.display(), error = %e, "failed to clean up build artifact");
+    }
 
     if bytes.len() as u64 > config.max_wasm_bytes {
         return Err(format!(
@@ -181,6 +197,15 @@ async fn run_cargo(
     job_dir: &std::path::Path,
     args: &[&str],
 ) -> Result<(), String> {
+    // Caps concurrent `cargo build`/`cargo check` child processes -- each is
+    // a synchronous, inline release build with `lto = true`, so unbounded
+    // concurrency here is unbounded CPU/memory from the HTTP request path.
+    let _permit = config
+        .compile_semaphore
+        .acquire()
+        .await
+        .map_err(|e| format!("compile semaphore closed: {e}"))?;
+
     let mut command = Command::new("cargo");
     // The compiled source is creator-controlled, and `env!`/`option_env!`
     // expand at compile time with whatever environment cargo/rustc inherit —
@@ -237,8 +262,10 @@ async fn run_cargo(
 
 const CARGO_TOML_TEMPLATE: &str = include_str!("templates/transform_build_cargo.toml.tpl");
 
-fn generate_cargo_toml(sdk_path: &std::path::Path) -> String {
-    CARGO_TOML_TEMPLATE.replace("__SDK_PATH__", &format!("{sdk_path:?}"))
+fn generate_cargo_toml(sdk_path: &std::path::Path, package_name: &str) -> String {
+    CARGO_TOML_TEMPLATE
+        .replace("__SDK_PATH__", &format!("{sdk_path:?}"))
+        .replace("__PACKAGE_NAME__", package_name)
 }
 
 fn truncate_output(bytes: &[u8]) -> String {
@@ -246,10 +273,17 @@ fn truncate_output(bytes: &[u8]) -> String {
     if text.len() <= MAX_ERROR_MESSAGE_BYTES {
         return text.into_owned();
     }
-    let mut truncated = text[..MAX_ERROR_MESSAGE_BYTES].to_string();
+    // `str` slicing panics if the index isn't on a UTF-8 char boundary;
+    // compiler error text can contain multi-byte characters anywhere, so
+    // walk back to the nearest valid boundary instead of slicing blindly.
+    let mut boundary = MAX_ERROR_MESSAGE_BYTES;
+    while boundary > 0 && !text.is_char_boundary(boundary) {
+        boundary -= 1;
+    }
+    let mut truncated = text[..boundary].to_string();
     truncated.push_str(&format!(
         "\n...[truncated, {} more bytes]",
-        text.len() - MAX_ERROR_MESSAGE_BYTES
+        text.len() - boundary
     ));
     truncated
 }

@@ -23,6 +23,12 @@ spec:
             - containerPort: 3080
           env:
             # --- Non-secret env vars (safe defaults in values.yaml) ---
+            - name: APP_ENV
+              value: {{ .Values.env.appEnv | default "prod" | quote }}
+            - name: RUN_MIGRATIONS
+              value: {{ .Values.env.runMigrations | default "true" | quote }}
+            - name: CORS_ALLOWED_ORIGINS
+              value: {{ .Values.env.corsAllowedOrigins | default .Values.env.frontendRedirect | quote }}
             - name: FRONTEND_REDIRECT
               value: {{ .Values.env.frontendRedirect | quote }}
             - name: GOOGLE_REDIRECT_URI

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    middlewares::membership::membership_context::RoleContext,
+    middlewares::membership::membership_context::{RoleContext, WorkspaceContext},
     regions::{
         regions_app_data::RegionsAppData,
         regions_provider::{
@@ -86,6 +86,7 @@ impl From<RegionSetSubtree> for RegionSetResult {
 #[post("/add")]
 pub async fn add_region(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<AddRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
@@ -95,15 +96,18 @@ pub async fn add_region(
     let request = request.into_inner();
     match app_state
         .regions_service
-        .add_region(AddRegionParams {
-            name: request.name,
-            region_set_id: request.region_set_id,
-            start_time: request.start_time,
-            end_time_policy: request
-                .end_time
-                .map(EndTimePolicy::Explicit)
-                .unwrap_or(EndTimePolicy::NextRegionOrEnd),
-        })
+        .add_region(
+            AddRegionParams {
+                name: request.name,
+                region_set_id: request.region_set_id,
+                start_time: request.start_time,
+                end_time_policy: request
+                    .end_time
+                    .map(EndTimePolicy::Explicit)
+                    .unwrap_or(EndTimePolicy::NextRegionOrEnd),
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(r) => HttpResponse::Created().json(RegionSetResult::from(r)),
@@ -145,6 +149,7 @@ impl From<DbRegion> for EditRegionResult {
 #[patch("/edit")]
 pub async fn edit_region(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<EditRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
@@ -154,12 +159,15 @@ pub async fn edit_region(
     let request = request.into_inner();
     match app_state
         .regions_service
-        .edit_region(EditRegionParams {
-            name: request.name,
-            region_id: request.region_id,
-            start_time: request.start_time,
-            end_time: request.end_time,
-        })
+        .edit_region(
+            EditRegionParams {
+                name: request.name,
+                region_id: request.region_id,
+                start_time: request.start_time,
+                end_time: request.end_time,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(r) => HttpResponse::Ok().json(EditRegionResult::from(r)),
@@ -185,6 +193,7 @@ pub struct DeleteRegionRequest {
 #[delete("/remove")]
 pub async fn remove_region(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Query<DeleteRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
@@ -194,9 +203,12 @@ pub async fn remove_region(
     let request = request.into_inner();
     match app_state
         .regions_service
-        .delete_region(DeleteRegionParams {
-            region_id: request.region_id,
-        })
+        .delete_region(
+            DeleteRegionParams {
+                region_id: request.region_id,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(r) => HttpResponse::Ok().json(RegionSetResult::from(r)),
@@ -241,6 +253,7 @@ impl From<DbRegion> for CopyRegionResult {
 #[post("/copy")]
 pub async fn copy_region(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Query<CopyRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
@@ -250,14 +263,17 @@ pub async fn copy_region(
     let request = request.into_inner();
     match app_state
         .regions_service
-        .copy_region(CopyRegionParams {
-            copy_name: request.copy_name,
-            source_region_id: request.source_region_id,
-            source_region_set_id: request.source_region_set_id,
-            source_track_id: request.source_track_id,
-            destination_region_set_id: request.destination_region_set_id,
-            destination_track_id: request.destination_track_id,
-        })
+        .copy_region(
+            CopyRegionParams {
+                copy_name: request.copy_name,
+                source_region_id: request.source_region_id,
+                source_region_set_id: request.source_region_set_id,
+                source_track_id: request.source_track_id,
+                destination_region_set_id: request.destination_region_set_id,
+                destination_track_id: request.destination_track_id,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(r) => HttpResponse::Ok().json(CopyRegionResult::from(r)),

@@ -32,11 +32,12 @@ impl RegionsProviderService {
     async fn load_region_set_subtree(
         &self,
         set_id: &domain::db::db_region_set::RegionSetId,
+        workspace_id: i32,
     ) -> Result<RegionSetSubtree, String> {
-        let set = self.data.get_region_set(set_id).await?;
+        let set = self.data.get_region_set(set_id, workspace_id).await?;
         let regions = self
             .data
-            .get_regions_for_region_set(&set.region_set_id)
+            .get_regions_for_region_set(&set.region_set_id, workspace_id)
             .await?;
 
         Ok(RegionSetSubtree {
@@ -87,11 +88,18 @@ impl RegionsProviderService {
 
 #[async_trait::async_trait]
 impl RegionsProvider for RegionsProviderService {
-    async fn add_region(&self, params: AddRegionParams) -> Result<RegionSetSubtree, String> {
-        let set = self.data.get_region_set(&params.region_set_id).await?;
+    async fn add_region(
+        &self,
+        params: AddRegionParams,
+        workspace_id: i32,
+    ) -> Result<RegionSetSubtree, String> {
+        let set = self
+            .data
+            .get_region_set(&params.region_set_id, workspace_id)
+            .await?;
         let regions = self
             .data
-            .get_regions_for_region_set(&params.region_set_id)
+            .get_regions_for_region_set(&params.region_set_id, workspace_id)
             .await?;
         let end_time = Self::resolve_end_time(
             &regions,
@@ -108,43 +116,69 @@ impl RegionsProvider for RegionsProviderService {
             })
             .await?;
 
-        self.load_region_set_subtree(&params.region_set_id).await
-    }
-
-    async fn edit_region(&self, params: EditRegionParams) -> Result<DbRegion, String> {
-        self.data
-            .edit_region(DbEditRegionParams {
-                name: params.name,
-                region_id: params.region_id,
-                end_time: params.end_time,
-                start_time: params.start_time,
-            })
+        self.load_region_set_subtree(&params.region_set_id, workspace_id)
             .await
     }
 
-    async fn delete_region(&self, params: DeleteRegionParams) -> Result<RegionSetSubtree, String> {
-        let region = self.data.get_region(&params.region_id).await?;
+    async fn edit_region(
+        &self,
+        params: EditRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String> {
+        self.data
+            .edit_region(
+                DbEditRegionParams {
+                    name: params.name,
+                    region_id: params.region_id,
+                    end_time: params.end_time,
+                    start_time: params.start_time,
+                },
+                workspace_id,
+            )
+            .await
+    }
+
+    async fn delete_region(
+        &self,
+        params: DeleteRegionParams,
+        workspace_id: i32,
+    ) -> Result<RegionSetSubtree, String> {
+        let region = self
+            .data
+            .get_region(&params.region_id, workspace_id)
+            .await?;
         let region_set_id = region.region_set_id;
 
         self.data
-            .delete_region(DbDeleteRegionParams {
-                region_id: params.region_id,
-            })
+            .delete_region(
+                DbDeleteRegionParams {
+                    region_id: params.region_id,
+                },
+                workspace_id,
+            )
             .await?;
 
-        self.load_region_set_subtree(&region_set_id).await
+        self.load_region_set_subtree(&region_set_id, workspace_id)
+            .await
     }
 
-    async fn copy_region(&self, params: CopyRegionParams) -> Result<DbRegion, String> {
+    async fn copy_region(
+        &self,
+        params: CopyRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String> {
         self.data
-            .copy_region(DbCopyRegionParams {
-                source_region_set_id: params.source_region_set_id,
-                source_region_id: params.source_region_id,
-                source_track_id: params.source_track_id,
-                destination_region_set_id: params.destination_region_set_id.clone(),
-                destination_track_id: params.destination_track_id,
-                region_copy_name: params.copy_name,
-            })
+            .copy_region(
+                DbCopyRegionParams {
+                    source_region_set_id: params.source_region_set_id,
+                    source_region_id: params.source_region_id,
+                    source_track_id: params.source_track_id,
+                    destination_region_set_id: params.destination_region_set_id.clone(),
+                    destination_track_id: params.destination_track_id,
+                    region_copy_name: params.copy_name,
+                },
+                workspace_id,
+            )
             .await
     }
 }

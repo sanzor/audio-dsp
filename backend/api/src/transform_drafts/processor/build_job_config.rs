@@ -1,4 +1,6 @@
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+use tokio::sync::Semaphore;
 
 #[derive(Clone)]
 pub struct BuildJobConfig {
@@ -23,6 +25,11 @@ pub struct BuildJobConfig {
     /// local dev only; the container image always sets it. Changing uid
     /// requires the API to run as root (or with CAP_SETUID/CAP_SETGID).
     pub compile_user: Option<CompileUser>,
+    /// Caps how many `cargo build`/`cargo check` child processes run at
+    /// once. Each save is a synchronous, inline release build with
+    /// `lto = true`; with no cap, concurrent saves can exhaust CPU/memory
+    /// without bound.
+    pub compile_semaphore: Arc<Semaphore>,
 }
 
 #[derive(Clone, Copy, Debug)]
