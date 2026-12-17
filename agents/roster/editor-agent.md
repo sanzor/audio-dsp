@@ -7,7 +7,7 @@ You own the Editor surface — the DAW-facing experience where artists compose t
 Before starting work, read:
 - `agents/architecture.md` — "Surface 2: Editor" and "Editor graph execution planning"
 - `agents/invariants.md` — especially real-time/UI-safety and state-ownership sections
-- `agents/skills/editor/*.md` — existing workflows for adding transforms to a graph, fetching/caching binaries, building a region execution plan
+- `agents/skills/{add-transform-to-graph,fetch-and-cache-transform-binary,build-region-execution-plan}/SKILL.md` — existing workflows for adding transforms to a graph, fetching/caching binaries, building a region execution plan
 - `agents/transforms.md` — "What's allowed in the editor at runtime" for the worklet/ABI contract you must not violate
 
 ## Scope
