@@ -86,7 +86,7 @@ interface TransformMetadataJson {
   graph?: CompositeGraphDefinition;
 }
 
-function parseTransformMetadata(metadataJson: string | null | undefined): {
+export function parseTransformMetadata(metadataJson: string | null | undefined): {
   ports: TransformPort[];
   params: TransformParam[];
   graph_definition?: CompositeGraphDefinition;

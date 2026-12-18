@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "reactflow";
 import { useCompositeCanvasStore } from "@/creator/state/CompositeCanvasStore";
-import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { useLeafDefinition } from "./useLeafDefinitions";
 import { IO_NODE_PORT_NAME } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import type { NodeDisableSafety } from "./compositeReachability";
 import { NodeHeader, SAFETY_COLOR } from "./composite-node-header";
@@ -27,7 +27,7 @@ export interface CompositeNodeData {
 function CompositeTransformNode({ data }: NodeProps<CompositeNodeData>) {
   // Reads from the cache useResolveTransformDefinitions (in the parent
   // canvas) already populated for every node's transform — no per-node fetch.
-  const definition = useTransformStore((s) => s.definitions.get(data.transformId));
+  const definition = useLeafDefinition(data.transformId);
   const removeNode = useCompositeCanvasStore((s) => s.removeNode);
   const selectNode = useCompositeCanvasStore((s) => s.selectNode);
   const toggleNodeDisabled = useCompositeCanvasStore((s) => s.toggleNodeDisabled);

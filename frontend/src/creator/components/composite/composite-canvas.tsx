@@ -14,7 +14,7 @@ import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
 import { useGetTransformDefinition } from "@/shared/catalog/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
-import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { getLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
 import { CompositePalette } from "./composite-palette";
 import { NODE_TYPES } from "./composite-canvas-node";
@@ -25,7 +25,7 @@ import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import { IO_NODE_PORT_NAME, type CompositeEdge } from "@/shared/domain/Transform/CompositeGraphDefinition";
 
 function portsFor(transformId: number): TransformPort[] {
-  return useTransformStore.getState().definitions.get(transformId)?.ports ?? [];
+  return getLeafDefinitions().get(transformId)?.ports ?? [];
 }
 
 // Resolves the port a wiring endpoint presents in the given direction —
@@ -294,7 +294,15 @@ function CompositeCanvasInner() {
             {publishMutation.isPending ? "Publishing…" : "Publish"}
           </ToolbarButton>
           {(saveMutation.isError || validateMutation.isError || publishMutation.isError) && (
-            <span className="font-mono text-[10px] max-w-[240px] truncate" style={{ color: "#ff6b6b" }}>
+            <span
+              className="font-mono text-[10px] max-w-[420px] truncate"
+              title={
+                (saveMutation.error as Error | null)?.message
+                ?? (validateMutation.error as Error | null)?.message
+                ?? (publishMutation.error as Error | null)?.message
+              }
+              style={{ color: "#ff6b6b" }}
+            >
               {(saveMutation.error as Error | null)?.message
                 ?? (validateMutation.error as Error | null)?.message
                 ?? (publishMutation.error as Error | null)?.message}

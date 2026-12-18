@@ -167,8 +167,8 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
             WHERE r.region_id = $1 AND r.region_set_id = $2 AND t.workspace_id = $3
             "#,
         )
-        .bind(&params.source_region_id)
-        .bind(&params.source_region_set_id)
+        .bind(params.source_region_id)
+        .bind(params.source_region_set_id)
         .bind(workspace_id)
         .fetch_one(&self.pool)
         .await

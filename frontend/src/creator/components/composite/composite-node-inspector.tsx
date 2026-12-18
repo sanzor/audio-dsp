@@ -1,6 +1,6 @@
 import { useState } from "react";
 import Editor from "@monaco-editor/react";
-import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { useLeafDefinition } from "./useLeafDefinitions";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { ParamRow, PortsList } from "../transform-properties-panel";
 
@@ -31,7 +31,7 @@ interface NodeInspectorPanelProps {
 
 export function NodeInspectorPanel({ nodeId, transformId, compositeTransformId, onClose }: NodeInspectorPanelProps) {
   const [activeTab, setActiveTab] = useState<InspectorTab>("source");
-  const definition = useTransformStore((s) => s.definitions.get(transformId));
+  const definition = useLeafDefinition(transformId);
 
   const playbackStatus = useCreatorPlaybackStore((s) => s.status);
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);

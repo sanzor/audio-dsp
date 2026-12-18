@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::{
@@ -68,6 +68,7 @@ impl TransformDraftsProviderService {
         Self { data, processor }
     }
 
+    /// Published state only — what publish validates against.
     async fn fetch_leaf_defs(
         &self,
         ids: &[TransformId],
@@ -89,18 +90,95 @@ impl TransformDraftsProviderService {
         Ok(transforms
             .into_iter()
             .filter_map(|t| {
-                let meta: TransformMetadataJson =
-                    serde_json::from_str(t.metadata.as_deref()?).ok()?;
-                Some((
-                    t.transform_id,
-                    TransformInfo {
-                        kind: t.kind,
-                        ports: meta.ports,
-                    },
-                ))
+                leaf_info(t.kind, t.metadata.as_deref()?).map(|info| (t.transform_id, info))
             })
             .collect())
     }
+
+    /// Published leaves, overridden by `owner`'s own saved primitive drafts
+    /// (draft state wins for own transforms) — what validate-graph checks
+    /// against, so a composite can be tested before its leaves are published.
+    async fn fetch_leaf_defs_with_owned_drafts(
+        &self,
+        owner: UserId,
+        ids: &[TransformId],
+    ) -> Result<HashMap<TransformId, TransformInfo>, ServiceError> {
+        let mut leaf_defs = self.fetch_leaf_defs(ids).await?;
+        let drafts = self
+            .data
+            .get_owned_primitive_drafts_with_binary(owner, ids)
+            .await
+            .map_err(ServiceError::from)?;
+        for draft in drafts {
+            if let Some(info) = draft
+                .metadata
+                .as_deref()
+                .and_then(|m| leaf_info(draft.kind.clone(), m))
+            {
+                leaf_defs.insert(TransformId(draft.transform_id.0), info);
+            }
+        }
+        Ok(leaf_defs)
+    }
+
+    /// Publish gate: every leaf must already be published. Fails with a
+    /// message naming each unpublished leaf instead of the validator's
+    /// generic unknown-leaf error.
+    async fn require_leaves_published(&self, ids: &[TransformId]) -> Result<(), ServiceError> {
+        let published: HashSet<TransformId> = self
+            .data
+            .get_published_transforms(ids)
+            .await
+            .map_err(ServiceError::from)?
+            .into_iter()
+            .map(|t| t.transform_id)
+            .collect();
+        let missing: Vec<TransformId> = ids
+            .iter()
+            .copied()
+            .filter(|id| !published.contains(id))
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let draft_ids: Vec<TransformDraftId> =
+            missing.iter().map(|id| TransformDraftId(id.0)).collect();
+        let drafts = self
+            .data
+            .get_transform_drafts(&draft_ids)
+            .await
+            .map_err(ServiceError::from)?;
+        let names: HashMap<TransformId, Option<String>> = drafts
+            .into_iter()
+            .map(|d| (TransformId(d.transform_id.0), d.name))
+            .collect();
+        Err(ServiceError::Validation(unpublished_leaves_message(
+            &missing, &names,
+        )))
+    }
+}
+
+fn leaf_info(kind: String, metadata: &str) -> Option<TransformInfo> {
+    let meta: TransformMetadataJson = serde_json::from_str(metadata).ok()?;
+    Some(TransformInfo {
+        kind,
+        ports: meta.ports,
+    })
+}
+
+/// `names` maps a leaf id to its draft name, if it has a draft row.
+fn unpublished_leaves_message(
+    missing: &[TransformId],
+    names: &HashMap<TransformId, Option<String>>,
+) -> String {
+    let parts: Vec<String> = missing
+        .iter()
+        .map(|id| match names.get(id) {
+            Some(Some(name)) => format!("leaf transform {} ({name}) is not published yet", id.0),
+            _ => format!("leaf transform {} is not published yet", id.0),
+        })
+        .collect();
+    parts.join("; ")
 }
 
 #[async_trait::async_trait]
@@ -187,13 +265,16 @@ impl TransformDraftsProvider for TransformDraftsProviderService {
 
     async fn validate_graph_draft(
         &self,
-        _id: TransformDraftId,
+        id: TransformDraftId,
         graph_json: String,
     ) -> Result<Vec<PortMetadataJson>, ServiceError> {
         let referenced_ids = serde_json::from_str::<GraphDefinition>(&graph_json)
             .map(|g| g.referenced_transform_ids())
             .unwrap_or_default();
-        let leaf_defs = self.fetch_leaf_defs(&referenced_ids).await?;
+        let owner = self.data.get_transform_owner(id).await?;
+        let leaf_defs = self
+            .fetch_leaf_defs_with_owned_drafts(owner, &referenced_ids)
+            .await?;
 
         Validator::new()
             .validate(ValidatorInput {
@@ -275,6 +356,7 @@ impl TransformDraftsProviderService {
         let referenced_ids = serde_json::from_str::<GraphDefinition>(&graph_json)
             .map(|g| g.referenced_transform_ids())
             .unwrap_or_default();
+        self.require_leaves_published(&referenced_ids).await?;
         let leaf_defs = self.fetch_leaf_defs(&referenced_ids).await?;
         let ports = Validator::new()
             .validate(ValidatorInput {
@@ -350,7 +432,22 @@ impl TransformDraftsProviderService {
 // here without a DB is the pure name-blank guard.
 #[cfg(test)]
 mod tests {
-    use super::validate_draft_name;
+    use std::collections::HashMap;
+
+    use domain::db::db_transform::TransformId;
+
+    use super::{unpublished_leaves_message, validate_draft_name};
+
+    #[test]
+    fn unpublished_message_names_each_leaf() {
+        let mut names = HashMap::new();
+        names.insert(TransformId(42), Some("Gain".to_string()));
+        let msg = unpublished_leaves_message(&[TransformId(42), TransformId(7)], &names);
+        assert_eq!(
+            msg,
+            "leaf transform 42 (Gain) is not published yet; leaf transform 7 is not published yet"
+        );
+    }
 
     #[test]
     fn rejects_blank_name() {

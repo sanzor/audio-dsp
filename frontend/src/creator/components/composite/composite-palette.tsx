@@ -1,4 +1,6 @@
-import { usePublishedTransforms } from "@/shared/catalog/queries";
+import { useMemo } from "react";
+import { useListTransforms, usePublishedTransforms } from "@/shared/catalog/queries";
+import { useResolveTransformDrafts } from "@/creator/api/transform-drafts/queries";
 
 // The composite canvas's own palette: the I/O boundary blocks (static, not
 // fetched) plus "the store" -- published transforms draggable onto the
@@ -12,7 +14,22 @@ import { usePublishedTransforms } from "@/shared/catalog/queries";
 // dragging.
 export function CompositePalette() {
   const { data: publishedTransforms = [] } = usePublishedTransforms();
-  const draggableLeaves = publishedTransforms.filter((t) => t.kind === "primitive");
+
+  // MY DRAFTS: the caller's own primitives with a saved successful build,
+  // usable as leaves at their last-saved state before being published.
+  // Own transforms appear only here, not under STORE.
+  const ownQuery = useListTransforms();
+  const ownRows = useMemo(() => ownQuery.data?.pages.flatMap((p) => p.transforms) ?? [], [ownQuery.data]);
+  const ownIds = useMemo(() => new Set(ownRows.map((t) => t.transform_id)), [ownRows]);
+  const draftsQuery = useResolveTransformDrafts(useMemo(() => ownRows.map((t) => t.transform_id), [ownRows]));
+  const myDrafts = useMemo(
+    () =>
+      (draftsQuery.data ?? [])
+        .filter((d) => d.kind === "primitive" && d.has_binary && ownIds.has(d.transform_id))
+        .map((d) => ({ transform_id: d.transform_id, name: d.name || `Transform ${d.transform_id}` })),
+    [draftsQuery.data, ownIds]
+  );
+  const draggableLeaves = publishedTransforms.filter((t) => t.kind === "primitive" && !ownIds.has(t.transform_id));
 
   // Static UI affordances. Distinct dataTransfer key so composite-canvas.tsx's
   // onDrop can tell an IO-node drop apart from a transform-leaf drop.
@@ -53,6 +70,31 @@ export function CompositePalette() {
         >
           Output
         </div>
+      </div>
+
+      <div className="px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        <span className="text-[10px] font-mono font-bold" style={{ color: "var(--text-main)" }}>
+          MY DRAFTS
+        </span>
+      </div>
+      <div className="max-h-40 overflow-y-auto p-2 flex flex-col gap-1">
+        {myDrafts.length === 0 && (
+          <span className="text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
+            No saved primitives yet.
+          </span>
+        )}
+        {myDrafts.map((t) => (
+          <div
+            key={t.transform_id}
+            draggable
+            onDragStart={(e) => onTransformDragStart(e, t.transform_id, t.name)}
+            title="Last saved state; must be published before this composite can be"
+            className="px-2 py-1.5 rounded text-xs cursor-grab truncate"
+            style={{ backgroundColor: "var(--bg-dark)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-muted)" }}
+          >
+            {t.name}
+          </div>
+        ))}
       </div>
 
       <div className="px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", borderTop: "1px solid rgba(255,255,255,0.06)" }}>

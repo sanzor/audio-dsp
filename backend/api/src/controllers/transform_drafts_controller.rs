@@ -233,7 +233,8 @@ pub async fn validate_graph_draft(
     request_body = PublishDraftParams,
     responses(
         (status = 200, description = "Published transform", body = serde_json::Value),
-        (status = 400, description = "Nothing saved yet (or with a successful build, for a primitive), the saved graph no longer validates, or the declared kind doesn't match the draft's kind")
+        (status = 400, description = "Nothing saved yet (or with a successful build, for a primitive), the saved graph no longer validates, or the declared kind doesn't match the draft's kind"),
+        (status = 403, description = "Caller is not the draft's owner (or an admin)")
     ))]
 #[post("/{draft_transform_id}/publish")]
 pub async fn publish_draft(
@@ -242,9 +243,8 @@ pub async fn publish_draft(
     body: web::Json<PublishDraftParams>,
     app: web::Data<TransformDraftsAppData>,
 ) -> HttpResponse {
-    if !jwt.is_admin {
-        return HttpResponse::Forbidden().body("only an admin can publish transforms");
-    }
+    // Owners publish their own drafts (decision 0013); an admin may publish
+    // any draft. Publishing makes it usable by everyone (see `is_default`).
     let draft_transform_id = path.into_inner().draft_transform_id;
     if let Err(resp) = require_owner(&app, draft_transform_id, &jwt).await {
         return resp;

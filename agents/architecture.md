@@ -48,6 +48,13 @@ Core responsibilities:
 
 This is the DAW-facing experience. It should optimize for graph clarity, playback responsiveness, and editing speed.
 
+Access and scope (see `agents/decisions/0013-access-models-and-editor-scope.md`):
+
+- the **workspace** is the sharing boundary: per-workspace roles (`owner`/`editor`/`viewer`, admin → `SuperAdmin`) resolved by `MembershipMiddleware`; a workspace holds several tracks
+- the **track** owns its region sets, regions, and graphs: they belong to exactly one track and are never shared by reference; child queries reach the workspace through `tracks`
+- reuse is always by **copy-paste at every level** (track, region set, region, graph), never shared references: the editor's job is to save producers clicks and logistics
+- this access model is independent of the Creator's (transform owner + grants); the only link is that graphs reference transforms the caller can use (currently all published transforms)
+
 Planned extension:
 
 - a chat interface may help the user build a graph over a selected audio region
@@ -131,7 +138,7 @@ WASM compilation is a backend concern. The creator frontend submits source and p
 
 That remains true even when source is AI-generated inside the creator UI. AI-assisted authoring changes how source is produced, not how compilation works.
 
-After a transform is successfully compiled and published by a SuperAdmin, it
+After a transform is successfully compiled and published by its owner, it
 becomes part of the global editor-side transform catalog. Every authenticated
 user may discover, resolve, download, and use that published artifact in both
 Creator and Editor. Drafts remain private to their creator; grants, leases,

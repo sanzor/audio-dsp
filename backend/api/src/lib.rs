@@ -1,3 +1,7 @@
+// The repo's no-`mod.rs` layout (agents/rust-conventions.md) makes a façade
+// like `processor.rs` declare a child `processor` module; that's intended.
+#![allow(clippy::module_inception)]
+
 pub mod app_data;
 pub mod auth;
 pub mod config;
