@@ -15,7 +15,10 @@ jobs:
           node-version: 20
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: cd frontend && pnpm install --frozen-lockfile && pnpm lint && pnpm test && pnpm build
+      - uses: taiki-e/install-action@v2
+        with: { tool: just }
+      # Same recipe as local: CI and `just` can't drift.
+      - run: just frontend-check
       - uses: docker/build-push-action@v6
         with:
           context: frontend

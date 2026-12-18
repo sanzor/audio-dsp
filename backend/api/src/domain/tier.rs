@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::{
     postgres::{PgTypeInfo, PgValueRef},
-    Decode, Encode, Type,
+    Decode, Encode,
 };
 use utoipa::ToSchema;
 

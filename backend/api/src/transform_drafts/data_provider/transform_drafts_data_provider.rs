@@ -61,6 +61,17 @@ pub trait TransformDraftsDataProvider: Send + Sync {
         ids: &[TransformId],
     ) -> Result<Vec<DbTransform>, DataError>;
 
+    /// The `owner`'s own primitive drafts among `ids` that have a saved
+    /// successful build (`wasm_bytecode` and `metadata` present) — the
+    /// drafts a composite draft may use as leaves before they are
+    /// published. Other users' drafts, composites, and drafts without a
+    /// build are silently omitted.
+    async fn get_owned_primitive_drafts_with_binary(
+        &self,
+        owner: UserId,
+        ids: &[TransformId],
+    ) -> Result<Vec<DbTransformDraft>, DataError>;
+
     /// Bucket 2 — "save", primitive only. `source_code` must have already
     /// compiled successfully (the caller compiles before calling this); the
     /// resulting artifact is saved atomically with its source snapshot.

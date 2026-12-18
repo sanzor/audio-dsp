@@ -2,6 +2,8 @@
 
 Use the smallest test slice that covers the changed risk surface.
 
+CI (`.github/workflows/`) runs the same `just` recipes on every push and PR: `just frontend-check`, `just backend-check`, `just db-tests` (against a Postgres service container), and `just integration`. Playwright e2e is not in CI yet; run it locally for cross-surface changes.
+
 ## Frontend graph and state changes
 
 Run when changing React Flow nodes, Zustand stores, orchestration hooks, selectors, or playback UI wiring.
@@ -17,8 +19,8 @@ Run when changing React Flow nodes, Zustand stores, orchestration hooks, selecto
 
 Run when changing `backend/api`, `backend/domain`, DTOs, or database-facing services.
 
-- `cargo test`
-- `cargo clippy --all-targets --all-features`
+- `just backend-check` (fmt, `cargo clippy -- -D warnings`, `cargo test`, no `mod.rs`)
+- `just db-tests` when SQL, access checks, or migrations changed: `#[sqlx::test]` tests in `backend/api/tests/db.rs`, each on a fresh database with every migration applied. Needs `DATABASE_URL` pointing at a Postgres superuser; a throwaway one works: `docker run --rm -d --name scratch-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16`, then `DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres`
 - if schema changed:
   - `make migrate-info`
   - apply the migration path in a dev database
@@ -49,6 +51,7 @@ Run when a change crosses the creator/editor boundary, or when a UI change needs
 
 Run when changing `database/audio_db/migrations` or `database/seeds`.
 
+- `just db-tests` (applies every migration to an empty database)
 - `make migrate-info`
 - `make db-seed`
 - verify idempotency assumptions for changed seed scripts

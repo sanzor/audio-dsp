@@ -1,6 +1,9 @@
 import { useCompositeCanvasStore, type CanvasLeafNode } from "@/creator/state/CompositeCanvasStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
-import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService";
+import { draftLeafDefinitions, splitBinarySources } from "@/creator/domain/leafDefinitions";
+import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
+import { getLeafDefinitions } from "./useLeafDefinitions";
 import { apiGetTransformBinaries } from "@/shared/catalog/TransformService";
 import { process as compileGraphInput, inputPortCountOf, inputPortIndexByName, type GraphInput } from "@/shared/worklet/GraphCompiler";
 
@@ -42,7 +45,7 @@ export function useCompositePlaybackControls(transformId: number) {
       (e) => enabledIds.has(e.from_node_id) && enabledIds.has(e.to_node_id)
     );
 
-    const definitions = useTransformStore.getState().definitions;
+    const definitions = getLeafDefinitions();
     const graphInput: GraphInput = {
       nodes: new Map(
         nodes.map((n) => {
@@ -75,9 +78,19 @@ export function useCompositePlaybackControls(transformId: number) {
     if (!result.ok) return;
 
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];
-    const binariesMap = await apiGetTransformBinaries(distinctTransformIds);
+    // Own saved drafts come from the owner-only draft binary endpoint;
+    // /transforms/binaries 404s for never-published ids.
+    const { draftIds, publishedIds } = splitBinarySources(
+      distinctTransformIds,
+      draftLeafDefinitions(useTransformDraftStore.getState().drafts.values())
+    );
+    const [binariesMap, draftBinaries] = await Promise.all([
+      publishedIds.length > 0 ? apiGetTransformBinaries(publishedIds) : Promise.resolve(new Map<number, Uint8Array>()),
+      Promise.all(draftIds.map(async (id) => [id, await apiGetPrimitiveDraftBinary(id)] as const)),
+    ]);
     const binaries: Record<number, Uint8Array> = {};
     for (const [id, bytes] of binariesMap) binaries[id] = bytes;
+    for (const [id, bytes] of draftBinaries) binaries[id] = bytes;
 
     const resourceKey = JSON.stringify({
       nodes: nodes.map((n) => [n.node_id, n.transform_id]),

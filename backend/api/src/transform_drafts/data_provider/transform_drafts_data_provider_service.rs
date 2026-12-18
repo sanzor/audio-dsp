@@ -221,6 +221,31 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         Ok(rows.into_iter().map(DbTransform::from).collect())
     }
 
+    async fn get_owned_primitive_drafts_with_binary(
+        &self,
+        owner: UserId,
+        ids: &[TransformId],
+    ) -> Result<Vec<DbTransformDraft>, DataError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let rows = sqlx::query_as::<_, DbTransformDraftRow>(&format!(
+            r#"SELECT {DRAFT_ROW_COLUMNS} FROM transform_draft
+               WHERE transform_id = ANY($2)
+                 AND kind = 'primitive'
+                 AND wasm_bytecode IS NOT NULL
+                 AND metadata IS NOT NULL
+                 AND transform_id IN (SELECT transform_id FROM transform WHERE owner_user_id = $1)"#,
+        ))
+        .bind(owner)
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows.into_iter().map(DbTransformDraft::from).collect())
+    }
+
     async fn save_primitive_draft(
         &self,
         id: TransformDraftId,
@@ -286,6 +311,9 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         description: Option<String>,
         metadata: String,
     ) -> Result<DbTransform, DataError> {
+        // `is_default = true` is the "granted to everyone" marker: every
+        // published transform is usable by all users until leases exist.
+        // Nothing reads it yet; don't drop it (decision 0013).
         let row = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             UPDATE transform
@@ -313,6 +341,9 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         description: Option<String>,
         metadata: String,
     ) -> Result<DbTransform, DataError> {
+        // `is_default = true` is the "granted to everyone" marker: every
+        // published transform is usable by all users until leases exist.
+        // Nothing reads it yet; don't drop it (decision 0013).
         let row = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
             UPDATE transform
