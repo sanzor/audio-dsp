@@ -1,12 +1,16 @@
-# Ignore unnecessary files to keep build context small
+# Build context for the backend image (backend/api/Dockerfile), the only
+# image built from the repo root. It needs backend/ plus the migrations,
+# which sqlx::migrate! embeds at compile time. Allowlist: everything else
+# stays out of the context.
+*
+!backend/
+!database/audio_db/migrations/
+
 backend/target/
-.git/
-.gitignore
-Dockerfile
-**/Dockerfile
-frontend/node_modules/
-frontend/dist/
-tmp/
-.env
-temp/
-temp/*
+backend/.cargo/
+backend/**/*.wav
+backend/**/*.mp3
+backend/**/*.flac
+backend/**/*.aiff
+backend/**/.env
+backend/api/dev.env

@@ -40,7 +40,7 @@ jobs:
       - run: just integration
       - uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: .
           file: backend/api/Dockerfile
           push: false
           tags: audio-dsp-api:ci

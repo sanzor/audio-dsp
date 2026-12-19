@@ -3,7 +3,7 @@ import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import { useGetTransformDraft } from "@/creator/api/transform-drafts/queries";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
 
@@ -216,7 +216,7 @@ function MetadataEditor({ transformId, initialName, initialDescription }: Metada
 
 export function TransformPropertiesPanel() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
-  const { data: definition } = useGetTransformDefinition(selectedId);
+  const { data: definition } = useSelectedTransformDefinition(selectedId);
   const { data: draftDefinition } = useGetTransformDraft(selectedId);
   const playbackStatus = useCreatorPlaybackStore((s) => s.status);
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);

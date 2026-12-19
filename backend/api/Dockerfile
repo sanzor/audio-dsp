@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM rust:slim AS builder
+# Pinned to bookworm to match the runtime stage below: the binary and the
+# toolchain copied into the runtime are linked against the builder's glibc.
+# Unpinned `rust:slim` follows Debian stable (trixie) and the binary then
+# fails on bookworm with "GLIBC_2.39 not found".
+FROM rust:slim-bookworm AS builder
 WORKDIR /app
 
 # Install system dependencies required for compilation
@@ -16,14 +20,18 @@ ENV PKG_CONFIG_LIBDIR=/usr/lib/x86_64-linux-gnu/pkgconfig
 RUN find /usr -name alsa.pc && pkg-config --exists alsa && echo "✅ ALSA found" || (echo "❌ ALSA missing" && exit 1)
 
 # Enforce Rust toolchain from your pinned file
-COPY rust-toolchain.toml ./
+COPY backend/rust-toolchain.toml ./
 RUN RUST_VERSION=$(grep channel rust-toolchain.toml | cut -d '"' -f2) && \
     rustup toolchain install "$RUST_VERSION" && \
     rustup default "$RUST_VERSION" && \
     rustc --version
 
+# Build context is the repo root (see /.dockerignore, an allowlist).
 # Copy the full workspace (no caching layers)
-COPY . .
+COPY backend/ .
+# `sqlx::migrate!("../../database/audio_db/migrations")` in api/src/main.rs
+# embeds the migrations at compile time, relative to /app/api.
+COPY database/audio_db/migrations /database/audio_db/migrations
 
 # Build your main crate
 RUN cargo build --release -p api
@@ -76,7 +84,7 @@ ENV TRANSFORM_COMPILE_GID=${TRANSFORM_COMPILE_UID}
 
 WORKDIR /app
 COPY --from=builder /app/target/release/api /usr/local/bin/app
-COPY api/config /app/config
+COPY backend/api/config /app/config
 ENV APP_CONFIG_PATH=/app
 
 EXPOSE 3080

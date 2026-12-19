@@ -1,7 +1,7 @@
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { useCompositeCanvasStore } from "@/creator/state/CompositeCanvasStore";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import { useCompositePlaybackControls } from "./composite/composite-playback-controls";
 import { usePrimitivePlaybackControls } from "./primitive-playback-controls";
 import { PlaybackWaveform } from "./playback-waveform";
@@ -36,7 +36,7 @@ export function PlaybackStripe() {
   const stopRecording = useCreatorPlaybackStore((s) => s.stopRecording);
 
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
-  const { data: definition } = useGetTransformDefinition(selectedId);
+  const { data: definition } = useSelectedTransformDefinition(selectedId);
   const activeKind = definition?.transform_id === selectedId ? definition?.kind ?? null : null;
 
   const editingGraph = useCompositeCanvasStore((s) => s.editingGraph);

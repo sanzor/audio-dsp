@@ -29,7 +29,13 @@ export function CompositePalette() {
         .map((d) => ({ transform_id: d.transform_id, name: d.name || `Transform ${d.transform_id}` })),
     [draftsQuery.data, ownIds]
   );
-  const draggableLeaves = publishedTransforms.filter((t) => t.kind === "primitive" && !ownIds.has(t.transform_id));
+  // Only hide own published primitives from STORE once they are actually
+  // listed under MY DRAFTS; while the drafts resolve is loading/failed, keep
+  // them under STORE so they never vanish from both.
+  const draftsResolved = draftsQuery.isSuccess || ownRows.length === 0;
+  const draggableLeaves = publishedTransforms.filter(
+    (t) => t.kind === "primitive" && !(draftsResolved && ownIds.has(t.transform_id))
+  );
 
   // Static UI affordances. Distinct dataTransfer key so composite-canvas.tsx's
   // onDrop can tell an IO-node drop apart from a transform-leaf drop.
