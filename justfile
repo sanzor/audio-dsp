@@ -21,7 +21,7 @@ db-tests:
   cd backend && cargo test -p api --test db -- --ignored
 
 images:
-  docker build -f backend/api/Dockerfile -t audio-dsp-api:local backend
+  docker build -f backend/api/Dockerfile -t audio-dsp-api:local .
   docker build -f frontend/Dockerfile -t audio-dsp-web:local frontend
 
 quality-fast: frontend-check backend-check

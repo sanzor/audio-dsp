@@ -1,0 +1,205 @@
+import { readFileSync } from "node:fs";
+import { test, expect, type Page, type Locator } from "@playwright/test";
+
+// Cross-surface scenario (agents/skills/publish-transform-and-use-in-editor):
+// a NON-admin owner (test@gmail.com) authors a primitive, chains it with a
+// published store transform in a composite, hits the publish gate, publishes
+// the leaf then the composite, and finds both in the Editor's store panel.
+//
+// Everything created is prefixed `e2e-`. Published transforms cannot be
+// deleted, so they remain in the local dev DB after a run.
+
+// New primitives start with an EMPTY source ("Source is empty."), so the spec
+// supplies a known-good one: the seeded Gain transform.
+const GAIN_SOURCE = readFileSync(
+  new URL("../../database/seeds/transform_wasm/gain.rs", import.meta.url),
+  "utf8",
+);
+
+const stamp = Date.now();
+const PRIMITIVE_NAME = `e2e-gain-${stamp}`;
+const COMPOSITE_NAME = `e2e-chain-${stamp}`;
+
+test.describe.configure({ mode: "serial" });
+
+const sidebarRow = (page: Page, name: string): Locator =>
+  page.locator("aside button", { hasText: name }).first();
+
+async function createTransform(page: Page, name: string, kind: "primitive" | "composite") {
+  await page.getByTitle("New Transform").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Transform name").fill(name);
+  await dialog.getByRole("button", { name: kind === "primitive" ? /^Primitive/ : /^Composite$/ }).click();
+  await dialog.getByRole("button", { name: "Submit" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(sidebarRow(page, name)).toBeVisible();
+}
+
+// "Try It": pick a seeded signal source as input, press Play, expect the
+// engine to report PLAYING (and never ERROR). Audio content is not asserted.
+async function tryIt(page: Page) {
+  const select = page.locator("footer select");
+  const sourceValue = await select
+    .locator("option")
+    .evaluateAll((opts) => (opts as HTMLOptionElement[]).map((o) => o.value).find((v) => v.startsWith("source:")));
+  expect(sourceValue, "seed data should provide at least one signal source").toBeTruthy();
+  await select.selectOption(sourceValue!);
+
+  const play = page.getByRole("button", { name: "Play waveform" });
+  await expect(play).toBeEnabled({ timeout: 30_000 });
+  await play.click();
+  await expect(page.getByText("ENGINE: PLAYING")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("ENGINE: ERROR")).toHaveCount(0);
+  await page.getByRole("button", { name: "Stop waveform playback" }).click();
+  await expect(page.getByText("ENGINE: IDLE")).toBeVisible();
+}
+
+async function dragPaletteItem(page: Page, itemText: string, target: Locator, dx: number, dy: number) {
+  const item = page.locator("aside [draggable=true]", { hasText: itemText }).first();
+  await expect(item).toBeVisible();
+  const box = await target.boundingBox();
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await item.dispatchEvent("dragstart", { dataTransfer });
+  const pos = { clientX: box!.x + dx, clientY: box!.y + dy };
+  await target.dispatchEvent("dragover", { dataTransfer, ...pos });
+  await target.dispatchEvent("drop", { dataTransfer, ...pos });
+  await item.dispatchEvent("dragend", { dataTransfer });
+}
+
+async function connect(page: Page, from: Locator, to: Locator) {
+  const a = await from.boundingBox();
+  const b = await to.boundingBox();
+  await page.mouse.move(a!.x + a!.width / 2, a!.y + a!.height / 2, { steps: 3 });
+  await page.waitForTimeout(150);
+  await page.mouse.down();
+  await page.mouse.move((a!.x + b!.x) / 2, (a!.y + b!.y) / 2, { steps: 5 });
+  await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 5 });
+  await page.mouse.up();
+}
+
+test.use({ viewport: { width: 1800, height: 1000 } });
+
+test("owner publishes primitive + composite; both appear in the editor store", async ({ page }) => {
+  test.setTimeout(240_000);
+  page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+
+  await page.goto("/creator");
+
+  // 1. Create + Save primitive (Save compiles on the backend).
+  await test.step("1. create and save a primitive draft", async () => {
+    await createTransform(page, PRIMITIVE_NAME, "primitive");
+    const monaco = page.locator(".monaco-editor").first();
+    await expect(monaco).toBeVisible({ timeout: 30_000 });
+    // Typing Rust key-by-key trips Monaco auto-closing/auto-indent; insertText
+    // delivers the whole source as one real input event instead.
+    // Monaco mounts before the store buffer for the new draft is initialised,
+    // so an early edit can be dropped; retry until Save Draft sees it as dirty.
+    const save = page.getByRole("button", { name: "Save Draft" });
+    await expect(async () => {
+      await monaco.click();
+      await page.keyboard.press("Control+A");
+      await page.keyboard.insertText(GAIN_SOURCE);
+      await expect(save).toBeEnabled({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+    await save.click();
+    await expect(page.getByRole("button", { name: "Saving…" })).toHaveCount(0, { timeout: 90_000 });
+    await expect(page.getByText(/^Failed:/)).toHaveCount(0);
+    await expect(save).toBeDisabled(); // clean again => save succeeded
+    await expect(sidebarRow(page, PRIMITIVE_NAME)).toBeVisible();
+  });
+
+  // 2. Try It on the primitive.
+  await test.step("2. primitive Try It loads without error", async () => {
+    await tryIt(page);
+  });
+
+  // 3. Composite: MY DRAFTS primitive + a STORE transform, wired I -> leaves -> O.
+  await test.step("3. build, save, validate, try composite", async () => {
+    await createTransform(page, COMPOSITE_NAME, "composite");
+    const canvas = page.locator(".composite-flow-canvas");
+    await expect(canvas).toBeVisible({ timeout: 30_000 });
+
+    // MY DRAFTS must list the saved primitive.
+    await expect(page.locator("aside [draggable=true]", { hasText: PRIMITIVE_NAME })).toBeVisible({ timeout: 30_000 });
+
+    await dragPaletteItem(page, "Input", canvas, 30, 250);
+    // reactflow fitView re-centres the canvas once the first node lands; let it
+    // settle so the later drop coordinates map onto a stable viewport.
+    await page.waitForTimeout(800);
+    await dragPaletteItem(page, PRIMITIVE_NAME, canvas, 100, 130);
+    // STORE: first published primitive that isn't ours.
+    const storeSection = page.locator("aside", { hasText: "COMPOSITE I/O" }).locator("> div").last();
+    const storeItem = storeSection.locator("[draggable=true]").filter({ hasNotText: /e2e-|gain/i }).first();
+    await expect(storeItem, "seed data should provide a published primitive").toBeVisible();
+    const storeName = (await storeItem.innerText()).trim();
+    await dragPaletteItem(page, storeName, canvas, 100, 620);
+    await dragPaletteItem(page, "Output", canvas, 880, 150);
+
+    const nodes = page.locator(".react-flow__node");
+    await expect(nodes).toHaveCount(4);
+    const nodeOf = (text: string) => nodes.filter({ hasText: text }).first();
+    const inputNode = nodes.filter({ hasText: /^\s*input/i }).first();
+    const outputNode = nodes.filter({ hasText: /^\s*output/i }).first();
+    const gainNode = nodeOf(PRIMITIVE_NAME);
+    const storeNode = nodeOf(storeName);
+
+    const src = (n: Locator) => n.locator(".react-flow__handle.source").first();
+    const tgt = (n: Locator) => n.locator(".react-flow__handle.target").first();
+
+    // Input -> gain -> store transform -> Output.
+    await connect(page, src(inputNode), tgt(gainNode));
+    await connect(page, src(gainNode), tgt(storeNode));
+    await connect(page, src(storeNode), tgt(outputNode));
+    await expect(page.locator(".react-flow__edge")).toHaveCount(3);
+
+    await page.getByRole("button", { name: "Save Draft" }).click();
+    await expect(page.getByRole("button", { name: "Saving…" })).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByRole("button", { name: "Save Draft" })).toBeDisabled();
+
+    await page.getByRole("button", { name: "Validate" }).click();
+    await expect(page.getByText(/^Valid — \d+ ports?/)).toBeVisible({ timeout: 30_000 });
+
+    await tryIt(page);
+  });
+
+  // 4. Composite publish must be blocked by the unpublished leaf.
+  await test.step("4. composite publish blocked: leaf not published", async () => {
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText(/is not published yet/)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(new RegExp(`leaf transform \\d+ \\(${PRIMITIVE_NAME}\\) is not published yet`))).toBeVisible();
+  });
+
+  // 5. Owner (non-admin) publishes the primitive.
+  await test.step("5. publish the primitive as owner", async () => {
+    await sidebarRow(page, PRIMITIVE_NAME).click();
+    await expect(page.locator(".monaco-editor").first()).toBeVisible({ timeout: 30_000 });
+    const publish = page.getByRole("button", { name: "Publish", exact: true });
+    await publish.click();
+    await expect(page.getByRole("button", { name: "Publishing…" })).toHaveCount(0, { timeout: 60_000 });
+    // Publish failures render a red message next to the button; its title is the error.
+    await expect(page.locator("span.font-mono", { hasText: /forbidden|admin|failed|error/i })).toHaveCount(0);
+  });
+
+  // 6. Composite publish now succeeds.
+  await test.step("6. publish the composite", async () => {
+    await sidebarRow(page, COMPOSITE_NAME).click();
+    await expect(page.locator(".composite-flow-canvas")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator(".react-flow__node")).toHaveCount(4, { timeout: 30_000 });
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Publishing…" })).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByText(/is not published yet/)).toHaveCount(0);
+    await expect(page.locator("span.font-mono.truncate", { hasText: /./ }).filter({ hasText: /fail|error|forbidden/i })).toHaveCount(0);
+  });
+
+  // 7. Editor store lists both; creator sidebar still lists both.
+  await test.step("7. editor store and creator sidebar list both", async () => {
+    await page.reload();
+    await expect(sidebarRow(page, PRIMITIVE_NAME)).toBeVisible({ timeout: 30_000 });
+    await expect(sidebarRow(page, COMPOSITE_NAME)).toBeVisible();
+
+    await page.goto("/dashboard");
+    await page.waitForLoadState("networkidle");
+    await expect(page.getByText(PRIMITIVE_NAME)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(COMPOSITE_NAME)).toBeVisible();
+  });
+});

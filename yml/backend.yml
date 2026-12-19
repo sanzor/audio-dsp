@@ -1,8 +1,9 @@
 services:
   backend:
     build:
-      context: ../backend
-      dockerfile: api/Dockerfile
+      # Repo root: the image also needs the migrations (see /.dockerignore).
+      context: ..
+      dockerfile: backend/api/Dockerfile
     env_file:
       - ../backend/api/dev.env
     environment:
@@ -10,7 +11,10 @@ services:
       PORT: ${BACKEND_PORT_INTERNAL:-3080}
       RUST_LOG: ${RUST_LOG:-info}
       JWT_SECRET: ${JWT_SECRET:-test_secret}
-      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@postgres:5432/audio_dsp}
+      # Not ${DATABASE_URL}: .env sets that to the host-side URL
+      # (localhost:5433, for `make migrate`/sqlx), which is unreachable from
+      # inside the container. Override with BACKEND_DATABASE_URL if needed.
+      DATABASE_URL: ${BACKEND_DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-audio_dsp}}
     ports:
       - "${BACKEND_PORT:-3080}:3080"
     volumes:

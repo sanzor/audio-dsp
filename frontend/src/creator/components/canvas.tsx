@@ -8,7 +8,7 @@ import { Handle, Position } from "reactflow";
 import "reactflow/dist/style.css";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
 
@@ -193,7 +193,7 @@ const NODE_TYPES = { transform: TransformCanvasNode };
 
 function CreatorCanvasInner() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
-  const { data: definition, isLoading } = useGetTransformDefinition(selectedId);
+  const { data: definition, isLoading } = useSelectedTransformDefinition(selectedId);
 
   if (selectedId == null) {
     return (

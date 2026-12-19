@@ -6,6 +6,13 @@ and re-checked against current code — see
 [`audit-verification-2026-12.md`](audit-verification-2026-12.md) for the
 line-by-line evidence. Issue IDs (S/D/F/A-series) refer to that audit.
 
+**Update 2026-12-19:** Section 1 re-checked against code — S1, S2, S3, S9
+and F2 are all still open. Two new blockers found: the backend image did
+not build or boot (fixed same day, item B1) and `cargo audit` reports 52 advisories after a compatible update,
+38 of them in wasmtime, which executes creator wasm server-side (B2). The
+`infra/ci-pipeline-and-fixes` merge is dropped: CI is now `just`-driven on
+this branch (commit `cf83032`). Decision 0013 work is tracked in Section 5.
+
 **Bottom line: not alpha-ready, but Section 2 is now fully closed (2026-12-12).**
 Two of the three original Section-1 security holes are still exploitable
 exactly as described (S1, S3), and the top audio-safety gap (no
@@ -23,29 +30,54 @@ a Section-1 item, not Section 2).
 
 Security holes a single malicious or careless user can trip over immediately:
 
-- [ ] **S1 — Login doesn't check the password.** `login()` never reads
+- [ ] **S1 — Login doesn't check the password.** (re-verified 2026-12-19:
+      `login()` at `auth_provider_service.rs:59` looks the user up by email
+      and issues a token, nothing else) `login()` never reads
       `password_hash`. Anyone who knows an email owns that account.
-      (`backend/api/src/auth/auth_provider_service.rs`)
-- [ ] **S2 — `/users` has no auth.** Still `allow_all()`. Anyone can list,
+- [ ] **S2 — `/users` has no auth.** Still `allow_all()` (re-verified
+      2026-12-19, `main.rs:485`). Anyone can list,
       delete, or set a new password on any user. (`main.rs:462,514-516`)
 - [ ] **S3 — Cross-workspace privilege escalation.** Membership middleware
       is on the outer `/v1/workspaces` scope, not the inner
       `/{workspace_id}` scope, so the role check doesn't bind to the
-      workspace actually being acted on. (`main.rs:524-530`)
+      workspace actually being acted on. (re-verified 2026-12-19 by
+      reading: the middleware falls back to the `X-Project-ID` header,
+      while e.g. `remove_member` in `workspace_controller.rs` acts on the
+      path's `workspace_id` — an owner of A can send A in the header and B
+      in the path. Fix: wrap the middleware on the `/{workspace_id}` scope
+      and drop the header fallback; add a `just db-tests` regression.)
 - [ ] **S9 — Viewers can upload tracks.** `can_edit()` check is commented
-      out. (unverified this pass — carried from audit, re-check before
-      closing this list)
+      out on `add-track-multi` (re-verified 2026-12-19,
+      `tracks_crud_controller.rs:101`).
 - [ ] **F2 — No NaN/Inf/overload protection in the audio worklet.** A
       feedback loop or a buggy transform drives output to full scale or
       latches NaN with nothing to stop it. This is a "blew out someone's
       speakers/headphones" bug, not a polish item.
       (`frontend/src/shared/worklet/graph-worklet.js`)
-- [ ] **Merge or re-land `infra/ci-pipeline-and-fixes`.** Fixes D3 (CI
-      can never pass — `cargo fmt --check` fails), D5 (CD never pushes and
-      is shell-injectable via `head_branch`), D6 (no frontend CI/prod
-      image). Confirm whether the independently-added `backend-ci.yml`/
-      `frontend-ci.yml` on this branch (commit `695449d`) already cover
-      D3/D6, or whether this branch still needs the D5 CD fix specifically.
+- [x] ~~Merge or re-land `infra/ci-pipeline-and-fixes`.~~ Dropped
+      2026-12-19. D3/D6 are covered by this branch's `just`-driven CI
+      (fmt, clippy `-D warnings`, tests, Postgres-backed `just db-tests`,
+      wasm `just integration`, both images). D5 no longer applies: main's
+      legacy `cd.yml` must be deleted when this branch merges; there is no
+      deploy step yet (images are published to GHCR on main only).
+- [x] **B1 — Backend image didn't build or boot.** Fixed 2026-12-19
+      (found by the E2E attempt; CI's image step and `make up-backend` hit
+      it too). Two bugs: (1) `sqlx::migrate!` embeds
+      `database/audio_db/migrations` at compile time but the build context
+      was `backend/` — now built from the repo root with an allowlist
+      `/.dockerignore`; (2) unpinned `rust:slim` builder (trixie) vs
+      `debian:bookworm-slim` runtime → `GLIBC_2.39 not found` at start —
+      builder pinned to `rust:slim-bookworm`. Verified: image builds, boots,
+      applies all 29 migrations to a fresh DB and serves.
+- [ ] **B2 — Known-vulnerable dependencies, worst in the sandbox.**
+      `cargo audit`: 98 advisories, 52 after `cargo update`. 38 are in
+      `wasmtime`, which runs creator-submitted wasm during Save
+      (`wasm_parser.rs`) — the server-side sandbox boundary. Upgrade
+      wasmtime to a patched major (≥36.0.25 LTS or current), then
+      sqlx 0.7 → 0.8 (pulls patched rustls/webpki), then add `cargo audit`
+      to CI with a reasoned ignore list for the unfixable ones (async-std,
+      chrono, fxhash, paste, pin-utils, rustls-pemfile, rsa via
+      jsonwebtoken).
 
 ## 2. Required for a real alpha (not just "not actively dangerous") — DONE
 
@@ -151,14 +183,70 @@ git, dual frontend lockfiles, test coverage).
 
 ---
 
+## 5. Decision 0013 — access model and editor scope
+
+From `agents/decisions/0013-access-models-and-editor-scope.md`. Done items
+landed in commit `cf83032`.
+
+**Done**
+- [x] Owners publish their own drafts (admin gate removed); `is_default`
+      documented as the "granted to everyone" marker.
+- [x] Composite draft leaves: own saved primitive drafts usable as leaves
+      at last-saved state (validate, Try It, palette "MY DRAFTS"); Editor
+      catalog never sees drafts.
+- [x] Composite publish gate: blocked until every leaf is published, error
+      names the leaf.
+- [x] `#[sqlx::test]` coverage: migrations, owner publish, non-owner 403,
+      owner-only drafts, draft leaves, publish gate.
+
+**Before alpha**
+- [x] **E2E proof of the Creator → Editor flow** — passing 2026-12-19
+      (`frontend/e2e/creator-publish-to-editor.spec.ts`, 2/2 consecutive
+      runs): create + save primitive, Try It, composite with a MY DRAFTS
+      leaf + a STORE leaf, publish blocked by unpublished leaf, owner
+      publishes primitive then composite, both listed in Editor store and
+      Creator sidebar. It found and drove the fix of three pre-existing
+      Creator bugs: a brand-new draft couldn't be edited, tried, or (for a
+      composite) opened in the composite canvas, because the Creator read
+      the selected transform from the published-only `GET /transforms/{id}`;
+      the draft is now the Creator's source of truth.
+- [x] Palette edge case: STORE now hides own published primitives only once
+      own drafts have resolved.
+- [ ] Not in CI yet: the E2E needs the full stack; run locally
+      (`pnpm exec playwright test e2e/creator-publish-to-editor.spec.ts`).
+      Known softness: composite canvas re-fits on first drop, so the spec
+      waits and spreads drop positions; `PAGEERROR: Canceled` (likely a
+      benign Monaco cancellation) is logged but unconfirmed.
+- [ ] Dev DB residue from E2E runs: `e2e-*` transforms accumulate and
+      published ones can't be deleted (no cleanup path yet).
+- [ ] DB-backed tests for the Editor's workspace-scoped queries
+      (tracks/regions/region sets/graphs) — still none; pairs with S3.
+
+**After alpha (decision 0013 follow-ups)**
+- [ ] Editor authz tidy-up, no behaviour change: typed `WorkspaceScope`,
+      route-level permission checks (GET → view, mutations → edit, explicit
+      owner-only), `Permission` enum mapped from roles.
+- [ ] Optional: nest routes under `/workspaces/{ws}/tracks/{track_id}/...`.
+- [ ] Copy gaps: region set → another track (`CopyRegionSetRequest` has no
+      destination track); copies across workspaces (view on source, edit
+      on destination).
+- [ ] "Unavailable" node state in the Editor for a transform the user can
+      no longer use (needed once anything can become private).
+- [ ] Leases: transform versioning first (republish overwrites in place),
+      then one "everyone" grant per `is_default` row, a single `can_use`
+      check on every read path, and wire up or delete the dormant
+      `TransformAccessMiddleware` / `list_accessible_transform_ids`.
+- [ ] Deferred product questions: non-admin "public" curation,
+      discoverability vs usability, transitive access for composites,
+      composites as leaves.
+
+---
+
 ## Suggested sequencing
 
-1. Section 1 in full (security + audio-safety blockers + CI/CD merge) — the
-   only work still outstanding. Section 2 is done (see above).
-2. Before merging this branch: get the S6/S7 SQL in front of a real
-   Postgres instance (not possible in the sandbox this work was done in)
-   and run `cargo test -p api --test transform_compile_pipeline --
-   --ignored` to re-confirm the compile-isolation fix on the target
-   environment.
-3. Re-run `docs/audit-verification-2026-12.md`'s checks, update it, and only
+1. Section 1 security: S1, S2, S3 (+ its DB regression tests), S9.
+2. B2: wasmtime upgrade, sqlx 0.8, then `cargo audit` in CI.
+3. F2 audio safety.
+4. Section 5 "before alpha" leftovers. Section 2 is done (see above).
+5. Re-run `docs/audit-verification-2026-12.md`'s checks, update it, and only
    then consider cutting an alpha.

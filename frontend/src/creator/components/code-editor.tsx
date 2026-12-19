@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
-import { useGetTransformDraft } from "@/creator/api/transform-drafts/queries";
+import { useGetTransformDraft, useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { validateTransformSource } from "./validateTransformSource";
 import { ToolbarButton } from "./toolbar-button";
@@ -38,7 +37,7 @@ export function CreatorCodeEditor() {
   const markTransformSourceSaved = useCreatorStore((s) => s.markTransformSourceSaved);
   const editingMetadata = useCreatorStore((s) => s.editingTransformMetadata);
   const markTransformMetadataSaved = useCreatorStore((s) => s.markTransformMetadataSaved);
-  const { data: definition } = useGetTransformDefinition(selectedId);
+  const { data: definition } = useSelectedTransformDefinition(selectedId);
   const { data: draft, isLoading: isDraftLoading } = useGetTransformDraft(selectedId);
   const [activeTab, setActiveTab] = useState("impl");
 
@@ -54,13 +53,9 @@ export function CreatorCodeEditor() {
   useEffect(() => {
     if (selectedId == null || editingForSelected != null) return;
     if (isDraftLoading) return;
-    if (draft?.transform_id === selectedId && draft.source_code != null) {
-      beginEditingTransformSource(selectedId, draft.source_code);
-      return;
-    }
-    if (definition == null || definition.transform_id !== selectedId) return;
-    beginEditingTransformSource(selectedId, definition.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE);
-  }, [selectedId, definition, draft, isDraftLoading, editingForSelected, beginEditingTransformSource]);
+    if (draft?.transform_id !== selectedId) return;
+    beginEditingTransformSource(selectedId, draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE);
+  }, [selectedId, draft, isDraftLoading, editingForSelected, beginEditingTransformSource]);
 
   const code = editingForSelected?.source ?? "";
   const isDirty = editingForSelected != null && editingForSelected.source !== editingForSelected.originalSource;

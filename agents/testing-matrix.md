@@ -44,6 +44,7 @@ Run when changing `backend/audiolib`, `backend/player`, transform code, sinks/so
 Run when a change crosses the creator/editor boundary, or when a UI change needs visual confirmation beyond `pnpm lint`/`pnpm test`.
 
 - `cd frontend && pnpm test:e2e` — Playwright smoke coverage (`frontend/e2e/smoke.spec.ts`) plus any scenario specs for the changed flow
+- `cd frontend && pnpm exec playwright test e2e/creator-publish-to-editor.spec.ts` — the Creator → Editor flow (draft, Try It, composite with a draft leaf, publish gate, publish, Editor store). `pnpm test:e2e` runs smoke only, so run this explicitly for any Creator draft/composite/publish change. Leaves `e2e-*` transforms in the dev DB.
 - `cd frontend && pnpm screenshots` — automated capture into `frontend/e2e/screenshots/` for design review (see `agents/skills/capture-ui-screenshots/SKILL.md`); never take screenshots by hand
 - requires the real stack: `make up-db && make migrate && make db-seed && make up-backend`, frontend dev server on `:3000` (Playwright's `webServer` starts it if not already running)
 

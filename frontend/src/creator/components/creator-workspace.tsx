@@ -2,11 +2,11 @@ import { CreatorCanvas } from "./canvas";
 import { CreatorCodeEditor } from "./code-editor";
 import { CompositeCanvas } from "./composite/composite-canvas";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 
 export function CreatorWorkspace() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
-  const { data: definition } = useGetTransformDefinition(selectedId);
+  const { data: definition } = useSelectedTransformDefinition(selectedId);
 
   if (definition?.kind === "composite") {
     return (

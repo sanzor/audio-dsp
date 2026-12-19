@@ -12,7 +12,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
-import { useGetTransformDefinition } from "@/shared/catalog/queries";
+import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { getLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
@@ -78,7 +78,7 @@ function CompositeCanvasInner() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
   const editingMetadata = useCreatorStore((s) => s.editingTransformMetadata);
   const markTransformMetadataSaved = useCreatorStore((s) => s.markTransformMetadataSaved);
-  const { data: definition, error: definitionError } = useGetTransformDefinition(selectedId);
+  const { data: definition, error: definitionError } = useSelectedTransformDefinition(selectedId);
   const { screenToFlowPosition } = useReactFlow();
 
   const editingGraph = useCompositeCanvasStore((s) => s.editingGraph);

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGetTransformDraft, apiResolveTransformDrafts } from "@/creator/api/TransformDraftsService";
 import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
@@ -6,6 +6,7 @@ import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
+import { draftToDefinition } from "@/creator/domain/draftToDefinition";
 
 // Bucket 2 — a draft's currently-persisted name/description/source/metadata,
 // as opposed to hooks/transforms/queries.ts's useGetTransformDefinition
@@ -52,4 +53,17 @@ export const useResolveTransformDrafts = (transformIds: number[]) => {
   }, [query.data]);
 
   return query;
+};
+
+// The selected transform as the Creator sees it, sourced from the owner-only
+// draft (never the published-only GET /transforms/{id}, which 404s for a
+// draft that was never published). Same shape as a published definition so
+// components can read kind/source/ports/params/graph uniformly.
+export const useSelectedTransformDefinition = (transformId: number | null) => {
+  const query = useGetTransformDraft(transformId);
+  const data = useMemo(
+    () => (query.data && query.data.transform_id === transformId ? draftToDefinition(query.data) : undefined),
+    [query.data, transformId]
+  );
+  return { data, isLoading: query.isLoading, error: query.error };
 };
