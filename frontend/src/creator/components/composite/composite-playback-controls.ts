@@ -78,7 +78,7 @@ export function useCompositePlaybackControls(transformId: number) {
     if (!result.ok) return;
 
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];
-    // Own saved drafts come from the owner-only draft binary endpoint;
+    // Saved drafts come from the draft binary endpoint;
     // /transforms/binaries 404s for never-published ids.
     const { draftIds, publishedIds } = splitBinarySources(
       distinctTransformIds,

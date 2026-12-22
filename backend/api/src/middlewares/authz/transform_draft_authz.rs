@@ -1,10 +1,8 @@
 use actix_web::HttpResponse;
-use domain::db::{db_transform::TransformId, db_transform_draft::TransformDraftId};
+use domain::db::db_transform_draft::TransformDraftId;
 
 use crate::{
-    middlewares::{
-        authz::transform_access_context::TransformAccessContext, jwt::jwt_context::JwtContext,
-    },
+    middlewares::jwt::jwt_context::JwtContext,
     transform_drafts::transform_drafts_app_data::TransformDraftsAppData,
 };
 
@@ -35,35 +33,38 @@ pub async fn require_owner(
     }
 }
 
-/// Owner, SuperAdmin, or an active grant (direct-to-user or via a workspace
-/// the caller belongs to) — used to gate reads (definition/binary/etc), never
-/// mutation. The fast path checks the request-scoped `TransformAccessContext`
-/// (loaded once by `TransformAccessMiddleware`); a miss falls back to a
-/// point lookup only to tell "doesn't exist" apart from "exists, no access".
-///
-/// Grants are keyed by the published `TransformId` — a draft and its
-/// transform share the same underlying row (see `TransformDraftId`'s doc
-/// comment), so `TransformId::from(transform_id)` and the context built for
-/// `/transforms` are both exact for drafts too.
+/// Decision 0014's `can_use` gate for draft reads (get, resolve, preview
+/// binary): owner, SuperAdmin, or a grant (everyone / the caller / a
+/// workspace the caller is in). Never for mutation — see `require_owner`.
+/// 404 when the draft doesn't exist, 403 when it exists but isn't usable.
 pub async fn require_access(
     app: &TransformDraftsAppData,
-    access: &TransformAccessContext,
     transform_id: TransformDraftId,
     jwt: &JwtContext,
 ) -> Result<(), HttpResponse> {
-    if jwt.is_admin || access.contains(TransformId::from(transform_id)) {
+    if jwt.is_admin {
         return Ok(());
     }
 
     match app
         .transform_drafts_service
-        .get_transform_draft_owner(transform_id)
+        .can_use_transform_draft(domain::domain_user::UserId::from(jwt.user_id), transform_id)
         .await
     {
-        Ok(_) => Err(HttpResponse::Forbidden().body("access denied to this transform")),
-        Err(crate::domain::service_error::ServiceError::NotFound) => {
-            Err(HttpResponse::NotFound().body("not found"))
-        }
+        Ok(true) => Ok(()),
+        Ok(false) => match app
+            .transform_drafts_service
+            .get_transform_draft_owner(transform_id)
+            .await
+        {
+            Ok(_) => Err(HttpResponse::Forbidden().body("access denied to this transform")),
+            Err(crate::domain::service_error::ServiceError::NotFound) => {
+                Err(HttpResponse::NotFound().body("not found"))
+            }
+            Err(_) => {
+                Err(HttpResponse::InternalServerError().body("failed to resolve transform access"))
+            }
+        },
         Err(_) => {
             Err(HttpResponse::InternalServerError().body("failed to resolve transform access"))
         }

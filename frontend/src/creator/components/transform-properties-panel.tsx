@@ -4,7 +4,7 @@ import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
 import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
-import { useGetTransformDraft } from "@/creator/api/transform-drafts/queries";
+import { useGetTransformDraft, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
 
 // Prop-driven (no store reads of its own) so it can be reused by any
@@ -214,6 +214,29 @@ function MetadataEditor({ transformId, initialName, initialDescription }: Metada
   );
 }
 
+function ReadOnlyMetadata({ name, description }: { name: string; description: string }) {
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+          Name
+        </span>
+        <span className="text-xs" style={{ color: "var(--text-main)" }}>
+          {name}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+          Description
+        </span>
+        <span className="text-xs whitespace-pre-wrap" style={{ color: "var(--text-main)" }}>
+          {description || "None"}
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function TransformPropertiesPanel() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
   const { data: definition } = useSelectedTransformDefinition(selectedId);
@@ -222,6 +245,7 @@ export function TransformPropertiesPanel() {
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);
   const paramValues = useCreatorPlaybackStore((s) => s.paramValues);
   const updateParam = useCreatorPlaybackStore((s) => s.updateParam);
+  const canEdit = useTransformAccess(selectedId) === "owner";
 
   if (selectedId == null) {
     return (
@@ -266,7 +290,8 @@ export function TransformPropertiesPanel() {
           PROPERTIES
         </span>
         <p className="mt-1 text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
-          Ports & params are generated from transform source. Name and description are editable. Params are live-editable during playback.
+          Ports & params are generated from transform source.{canEdit ? " Name and description are editable." : ""} Params are
+          live-editable during playback.
         </p>
       </div>
 
@@ -275,7 +300,12 @@ export function TransformPropertiesPanel() {
           <h3 className="text-[9px] font-mono pb-1" style={{ color: "var(--text-muted)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
             METADATA
           </h3>
-          {draftDefinition != null ? (
+          {draftDefinition != null && !canEdit ? (
+            <ReadOnlyMetadata
+              name={draftDefinition.name ?? ""}
+              description={draftDefinition.description ?? ""}
+            />
+          ) : draftDefinition != null ? (
             <MetadataEditor
               key={selectedId}
               transformId={selectedId}

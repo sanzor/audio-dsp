@@ -482,7 +482,7 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
     let membership_middleware = MembershipMiddleware {
         memberships: Arc::clone(&memberships_service),
     };
-    let users_permissions_middleware = PermissionsContextMiddleware::allow_all();
+    let users_permissions_middleware = PermissionsContextMiddleware::super_admin_users();
 
     println!("Server running at http://{host}:{port}");
 
@@ -547,6 +547,7 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
             .service(
                 web::scope("/users")
                     .wrap(users_permissions_middleware.clone())
+                    .wrap(jwt_middleware.clone())
                     .configure(controllers::user_controller::init),
             )
             .service(

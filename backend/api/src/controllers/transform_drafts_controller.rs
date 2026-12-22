@@ -1,6 +1,9 @@
 use crate::{
     domain::service_error::ServiceError,
-    middlewares::{authz::transform_draft_authz::require_owner, jwt::jwt_context::JwtContext},
+    middlewares::{
+        authz::transform_draft_authz::{require_access, require_owner},
+        jwt::jwt_context::JwtContext,
+    },
     transform_drafts::{
         dto::{
             requests::{
@@ -70,7 +73,7 @@ pub async fn get_transform_draft(
     app: web::Data<TransformDraftsAppData>,
 ) -> HttpResponse {
     let draft_transform_id = path.into_inner().draft_transform_id;
-    if let Err(resp) = require_owner(&app, draft_transform_id, &jwt).await {
+    if let Err(resp) = require_access(&app, draft_transform_id, &jwt).await {
         return resp;
     }
     match app
@@ -94,7 +97,7 @@ pub async fn get_transform_drafts(
 ) -> HttpResponse {
     let request = body.into_inner();
     for id in &request.ids {
-        if let Err(resp) = require_owner(&app, *id, &jwt).await {
+        if let Err(resp) = require_access(&app, *id, &jwt).await {
             return resp;
         }
     }
@@ -181,7 +184,7 @@ pub async fn get_primitive_draft_binary(
     app: web::Data<TransformDraftsAppData>,
 ) -> HttpResponse {
     let draft_transform_id = path.into_inner().draft_transform_id;
-    if let Err(resp) = require_owner(&app, draft_transform_id, &jwt).await {
+    if let Err(resp) = require_access(&app, draft_transform_id, &jwt).await {
         return resp;
     }
     match app

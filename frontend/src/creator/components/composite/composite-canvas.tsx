@@ -12,7 +12,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
-import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
+import { useSelectedTransformDefinition, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { getLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
@@ -80,6 +80,8 @@ function CompositeCanvasInner() {
   const markTransformMetadataSaved = useCreatorStore((s) => s.markTransformMetadataSaved);
   const { data: definition, error: definitionError } = useSelectedTransformDefinition(selectedId);
   const { screenToFlowPosition } = useReactFlow();
+  const access = useTransformAccess(selectedId);
+  const canEdit = access === "owner";
 
   const editingGraph = useCompositeCanvasStore((s) => s.editingGraph);
   const beginEditingCompositeGraph = useCompositeCanvasStore((s) => s.beginEditingCompositeGraph);
@@ -127,7 +129,7 @@ function CompositeCanvasInner() {
     beginEditingCompositeGraph(selectedId, definition.graph_definition, positions);
   }, [selectedId, definition, editingGraph, beginEditingCompositeGraph]);
 
-  const { rfNodes, rfEdges, hasExposedInput, hasExposedOutput } = useCompositeGraphView(editingGraph);
+  const { rfNodes, rfEdges, hasExposedInput, hasExposedOutput } = useCompositeGraphView(editingGraph, !canEdit);
 
   if (selectedId == null) {
     return (
@@ -175,7 +177,7 @@ function CompositeCanvasInner() {
   }
 
   function onConnect(connection: Connection) {
-    if (!isConnectionAllowed(editingGraph, connection)) return;
+    if (!canEdit || !isConnectionAllowed(editingGraph, connection)) return;
     const fromNodeId = Number(connection.source);
     const toNodeId = Number(connection.target);
     const fromPort = connection.sourceHandle!.replace(/^out-/, "");
@@ -192,6 +194,7 @@ function CompositeCanvasInner() {
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
+    if (!canEdit) return;
     const position = screenToFlowPosition({ x: e.clientX, y: e.clientY });
 
     const transformRaw = e.dataTransfer.getData("application/transform");
@@ -255,58 +258,67 @@ function CompositeCanvasInner() {
 
   return (
     <div className="flex h-full min-h-0">
-      <CompositePalette />
+      {canEdit && <CompositePalette />}
       <div className="flex-1 flex flex-col min-w-0">
         <div
           className="flex items-center justify-end gap-2 px-3 h-8 flex-shrink-0"
           style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", backgroundColor: "var(--bg-darker)" }}
         >
-          <ToolbarButton
-            variant="save"
-            onClick={handleSave}
-            disabled={
-              (!isDirty &&
-                !isMetadataDirty(editingMetadata?.transformId === selectedId ? editingMetadata : null)) ||
-              saveMutation.isPending
-            }
-          >
-            {saveMutation.isPending ? "Saving…" : "Save Draft"}
-          </ToolbarButton>
-          <ToolbarButton
-            variant="validate"
-            onClick={handleValidate}
-            disabled={validateMutation.isPending}
-            title={validateMutation.error?.message}
-          >
-            {validateMutation.isPending ? "Validating…" : "Validate"}
-          </ToolbarButton>
-          {validateResult != null && validateResult.transformId === selectedId && validateMutation.isSuccess && (
-            <span className="font-mono text-[10px]" style={{ color: "#4ae176" }}>
-              Valid — {validateResult.portCount} port{validateResult.portCount === 1 ? "" : "s"}
+          {access === "other" && (
+            <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+              Read-only: owned by another user
             </span>
           )}
-          <ToolbarButton
-            variant="publish"
-            onClick={handlePublish}
-            disabled={publishMutation.isPending}
-            title={publishMutation.error?.message ?? saveMutation.error?.message}
-          >
-            {publishMutation.isPending ? "Publishing…" : "Publish"}
-          </ToolbarButton>
-          {(saveMutation.isError || validateMutation.isError || publishMutation.isError) && (
-            <span
-              className="font-mono text-[10px] max-w-[420px] truncate"
-              title={
-                (saveMutation.error as Error | null)?.message
-                ?? (validateMutation.error as Error | null)?.message
-                ?? (publishMutation.error as Error | null)?.message
-              }
-              style={{ color: "#ff6b6b" }}
-            >
-              {(saveMutation.error as Error | null)?.message
-                ?? (validateMutation.error as Error | null)?.message
-                ?? (publishMutation.error as Error | null)?.message}
-            </span>
+          {canEdit && (
+            <>
+              <ToolbarButton
+                variant="save"
+                onClick={handleSave}
+                disabled={
+                  (!isDirty &&
+                    !isMetadataDirty(editingMetadata?.transformId === selectedId ? editingMetadata : null)) ||
+                  saveMutation.isPending
+                }
+              >
+                {saveMutation.isPending ? "Saving…" : "Save Draft"}
+              </ToolbarButton>
+              <ToolbarButton
+                variant="validate"
+                onClick={handleValidate}
+                disabled={validateMutation.isPending}
+                title={validateMutation.error?.message}
+              >
+                {validateMutation.isPending ? "Validating…" : "Validate"}
+              </ToolbarButton>
+              {validateResult != null && validateResult.transformId === selectedId && validateMutation.isSuccess && (
+                <span className="font-mono text-[10px]" style={{ color: "#4ae176" }}>
+                  Valid — {validateResult.portCount} port{validateResult.portCount === 1 ? "" : "s"}
+                </span>
+              )}
+              <ToolbarButton
+                variant="publish"
+                onClick={handlePublish}
+                disabled={publishMutation.isPending}
+                title={publishMutation.error?.message ?? saveMutation.error?.message}
+              >
+                {publishMutation.isPending ? "Publishing…" : "Publish"}
+              </ToolbarButton>
+              {(saveMutation.isError || validateMutation.isError || publishMutation.isError) && (
+                <span
+                  className="font-mono text-[10px] max-w-[420px] truncate"
+                  title={
+                    (saveMutation.error as Error | null)?.message
+                    ?? (validateMutation.error as Error | null)?.message
+                    ?? (publishMutation.error as Error | null)?.message
+                  }
+                  style={{ color: "#ff6b6b" }}
+                >
+                  {(saveMutation.error as Error | null)?.message
+                    ?? (validateMutation.error as Error | null)?.message
+                    ?? (publishMutation.error as Error | null)?.message}
+                </span>
+              )}
+            </>
           )}
         </div>
 
@@ -320,17 +332,19 @@ function CompositeCanvasInner() {
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
-              isValidConnection={(c) => isConnectionAllowed(editingGraph, c)}
+              isValidConnection={(c) => canEdit && isConnectionAllowed(editingGraph, c)}
+              nodesDraggable={canEdit}
+              nodesConnectable={canEdit}
               fitView
               fitViewOptions={{ padding: 0.4 }}
-              deleteKeyCode={["Backspace", "Delete"]}
+              deleteKeyCode={canEdit ? ["Backspace", "Delete"] : null}
               zoomOnScroll
               panOnDrag
               defaultEdgeOptions={{ style: { strokeWidth: 2.5 } }}
             >
               <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="rgba(255,255,255,0.04)" />
-              {!hasExposedInput && <CompositeIoGhostSlot direction="input" />}
-              {!hasExposedOutput && <CompositeIoGhostSlot direction="output" />}
+              {canEdit && !hasExposedInput && <CompositeIoGhostSlot direction="input" />}
+              {canEdit && !hasExposedOutput && <CompositeIoGhostSlot direction="output" />}
             </ReactFlow>
           </div>
           {selectedNode != null && selectedNode.node_kind === "leaf" && (

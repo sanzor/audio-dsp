@@ -4,7 +4,7 @@ import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
 import { draftLeafDefinitions, mergeLeafDefinitions } from "@/creator/domain/leafDefinitions";
 
 // Leaf definitions as the Creator sees them: shared published catalog,
-// overlaid by the caller's own saved primitive drafts (draft wins). Kept
+// overlaid by the usable saved primitive drafts (draft wins). Kept
 // creator-local -- the shared catalog store is never written with drafts.
 
 export function getLeafDefinitions() {

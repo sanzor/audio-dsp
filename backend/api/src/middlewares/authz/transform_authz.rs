@@ -32,18 +32,38 @@ pub async fn require_owner(
     }
 }
 
-/// The alpha catalog is global: every authenticated user may read published
-/// transforms. Draft ownership remains a separate mutation concern.
+/// Decision 0014's `can_use` gate for reads: owner, SuperAdmin, or a grant
+/// (everyone / the caller / a workspace the caller is in). 404 when the
+/// transform doesn't exist, 403 when it exists but isn't usable. Callers that
+/// serve published state still 404 a never-published transform afterwards.
 pub async fn require_access(
     app: &TransformsAppData,
     transform_id: TransformId,
-    _jwt: &JwtContext,
+    jwt: &JwtContext,
 ) -> Result<(), HttpResponse> {
-    match app.transforms_service.get_transform(transform_id).await {
-        Ok(_) => Ok(()),
-        Err(crate::domain::service_error::ServiceError::NotFound) => {
-            Err(HttpResponse::NotFound().body("not found"))
+    if jwt.is_admin {
+        return Ok(());
+    }
+
+    match app
+        .transforms_service
+        .can_use_transform(domain::domain_user::UserId::from(jwt.user_id), transform_id)
+        .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => match app
+            .transforms_service
+            .get_transform_owner(transform_id)
+            .await
+        {
+            Ok(_) => Err(HttpResponse::Forbidden().body("access denied to this transform")),
+            Err(crate::domain::service_error::ServiceError::NotFound) => {
+                Err(HttpResponse::NotFound().body("not found"))
+            }
+            Err(_) => Err(HttpResponse::InternalServerError().body("failed to resolve transform")),
+        },
+        Err(_) => {
+            Err(HttpResponse::InternalServerError().body("failed to resolve transform access"))
         }
-        Err(_) => Err(HttpResponse::InternalServerError().body("failed to resolve transform")),
     }
 }

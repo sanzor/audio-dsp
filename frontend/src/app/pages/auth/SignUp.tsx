@@ -14,7 +14,7 @@ export default function SignUp() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    signUp({ name, email, password_hash: password });
+    signUp({ name, email, password });
   }
 
   return (

@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
-import { useGetTransformDraft, useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
+import {
+  useGetTransformDraft,
+  useSelectedTransformDefinition,
+  useTransformAccess,
+} from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { validateTransformSource } from "./validateTransformSource";
 import { ToolbarButton } from "./toolbar-button";
@@ -49,15 +53,21 @@ export function CreatorCodeEditor() {
   // Load the editor buffer from the fetched definition once per selected
   // transform — not on every render, and not before the right definition
   // has actually arrived (avoids briefly showing the previous transform's code).
-  const editingForSelected = editing?.transformId === selectedId ? editing : null;
+  // Only the owner gets an edit buffer; anyone else sees the saved draft
+  // read-only, so nothing can become dirty.
+  const access = useTransformAccess(selectedId);
+  const canEdit = access === "owner";
+  const editingForSelected = canEdit && editing?.transformId === selectedId ? editing : null;
   useEffect(() => {
-    if (selectedId == null || editingForSelected != null) return;
+    if (!canEdit || selectedId == null || editingForSelected != null) return;
     if (isDraftLoading) return;
     if (draft?.transform_id !== selectedId) return;
     beginEditingTransformSource(selectedId, draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE);
-  }, [selectedId, draft, isDraftLoading, editingForSelected, beginEditingTransformSource]);
+  }, [canEdit, selectedId, draft, isDraftLoading, editingForSelected, beginEditingTransformSource]);
 
-  const code = editingForSelected?.source ?? "";
+  const savedCode =
+    draft != null && draft.transform_id === selectedId ? draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE : "";
+  const code = canEdit ? (editingForSelected?.source ?? "") : savedCode;
   const isDirty = editingForSelected != null && editingForSelected.source !== editingForSelected.originalSource;
 
   // Mirrors editingForSelected/isDirty above, for the properties panel's
@@ -144,7 +154,7 @@ export function CreatorCodeEditor() {
 
   const tabs: FileTab[] = [
     { id: "impl", name: definition ? `${definition.name}.rs` : "untitled.rs", language: "rust" },
-    ...(diagnosticsMessage != null ? [OUTPUT_TAB] : []),
+    ...(canEdit && diagnosticsMessage != null ? [OUTPUT_TAB] : []),
   ];
 
   return (
@@ -178,7 +188,12 @@ export function CreatorCodeEditor() {
           ))}
         </div>
         <div className="flex items-center gap-2">
-          {!validation.ok && !isChecking && (
+          {access === "other" && (
+            <span className="font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+              Read-only: owned by another user
+            </span>
+          )}
+          {canEdit && !validation.ok && !isChecking && (
             <span
               className="font-mono text-[10px] max-w-[280px] truncate"
               title={validation.issues.join(" ")}
@@ -192,7 +207,7 @@ export function CreatorCodeEditor() {
               Validating…
             </span>
           )}
-          {checkMutation.isSuccess && !isChecking && (
+          {canEdit && checkMutation.isSuccess && !isChecking && (
             <span className="font-mono text-[10px]" style={{ color: "#4ae176" }}>
               Compiles ✓
             </span>
@@ -206,7 +221,7 @@ export function CreatorCodeEditor() {
               {playbackBypassed ? "Bypassed" : "Bypass"}
             </ToolbarButton>
           )}
-          {diagnosticsMessage != null && (
+          {canEdit && diagnosticsMessage != null && (
             <button
               onClick={() => setActiveTab("output")}
               className="font-mono text-[10px] max-w-[280px] truncate"
@@ -216,37 +231,41 @@ export function CreatorCodeEditor() {
               Failed: {diagnosticsMessage}
             </button>
           )}
-          <ToolbarButton
-            variant="save"
-            onClick={handleSave}
-            disabled={selectedId == null || (!isDirty && !metadataDirty) || saveMutation.isPending}
-          >
-            {saveMutation.isPending ? "Saving…" : "Save Draft"}
-          </ToolbarButton>
-          <ToolbarButton
-            variant="compile"
-            onClick={handleCheck}
-            disabled={selectedId == null || !validation.ok || isChecking}
-            title={!validation.ok ? validation.issues.join(" ") : undefined}
-          >
-            {isChecking ? "Validating…" : "Validate"}
-          </ToolbarButton>
-          <ToolbarButton
-            variant="publish"
-            onClick={handlePublish}
-            disabled={selectedId == null || publishMutation.isPending}
-            title={publishMutation.error?.message}
-          >
-            {publishMutation.isPending ? "Publishing…" : "Publish"}
-          </ToolbarButton>
-          {publishMutation.isError && (
-            <span
-              className="font-mono text-[10px] max-w-[240px] truncate"
-              title={publishMutation.error.message}
-              style={{ color: "#ff6b6b" }}
-            >
-              {publishMutation.error.message}
-            </span>
+          {canEdit && (
+            <>
+              <ToolbarButton
+                variant="save"
+                onClick={handleSave}
+                disabled={selectedId == null || (!isDirty && !metadataDirty) || saveMutation.isPending}
+              >
+                {saveMutation.isPending ? "Saving…" : "Save Draft"}
+              </ToolbarButton>
+              <ToolbarButton
+                variant="compile"
+                onClick={handleCheck}
+                disabled={selectedId == null || !validation.ok || isChecking}
+                title={!validation.ok ? validation.issues.join(" ") : undefined}
+              >
+                {isChecking ? "Validating…" : "Validate"}
+              </ToolbarButton>
+              <ToolbarButton
+                variant="publish"
+                onClick={handlePublish}
+                disabled={selectedId == null || publishMutation.isPending}
+                title={publishMutation.error?.message}
+              >
+                {publishMutation.isPending ? "Publishing…" : "Publish"}
+              </ToolbarButton>
+              {publishMutation.isError && (
+                <span
+                  className="font-mono text-[10px] max-w-[240px] truncate"
+                  title={publishMutation.error.message}
+                  style={{ color: "#ff6b6b" }}
+                >
+                  {publishMutation.error.message}
+                </span>
+              )}
+            </>
           )}
           <span
             className="font-mono font-bold px-2 py-0.5 rounded text-[10px]"
@@ -259,7 +278,7 @@ export function CreatorCodeEditor() {
 
       {/* Monaco editor / output panel */}
       <div className="flex-1 min-h-0">
-        {activeTab === "output" ? (
+        {activeTab === "output" && canEdit ? (
           <pre
             className="w-full h-full overflow-auto m-0 p-3 text-[11px] font-mono whitespace-pre-wrap"
             style={{ color: "#ff8a8a" }}
@@ -271,9 +290,13 @@ export function CreatorCodeEditor() {
             height="100%"
             language={tabs.find((t) => t.id === activeTab)?.language ?? "rust"}
             value={code}
-            onChange={(value) => updateEditingTransformSource(value ?? "")}
+            onChange={(value) => {
+              if (canEdit) updateEditingTransformSource(value ?? "");
+            }}
             theme="vs-dark"
             options={{
+              readOnly: !canEdit,
+              domReadOnly: !canEdit,
               fontSize: 13,
               fontFamily: "JetBrains Mono, monospace",
               minimap: { enabled: false },

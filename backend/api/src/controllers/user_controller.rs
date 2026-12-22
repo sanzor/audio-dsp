@@ -40,7 +40,7 @@ pub struct UserListQuery {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct CreateUserInput {
     pub email: String,
-    pub password_hash: String,
+    pub password: String,
     pub full_name: String,
     pub is_active: Option<bool>,
 }
@@ -76,9 +76,9 @@ pub async fn create_user(
         warn!("create user rejected: missing email");
         return HttpResponse::BadRequest().body("email is required");
     }
-    if input.password_hash.trim().is_empty() {
-        warn!("create user rejected: missing password_hash");
-        return HttpResponse::BadRequest().body("password_hash is required");
+    if input.password.is_empty() {
+        warn!("create user rejected: missing password");
+        return HttpResponse::BadRequest().body("password is required");
     }
     if input.full_name.trim().is_empty() {
         warn!("create user rejected: missing full_name");
@@ -87,7 +87,7 @@ pub async fn create_user(
 
     let params = CreateUserParams {
         email: input.email,
-        password_hash: input.password_hash,
+        password: input.password,
         full_name: input.full_name,
         is_active: input.is_active,
         is_verified: Some(false),
@@ -102,7 +102,7 @@ pub async fn create_user(
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct UpdateUserInput {
     pub email: Option<String>,
-    pub password_hash: Option<String>,
+    pub password: Option<String>,
     pub full_name: Option<String>,
     pub is_active: Option<bool>,
 }
@@ -144,7 +144,7 @@ pub async fn update_user(
     let input = payload.into_inner();
 
     if input.email.is_none()
-        && input.password_hash.is_none()
+        && input.password.is_none()
         && input.full_name.is_none()
         && input.is_active.is_none()
     {
@@ -154,7 +154,7 @@ pub async fn update_user(
 
     let params = UpdateUserParams {
         email: input.email,
-        password_hash: input.password_hash,
+        password: input.password,
         full_name: input.full_name,
         is_active: input.is_active,
         is_verified: None,

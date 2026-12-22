@@ -22,6 +22,7 @@ export interface CompositeNodeData {
   transformId: number;
   disabled: boolean;
   safety: NodeDisableSafety;
+  readOnly: boolean;
 }
 
 function CompositeTransformNode({ data }: NodeProps<CompositeNodeData>) {
@@ -86,7 +87,7 @@ function CompositeTransformNode({ data }: NodeProps<CompositeNodeData>) {
         <NodeHeader
           title={definition?.name ?? `#${data.nodeId}`}
           safety={data.safety}
-          onToggleDisabled={() => toggleNodeDisabled(data.nodeId)}
+          onToggleDisabled={data.readOnly ? undefined : () => toggleNodeDisabled(data.nodeId)}
         />
 
         <div style={{ flex: 1, display: "flex", position: "relative" }}>
@@ -95,7 +96,7 @@ function CompositeTransformNode({ data }: NodeProps<CompositeNodeData>) {
         </div>
       </div>
 
-      <RemoveNodeButton onRemove={() => removeNode(data.nodeId)} />
+      {!data.readOnly && <RemoveNodeButton onRemove={() => removeNode(data.nodeId)} />}
     </div>
   );
 }
@@ -111,6 +112,7 @@ export interface CompositeIoNodeData {
   nodeId: number;
   direction: "input" | "output";
   name: string;
+  readOnly: boolean;
 }
 
 function CompositeIoNode({ data }: NodeProps<CompositeIoNodeData>) {
@@ -163,7 +165,7 @@ function CompositeIoNode({ data }: NodeProps<CompositeIoNodeData>) {
       >
         <span>{label}</span>
       </div>
-      <RemoveNodeButton onRemove={() => removeNode(data.nodeId)} />
+      {!data.readOnly && <RemoveNodeButton onRemove={() => removeNode(data.nodeId)} />}
       <div style={{ padding: "10px 12px", display: "flex", alignItems: "center", minHeight: 32 }}>
         {isEditing ? (
           <input
@@ -191,10 +193,10 @@ function CompositeIoNode({ data }: NodeProps<CompositeIoNodeData>) {
           />
         ) : (
           <span
-            onDoubleClick={startEditing}
-            title="Double-click to rename"
+            onDoubleClick={data.readOnly ? undefined : startEditing}
+            title={data.readOnly ? undefined : "Double-click to rename"}
             className="truncate"
-            style={{ fontSize: 11, fontFamily: "JetBrains Mono, monospace", color: "var(--text-main)", cursor: "text" }}
+            style={{ fontSize: 11, fontFamily: "JetBrains Mono, monospace", color: "var(--text-main)", cursor: data.readOnly ? "default" : "text" }}
           >
             {data.name}
           </span>

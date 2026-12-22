@@ -7,6 +7,8 @@ import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
 import { draftToDefinition } from "@/creator/domain/draftToDefinition";
+import { transformAccess, type TransformAccess } from "@/creator/domain/transformOwnership";
+import { useListTransforms } from "@/shared/catalog/queries";
 
 // Bucket 2 — a draft's currently-persisted name/description/source/metadata,
 // as opposed to hooks/transforms/queries.ts's useGetTransformDefinition
@@ -26,7 +28,7 @@ export const useGetTransformDraft = (transformId: number | null) => {
 };
 
 // Batched draft fetch for the left transforms-sidebar — resolves every
-// currently-listed bucket-3 transform's draft in one call, so the sidebar
+// currently-listed transform's draft in one call, so the sidebar
 // can merge in each row's possibly-Save-edited name/description without
 // depending on any backend sync of `transform` itself. Mirrors
 // hooks/transforms/queries.ts's useResolveTransformDefinitions
@@ -55,7 +57,7 @@ export const useResolveTransformDrafts = (transformIds: number[]) => {
   return query;
 };
 
-// The selected transform as the Creator sees it, sourced from the owner-only
+// The selected transform as the Creator sees it, sourced from the
 // draft (never the published-only GET /transforms/{id}, which 404s for a
 // draft that was never published). Same shape as a published definition so
 // components can read kind/source/ports/params/graph uniformly.
@@ -66,4 +68,13 @@ export const useSelectedTransformDefinition = (transformId: number | null) => {
     [query.data, transformId]
   );
   return { data, isLoading: query.isLoading, error: query.error };
+};
+
+// Whether the signed-in user owns a listed transform. Drafts carry no owner,
+// so it comes from the transform list.
+export const useTransformAccess = (transformId: number | null): TransformAccess => {
+  const userId = useAuthStore((state) => state.user?.id);
+  const { data } = useListTransforms();
+  const row = data?.find((t) => t.transform_id === transformId);
+  return transformAccess(row?.owner_user_id, userId);
 };

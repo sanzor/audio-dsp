@@ -5,6 +5,7 @@ use domain::{
 use sqlx::PgPool;
 
 use crate::domain::data_error::DataError;
+use crate::transform_grants::can_use::can_use_transform_sql;
 
 use super::transforms_data_provider::TransformsDataProvider;
 
@@ -114,11 +115,12 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
     ) -> Result<Vec<DbTransform>, DataError> {
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
-            SELECT DISTINCT {TRANSFORM_ROW_COLUMNS}
+            SELECT {TRANSFORM_ROW_COLUMNS}
             FROM transform t
-            WHERE t.owner_user_id = $1
+            WHERE {can_use}
             ORDER BY t.created_at DESC
             "#,
+            can_use = can_use_transform_sql("$1"),
         ))
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -129,17 +131,20 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
 
     async fn get_published_transforms_for_workspace_and_user(
         &self,
-        _user_id: UserId,
+        user_id: UserId,
         _workspace_id: domain::db::WorkspaceId,
     ) -> Result<Vec<DbTransform>, DataError> {
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
             r#"
-            SELECT DISTINCT {TRANSFORM_ROW_COLUMNS}
+            SELECT {TRANSFORM_ROW_COLUMNS}
             FROM transform t
             WHERE t.metadata IS NOT NULL
+              AND {can_use}
             ORDER BY t.created_at DESC
             "#,
+            can_use = can_use_transform_sql("$1"),
         ))
+        .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
 
@@ -186,24 +191,26 @@ impl TransformsDataProvider for PostgresTransformsDataProvider {
         .map_err(DataError::from)
     }
 
+    async fn can_use_transform(&self, user_id: UserId, id: TransformId) -> Result<bool, DataError> {
+        sqlx::query_scalar::<_, bool>(&format!(
+            "SELECT EXISTS (SELECT 1 FROM transform t WHERE t.transform_id = $2 AND {can_use})",
+            can_use = can_use_transform_sql("$1"),
+        ))
+        .bind(user_id)
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(DataError::from)
+    }
+
     async fn list_accessible_transform_ids(
         &self,
         user_id: UserId,
     ) -> Result<Vec<TransformId>, DataError> {
-        sqlx::query_scalar::<_, TransformId>(
-            r#"
-            SELECT t.transform_id
-            FROM transform t
-            WHERE t.is_default
-               OR t.owner_user_id = $1
-               OR EXISTS (SELECT 1 FROM transform_grants g WHERE g.transform_id = t.transform_id AND g.grantee_user_id = $1)
-               OR EXISTS (
-                    SELECT 1 FROM transform_grants g
-                    WHERE g.transform_id = t.transform_id
-                      AND g.grantee_workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = $1)
-               )
-            "#,
-        )
+        sqlx::query_scalar::<_, TransformId>(&format!(
+            "SELECT t.transform_id FROM transform t WHERE {can_use}",
+            can_use = can_use_transform_sql("$1"),
+        ))
         .bind(user_id)
         .fetch_all(&self.pool)
         .await

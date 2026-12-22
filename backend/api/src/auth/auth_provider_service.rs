@@ -1,10 +1,12 @@
 use std::sync::Arc;
 use tracing::{error, info, warn};
 
+use domain::domain_user::UserId;
 use domain::workspace_role::WorkspaceRole;
 
 use crate::{
     memberships::memberships_provider::{CreateMembershipParams, MembershipsProvider},
+    token::token_utils::INVITE_PURPOSE,
     users::{
         create_user_params::CreateUserParams, update_user_params::UpdateUserParams,
         user_provider::UserProvider, user_result::UserResult,
@@ -59,8 +61,14 @@ impl AuthProvider for AuthProviderService {
     async fn login(&self, params: LoginParams) -> Result<LoginResult, ServiceError> {
         info!(email = %params.email, "login requested");
 
-        let user = self.user_provider.get_user_by_email(&params.email).await?;
-        let user = user.ok_or(ServiceError::NotFound)?;
+        let user = match self
+            .user_provider
+            .verify_credentials(&params.email, &params.password)
+            .await?
+        {
+            Some(user) => user,
+            None => return Err(ServiceError::InvalidCredentials),
+        };
 
         let token = self.jwt_provider.issue_user_token(
             user.id,
@@ -85,7 +93,7 @@ impl AuthProvider for AuthProviderService {
             .user_provider
             .create_user(CreateUserParams {
                 email: params.email,
-                password_hash: params.password_hash,
+                password: params.password,
                 full_name: params.name,
                 is_active: Some(true),
                 is_verified: Some(false),
@@ -123,6 +131,14 @@ impl AuthProvider for AuthProviderService {
         })
     }
 
+    async fn refresh(&self, user_id: UserId) -> Result<AuthUser, ServiceError> {
+        info!(user_id, "refresh requested");
+        match self.user_provider.get_user(user_id).await? {
+            Some(user) if user.is_active => Ok(Self::map_user(user)),
+            _ => Err(ServiceError::InvalidCredentials),
+        }
+    }
+
     async fn verify(&self, params: VerifyUserParams) -> Result<VerifyUserResult, ServiceError> {
         info!(user_id = %params.user_id, "verify requested");
 
@@ -132,7 +148,7 @@ impl AuthProvider for AuthProviderService {
                 params.user_id,
                 UpdateUserParams {
                     email: None,
-                    password_hash: None,
+                    password: None,
                     full_name: None,
                     is_active: None,
                     is_verified: Some(true),
@@ -208,7 +224,7 @@ impl AuthProvider for AuthProviderService {
 
         let claims = self.jwt_provider.verify(&params.invite_token)?;
 
-        if claims.purpose.as_deref() != Some("invite") {
+        if claims.purpose.as_deref() != Some(INVITE_PURPOSE) {
             return Err(ServiceError::Internal("invalid token purpose".to_string()));
         }
 

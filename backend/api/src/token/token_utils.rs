@@ -5,13 +5,30 @@ use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, 
 
 use crate::dtos::claims::Claims;
 
+/// Every token carries a `purpose`; only `access` tokens authenticate API
+/// requests (see `verify_access_token`). The others are single-use
+/// credentials for their own endpoint.
+pub(crate) const ACCESS_PURPOSE: &str = "access";
+pub(crate) const REFRESH_PURPOSE: &str = "refresh";
+pub(crate) const VERIFICATION_PURPOSE: &str = "verification";
+pub(crate) const INVITE_PURPOSE: &str = "invite";
+
 pub(crate) fn create_access_token(
     user_id: UserId,
     name: Option<&str>,
     email: Option<&str>,
     is_admin: bool,
 ) -> String {
-    create_token(user_id, email, name, is_admin, None, None, None, 60 * 8)
+    create_token(
+        user_id,
+        email,
+        name,
+        is_admin,
+        None,
+        Some(ACCESS_PURPOSE),
+        None,
+        60 * 8,
+    )
 }
 
 pub(crate) fn create_refresh_token(
@@ -26,7 +43,7 @@ pub(crate) fn create_refresh_token(
         name,
         is_admin,
         None,
-        Some("refresh"),
+        Some(REFRESH_PURPOSE),
         None,
         60 * 24 * 7,
     )
@@ -39,7 +56,7 @@ pub(crate) fn create_verification_token(user_id: UserId) -> String {
         None,
         false,
         None,
-        Some("verification"),
+        Some(VERIFICATION_PURPOSE),
         None,
         60 * 24,
     )
@@ -54,7 +71,7 @@ pub(crate) fn create_invite_token(invitee_email: &str, workspace_id: i32, role: 
         None,
         false,
         Some(workspace_id),
-        Some("invite"),
+        Some(INVITE_PURPOSE),
         Some(role),
         60 * 24 * 7,
     )
@@ -96,6 +113,17 @@ pub(crate) fn create_token(
         &EncodingKey::from_secret(secret.as_bytes()),
     )
     .expect("Failed to encode JWT")
+}
+
+/// Like `verify_token`, but rejects any token that isn't an access token, so
+/// a refresh, verification or invite token can't be used as a session.
+/// Tokens issued before purposes existed (no `purpose`) are rejected too.
+pub(crate) fn verify_access_token(token: &str) -> Result<Claims, String> {
+    let claims = verify_token(token).map_err(|e| e.to_string())?;
+    match claims.purpose.as_deref() {
+        Some(ACCESS_PURPOSE) => Ok(claims),
+        _ => Err("token is not an access token".to_string()),
+    }
 }
 
 pub(crate) fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {

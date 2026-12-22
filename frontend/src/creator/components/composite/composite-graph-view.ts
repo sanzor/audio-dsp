@@ -22,7 +22,7 @@ function exposedDirectionNodeIds(editingGraph: EditingCompositeGraph) {
 
 // Derives the ReactFlow-facing view-model (nodes/edges + exposed-boundary
 // flags) from the in-progress editing graph. Pure derivation, no handlers.
-export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null) {
+export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null, readOnly: boolean) {
   const distinctTransformIds = useMemo(
     () =>
       editingGraph
@@ -88,6 +88,7 @@ export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null
                     transformId: n.transform_id,
                     disabled: editingGraph.disabledNodes.has(n.node_id),
                     safety: nodeSafety.get(n.node_id) ?? "safe",
+                    readOnly,
                   },
                 }
               : {
@@ -98,11 +99,12 @@ export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null
                     nodeId: n.node_id,
                     direction: n.node_kind,
                     name: n.name,
+                    readOnly,
                   },
                 }
           )
         : [],
-    [editingGraph, nodeSafety]
+    [editingGraph, nodeSafety, readOnly]
   );
 
   const rfEdges: RFEdge[] = useMemo(

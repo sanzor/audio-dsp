@@ -1,6 +1,7 @@
 pub mod create_user_params;
 pub mod create_user_result;
 pub mod data_provider;
+pub mod password;
 pub mod update_user_params;
 pub mod update_user_result;
 pub mod user_provider;

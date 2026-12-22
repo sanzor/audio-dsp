@@ -68,9 +68,11 @@ impl TransformDraftsProviderService {
         Self { data, processor }
     }
 
-    /// Published state only — what publish validates against.
+    /// Published state only, restricted to leaves `user` may use (decision
+    /// 0014) — what publish validates against.
     async fn fetch_leaf_defs(
         &self,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<HashMap<TransformId, TransformInfo>, ServiceError> {
         if ids.is_empty() {
@@ -83,7 +85,7 @@ impl TransformDraftsProviderService {
         // hard error here.
         let transforms = self
             .data
-            .get_published_transforms(ids)
+            .get_published_transforms(user, ids)
             .await
             .map_err(ServiceError::from)?;
 
@@ -95,18 +97,19 @@ impl TransformDraftsProviderService {
             .collect())
     }
 
-    /// Published leaves, overridden by `owner`'s own saved primitive drafts
-    /// (draft state wins for own transforms) — what validate-graph checks
-    /// against, so a composite can be tested before its leaves are published.
-    async fn fetch_leaf_defs_with_owned_drafts(
+    /// Published leaves, overridden by saved primitive drafts `user` may use
+    /// (draft state wins — the Creator works with drafts, decision 0014) —
+    /// what validate-graph checks against, so a composite can be tested
+    /// before its leaves are published.
+    async fn fetch_leaf_defs_with_usable_drafts(
         &self,
-        owner: UserId,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<HashMap<TransformId, TransformInfo>, ServiceError> {
-        let mut leaf_defs = self.fetch_leaf_defs(ids).await?;
+        let mut leaf_defs = self.fetch_leaf_defs(user, ids).await?;
         let drafts = self
             .data
-            .get_owned_primitive_drafts_with_binary(owner, ids)
+            .get_usable_primitive_drafts_with_binary(user, ids)
             .await
             .map_err(ServiceError::from)?;
         for draft in drafts {
@@ -124,10 +127,14 @@ impl TransformDraftsProviderService {
     /// Publish gate: every leaf must already be published. Fails with a
     /// message naming each unpublished leaf instead of the validator's
     /// generic unknown-leaf error.
-    async fn require_leaves_published(&self, ids: &[TransformId]) -> Result<(), ServiceError> {
+    async fn require_leaves_published(
+        &self,
+        user: UserId,
+        ids: &[TransformId],
+    ) -> Result<(), ServiceError> {
         let published: HashSet<TransformId> = self
             .data
-            .get_published_transforms(ids)
+            .get_published_transforms(user, ids)
             .await
             .map_err(ServiceError::from)?
             .into_iter()
@@ -212,6 +219,17 @@ impl TransformDraftsProvider for TransformDraftsProviderService {
         }
     }
 
+    async fn can_use_transform_draft(
+        &self,
+        user: UserId,
+        id: TransformDraftId,
+    ) -> Result<bool, ServiceError> {
+        self.data
+            .can_use_transform_draft(user, id)
+            .await
+            .map_err(ServiceError::from)
+    }
+
     async fn get_transform_draft_owner(
         &self,
         id: TransformDraftId,
@@ -273,7 +291,7 @@ impl TransformDraftsProvider for TransformDraftsProviderService {
             .unwrap_or_default();
         let owner = self.data.get_transform_owner(id).await?;
         let leaf_defs = self
-            .fetch_leaf_defs_with_owned_drafts(owner, &referenced_ids)
+            .fetch_leaf_defs_with_usable_drafts(owner, &referenced_ids)
             .await?;
 
         Validator::new()
@@ -356,8 +374,10 @@ impl TransformDraftsProviderService {
         let referenced_ids = serde_json::from_str::<GraphDefinition>(&graph_json)
             .map(|g| g.referenced_transform_ids())
             .unwrap_or_default();
-        self.require_leaves_published(&referenced_ids).await?;
-        let leaf_defs = self.fetch_leaf_defs(&referenced_ids).await?;
+        let owner = self.data.get_transform_owner(id).await?;
+        self.require_leaves_published(owner, &referenced_ids)
+            .await?;
+        let leaf_defs = self.fetch_leaf_defs(owner, &referenced_ids).await?;
         let ports = Validator::new()
             .validate(ValidatorInput {
                 metadata_json: graph_json.clone(),

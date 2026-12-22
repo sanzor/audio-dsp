@@ -5,7 +5,7 @@ use actix_web::{
 };
 use std::{future::Future, pin::Pin, rc::Rc};
 
-use crate::token::token_utils::verify_token;
+use crate::token::token_utils::verify_access_token;
 
 use super::jwt_context::JwtContext;
 
@@ -48,7 +48,7 @@ where
                     );
                     return Ok(res.map_into_right_body());
                 }
-                Some(t) => match verify_token(&t) {
+                Some(t) => match verify_access_token(&t) {
                     Ok(c) => c,
                     Err(_) => {
                         let res = req.into_response(

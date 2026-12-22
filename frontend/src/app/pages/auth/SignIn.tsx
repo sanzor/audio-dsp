@@ -14,7 +14,7 @@ export default function SignIn() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     try {
-      await signIn({ email, password_hash: password });
+      await signIn({ email, password });
     } catch {
       // The mutation error is rendered from loginError.
     }

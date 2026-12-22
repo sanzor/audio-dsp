@@ -9,7 +9,10 @@ use crate::{
         register_user_params::RegisterUserParams, service_error::ServiceError, user::AuthUser,
         verify_user_params::VerifyUserParams,
     },
-    token::token_utils::{create_access_token, create_refresh_token, verify_token},
+    token::token_utils::{
+        create_access_token, create_refresh_token, verify_token, REFRESH_PURPOSE,
+        VERIFICATION_PURPOSE,
+    },
 };
 
 fn cookie_settings() -> &'static str {
@@ -51,7 +54,7 @@ fn clear_refresh_cookie() -> &'static str {
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct LoginInput {
     pub email: String,
-    pub password_hash: String,
+    pub password: String,
 }
 
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
@@ -73,15 +76,15 @@ pub async fn login(
     if input.email.trim().is_empty() {
         return HttpResponse::BadRequest().body("email required");
     }
-    if input.password_hash.trim().is_empty() {
-        return HttpResponse::BadRequest().body("password_hash required");
+    if input.password.is_empty() {
+        return HttpResponse::BadRequest().body("password required");
     }
 
     match app_state
         .auth_provider
         .login(LoginParams {
             email: input.email,
-            password_hash: input.password_hash,
+            password: input.password,
         })
         .await
     {
@@ -100,7 +103,9 @@ pub async fn login(
                     token: r.token,
                 })
         }
-        Err(ServiceError::NotFound) => HttpResponse::Unauthorized().body("invalid credentials"),
+        Err(ServiceError::InvalidCredentials) => {
+            HttpResponse::Unauthorized().body("invalid credentials")
+        }
         Err(e) => {
             error!(error = %e, "login failed");
             HttpResponse::InternalServerError().body("login failed")
@@ -113,7 +118,7 @@ pub async fn login(
 #[derive(Serialize, Deserialize, ToSchema, Clone, Debug)]
 pub struct RegisterInput {
     pub email: String,
-    pub password_hash: String,
+    pub password: String,
     pub name: String,
 }
 
@@ -136,8 +141,8 @@ pub async fn register(
     if input.email.trim().is_empty() {
         return HttpResponse::BadRequest().body("email required");
     }
-    if input.password_hash.trim().is_empty() {
-        return HttpResponse::BadRequest().body("password_hash required");
+    if input.password.is_empty() {
+        return HttpResponse::BadRequest().body("password required");
     }
     if input.name.trim().is_empty() {
         return HttpResponse::BadRequest().body("name required");
@@ -147,7 +152,7 @@ pub async fn register(
         .auth_provider
         .register(RegisterUserParams {
             email: input.email,
-            password_hash: input.password_hash,
+            password: input.password,
             name: input.name,
         })
         .await
@@ -209,7 +214,7 @@ pub async fn verify(
         }
     };
 
-    if claims.purpose.as_deref() != Some("verification") {
+    if claims.purpose.as_deref() != Some(VERIFICATION_PURPOSE) {
         return HttpResponse::BadRequest().body("invalid token purpose");
     }
 
@@ -272,7 +277,10 @@ pub struct RefreshOutput {
 #[utoipa::path(post, path = "/auth/refresh", tag = "Auth",
     responses((status = 200, body = RefreshOutput), (status = 401)))]
 #[post("/refresh")]
-pub async fn refresh(req: actix_web::HttpRequest) -> HttpResponse {
+pub async fn refresh(
+    req: actix_web::HttpRequest,
+    app_state: web::Data<AuthAppData>,
+) -> HttpResponse {
     let refresh_token = match req.cookie("refresh_token") {
         Some(c) => c.value().to_owned(),
         None => return HttpResponse::Unauthorized().body("missing refresh token"),
@@ -283,22 +291,27 @@ pub async fn refresh(req: actix_web::HttpRequest) -> HttpResponse {
         Err(_) => return HttpResponse::Unauthorized().body("invalid or expired refresh token"),
     };
 
-    if claims.purpose.as_deref() != Some("refresh") {
+    if claims.purpose.as_deref() != Some(REFRESH_PURPOSE) {
         return HttpResponse::Unauthorized().body("invalid token purpose");
     }
 
-    let new_access = create_access_token(
-        claims.user_id,
-        claims.name.as_deref(),
-        claims.email.as_deref(),
-        claims.is_admin,
-    );
-    let new_refresh = create_refresh_token(
-        claims.user_id,
-        claims.name.as_deref(),
-        claims.email.as_deref(),
-        claims.is_admin,
-    );
+    // Re-read the user instead of copying claims, so a deleted or deactivated
+    // user can't keep refreshing for the refresh token's lifetime.
+    let user = match app_state.auth_provider.refresh(claims.user_id).await {
+        Ok(user) => user,
+        Err(ServiceError::InvalidCredentials) => {
+            return HttpResponse::Unauthorized().body("invalid or expired refresh token")
+        }
+        Err(e) => {
+            error!(error = %e, "refresh failed");
+            return HttpResponse::InternalServerError().body("refresh failed");
+        }
+    };
+
+    let new_access =
+        create_access_token(user.id, Some(&user.name), Some(&user.email), user.is_admin);
+    let new_refresh =
+        create_refresh_token(user.id, Some(&user.name), Some(&user.email), user.is_admin);
 
     HttpResponse::Ok()
         .append_header(("Set-Cookie", set_auth_cookie(&new_access)))

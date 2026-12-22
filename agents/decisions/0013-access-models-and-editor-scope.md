@@ -1,6 +1,6 @@
 # 0013: Separate access models per surface; workspace shares, track owns; copy-paste at every level
 
-- **Status:** Accepted
+- **Status:** Accepted; section 2 superseded by 0014
 - **Date:** 2026-12-18
 
 ## Context

@@ -4,9 +4,10 @@ use sqlx::PgPool;
 
 use crate::domain::data_error::DataError;
 use crate::domain::db::db_user::DbUser;
-use crate::users::create_user_params::CreateUserParams;
+use crate::domain::db::db_user_credentials::DbUserCredentials;
+use crate::users::data_provider::new_user_record::NewUserRecord;
 use crate::users::data_provider::user_data_provider::UserDataProvider;
-use crate::users::update_user_params::UpdateUserParams;
+use crate::users::data_provider::user_record_changes::UserRecordChanges;
 
 pub struct UserDataProviderService {
     pool: PgPool,
@@ -22,7 +23,7 @@ const USER_SELECT_COLUMNS: &str = "user_id AS id, email, name AS full_name, is_a
 
 #[async_trait]
 impl UserDataProvider for UserDataProviderService {
-    async fn create_user(&self, params: CreateUserParams) -> Result<DbUser, DataError> {
+    async fn create_user(&self, record: NewUserRecord) -> Result<DbUser, DataError> {
         let query = format!(
             "INSERT INTO users (email, password_hash, name, is_active, is_verified) \
              VALUES ($1, $2, $3, $4, $5) \
@@ -30,11 +31,11 @@ impl UserDataProvider for UserDataProviderService {
         );
 
         let record = sqlx::query_as::<_, DbUser>(&query)
-            .bind(params.email)
-            .bind(params.password_hash)
-            .bind(params.full_name)
-            .bind(params.is_active)
-            .bind(params.is_verified)
+            .bind(record.email)
+            .bind(record.password_hash)
+            .bind(record.full_name)
+            .bind(record.is_active)
+            .bind(record.is_verified)
             .fetch_one(&self.pool)
             .await?;
 
@@ -44,7 +45,7 @@ impl UserDataProvider for UserDataProviderService {
     async fn update_user(
         &self,
         user_id: UserId,
-        params: UpdateUserParams,
+        changes: UserRecordChanges,
     ) -> Result<Option<DbUser>, DataError> {
         let query = format!(
             "UPDATE users \
@@ -59,11 +60,11 @@ impl UserDataProvider for UserDataProviderService {
 
         let record = sqlx::query_as::<_, DbUser>(&query)
             .bind(user_id)
-            .bind(params.email)
-            .bind(params.password_hash)
-            .bind(params.full_name)
-            .bind(params.is_active)
-            .bind(params.is_verified)
+            .bind(changes.email)
+            .bind(changes.password_hash)
+            .bind(changes.full_name)
+            .bind(changes.is_active)
+            .bind(changes.is_verified)
             .fetch_optional(&self.pool)
             .await?;
 
@@ -94,6 +95,21 @@ impl UserDataProvider for UserDataProviderService {
         let query = format!("SELECT {USER_SELECT_COLUMNS} FROM users WHERE email = $1");
 
         let record = sqlx::query_as::<_, DbUser>(&query)
+            .bind(email)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(record)
+    }
+
+    async fn get_credentials_by_email(
+        &self,
+        email: String,
+    ) -> Result<Option<DbUserCredentials>, DataError> {
+        let query =
+            format!("SELECT {USER_SELECT_COLUMNS}, password_hash FROM users WHERE email = $1");
+
+        let record = sqlx::query_as::<_, DbUserCredentials>(&query)
             .bind(email)
             .fetch_optional(&self.pool)
             .await?;

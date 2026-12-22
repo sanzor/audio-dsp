@@ -9,9 +9,10 @@ import type { TransformSummary } from "@/shared/domain/Transform/TransformSummar
 
 // ─── API ─────────────────────────────────────────────────────────────────────
 
-export interface TransformPage {
-  transforms: TransformSummary[];
-  total: number;
+// Item of GET /v1/workspaces/{id}/transforms: every transform the caller may
+// use, their own and others' (decision 0014). Only the owner may edit.
+export interface WorkspaceTransformSummary extends TransformSummary {
+  owner_user_id: number;
 }
 
 export interface TransformDefinitionsResponse {
@@ -133,18 +134,14 @@ function normalizeTransformDefinition(response: TransformDefinitionResponse): Tr
   return { ...response, ports, params, graph_definition };
 }
 
-export async function apiGetTransformSummaries(offset = 0, limit = 20): Promise<TransformPage> {
-  const response = await http.get<{ transforms: TransformSummary[] }>(projectApiPath("/transforms"));
-
-  return {
-    transforms: response.transforms.slice(offset, offset + limit),
-    total: response.transforms.length,
-  };
+export async function apiGetTransformSummaries(): Promise<WorkspaceTransformSummary[]> {
+  const response = await http.get<{ transforms: WorkspaceTransformSummary[] }>(projectApiPath("/transforms"));
+  return response.transforms;
 }
 
 // "The store" — transforms that have actually been published at least once
 // (GET /v1/workspaces/{id}/transforms/published), as opposed to every
-// transform the caller can see (drafts included) from apiGetTransformSummaries
+// transform the caller can use (drafts included) from apiGetTransformSummaries
 // above. This is what the composite canvas offers as draggable leaves — an
 // unpublished draft has no resolvable artifact yet.
 export async function apiGetPublishedTransformSummaries(): Promise<TransformSummary[]> {
