@@ -5,5 +5,9 @@ members=[
     "domain",
     "player",
     "actors",
-    "api"]
+    "api",
+    # The SDK every creator transform is compiled against. A member so its
+    # tests and lints run with the rest; the compile pipeline and the image
+    # still build it on its own for wasm32.
+    "transform-sdk"]
 

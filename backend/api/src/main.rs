@@ -113,7 +113,7 @@ use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, Env
 use std::sync::Arc;
 
 fn main() -> std::io::Result<()> {
-    // Match the "root .env + .env.<env>" workflow (like `temp/backend`), but keep
+    // Match the "root .env + .env.<env>" workflow, but keep
     // explicit ordering and allow OS env vars to win over dotenv.
     load_env_files();
     init_tracing("api");
