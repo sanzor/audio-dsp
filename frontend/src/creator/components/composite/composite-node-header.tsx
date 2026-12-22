@@ -21,7 +21,8 @@ const SAFETY_LABEL: Record<NodeDisableSafety, string> = {
 interface NodeHeaderProps {
   title: string;
   safety: NodeDisableSafety;
-  onToggleDisabled: () => void;
+  /** Omitted when the composite is read-only. */
+  onToggleDisabled?: () => void;
 }
 
 export function NodeHeader({ title, safety, onToggleDisabled }: NodeHeaderProps) {
@@ -47,8 +48,9 @@ export function NodeHeader({ title, safety, onToggleDisabled }: NodeHeaderProps)
       <button
         onClick={(e) => {
           e.stopPropagation();
-          onToggleDisabled();
+          onToggleDisabled?.();
         }}
+        disabled={!onToggleDisabled}
         title={SAFETY_LABEL[safety]}
         style={{
           width: 9,
@@ -56,7 +58,7 @@ export function NodeHeader({ title, safety, onToggleDisabled }: NodeHeaderProps)
           borderRadius: "50%",
           backgroundColor: SAFETY_COLOR[safety],
           border: "none",
-          cursor: "pointer",
+          cursor: onToggleDisabled ? "pointer" : "default",
           padding: 0,
           flexShrink: 0,
         }}

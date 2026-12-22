@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   apiGetTransformBinaries,
   apiGetTransformDefinition,
@@ -14,8 +14,6 @@ import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { Node as RFNode } from "reactflow";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
-
-const PAGE_SIZE = 20;
 
 function useTransformBinaries(transformIds: number[]): Map<number, Uint8Array> {
   const binaries = useWasmBinaryStore((s) => s.binaries)
@@ -57,24 +55,21 @@ export function usePreloadBinaries(transformIds: number[]): void {
   useTransformBinaries(transformIds)
 }
 
+// Every transform the caller may use, drafts included. The endpoint is not
+// paginated, so this is the whole list: ownership lookups and the Creator's
+// Mine / Everyone's grouping need all of it.
 export const useListTransforms = () => {
   const user = useAuthStore((state) => state.user);
   const activeProjectId = useProjectStore((state) => state.activeProject?.project_id);
-  const query = useInfiniteQuery({
+  const query = useQuery({
     queryKey: [...QUERY_KEYS.transforms.all(), activeProjectId ?? 0],
-    queryFn: ({ pageParam = 0 }) => apiGetTransformSummaries(pageParam as number, PAGE_SIZE),
+    queryFn: () => apiGetTransformSummaries(),
     enabled: Boolean(user && activeProjectId),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, allPages) => {
-      const loaded = allPages.flatMap((p) => p.transforms).length;
-      return loaded < lastPage.total ? loaded : undefined;
-    },
   });
 
   useEffect(() => {
     if (query.data) {
-      const all = query.data.pages.flatMap((p) => p.transforms);
-      useTransformStore.getState().setSummaries(all);
+      useTransformStore.getState().setSummaries(query.data);
     }
   }, [query.data]);
 
@@ -83,8 +78,7 @@ export const useListTransforms = () => {
 
 // "The store" — the composite canvas's draggable leaf list. Published
 // transforms only (see apiGetPublishedTransformSummaries's doc comment);
-// distinct from useListTransforms, which includes the caller's own
-// unpublished drafts for the general browse/select/edit/delete sidebar.
+// distinct from useListTransforms, which includes unpublished drafts for the general browse/select/edit/delete sidebar.
 export const usePublishedTransforms = () => {
   const user = useAuthStore((state) => state.user);
   const activeProjectId = useProjectStore((state) => state.activeProject?.project_id);

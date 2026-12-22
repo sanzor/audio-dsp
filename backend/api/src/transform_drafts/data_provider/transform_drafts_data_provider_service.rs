@@ -8,6 +8,7 @@ use domain::{
 use sqlx::PgPool;
 
 use crate::domain::data_error::DataError;
+use crate::transform_grants::can_use::can_use_transform_sql;
 
 use super::transform_drafts_data_provider::{CompiledPrimitiveDraft, TransformDraftsDataProvider};
 
@@ -122,6 +123,17 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         .fetch_one(&mut *tx)
         .await?;
 
+        // Decision 0014: every transform starts usable by everyone (never
+        // editable -- edits stay owner-only).
+        sqlx::query(
+            r#"INSERT INTO transform_grants (transform_id, grantee_kind, granted_by)
+               VALUES ($1, 'everyone', $2)"#,
+        )
+        .bind(transform_id)
+        .bind(owner_user_id)
+        .execute(&mut *tx)
+        .await?;
+
         tx.commit().await?;
 
         Ok(row.into())
@@ -205,6 +217,7 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
 
     async fn get_published_transforms(
         &self,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<Vec<DbTransform>, DataError> {
         if ids.is_empty() {
@@ -212,8 +225,11 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         }
 
         let rows = sqlx::query_as::<_, DbTransformRow>(&format!(
-            r#"SELECT {TRANSFORM_ROW_COLUMNS_BARE} FROM transform WHERE transform_id = ANY($1) AND metadata IS NOT NULL"#,
+            r#"SELECT {TRANSFORM_ROW_COLUMNS_BARE} FROM transform t
+               WHERE t.transform_id = ANY($2) AND t.metadata IS NOT NULL AND {can_use}"#,
+            can_use = can_use_transform_sql("$1"),
         ))
+        .bind(user)
         .bind(ids)
         .fetch_all(&self.pool)
         .await?;
@@ -221,9 +237,9 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
         Ok(rows.into_iter().map(DbTransform::from).collect())
     }
 
-    async fn get_owned_primitive_drafts_with_binary(
+    async fn get_usable_primitive_drafts_with_binary(
         &self,
-        owner: UserId,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<Vec<DbTransformDraft>, DataError> {
         if ids.is_empty() {
@@ -236,14 +252,35 @@ impl TransformDraftsDataProvider for PostgresTransformDraftsDataProvider {
                  AND kind = 'primitive'
                  AND wasm_bytecode IS NOT NULL
                  AND metadata IS NOT NULL
-                 AND transform_id IN (SELECT transform_id FROM transform WHERE owner_user_id = $1)"#,
+                 AND transform_id IN (SELECT t.transform_id FROM transform t WHERE {can_use})"#,
+            can_use = can_use_transform_sql("$1"),
         ))
-        .bind(owner)
+        .bind(user)
         .bind(ids)
         .fetch_all(&self.pool)
         .await?;
 
         Ok(rows.into_iter().map(DbTransformDraft::from).collect())
+    }
+
+    async fn can_use_transform_draft(
+        &self,
+        user: UserId,
+        id: TransformDraftId,
+    ) -> Result<bool, DataError> {
+        sqlx::query_scalar::<_, bool>(&format!(
+            r#"SELECT EXISTS (
+                 SELECT 1 FROM transform t
+                 JOIN transform_draft d ON d.transform_id = t.transform_id
+                 WHERE t.transform_id = $2 AND {can_use}
+               )"#,
+            can_use = can_use_transform_sql("$1"),
+        ))
+        .bind(user)
+        .bind(id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(DataError::from)
     }
 
     async fn save_primitive_draft(

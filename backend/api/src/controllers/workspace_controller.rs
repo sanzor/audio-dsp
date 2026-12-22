@@ -238,6 +238,9 @@ pub struct WorkspaceTransformSummaryDto {
     pub icon: Option<String>,
     /// "primitive" | "composite".
     pub kind: String,
+    /// Only the owner may edit, save, publish or delete; everyone else who
+    /// can see it may only use it (decision 0014).
+    pub owner_user_id: domain::domain_user::UserId,
 }
 
 impl From<domain::db::DbTransform> for WorkspaceTransformSummaryDto {
@@ -248,6 +251,7 @@ impl From<domain::db::DbTransform> for WorkspaceTransformSummaryDto {
             description: value.description,
             icon: value.icon,
             kind: value.kind,
+            owner_user_id: value.owner_user_id,
         }
     }
 }
@@ -257,8 +261,10 @@ pub struct WorkspaceTransformsResponse {
     pub transforms: Vec<WorkspaceTransformSummaryDto>,
 }
 
-/// The caller's Creator drafts. The globally usable published catalog is
-/// served separately by `/transforms/published`.
+/// The Creator's transform list: every transform the caller may use
+/// (decision 0014 — own drafts plus drafts granted to them, which today means
+/// everyone's), published or not. `owner_user_id` tells the UI which ones
+/// are editable. The published catalog is served by `/transforms/published`.
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/transforms", tag = "Workspaces",
     responses((status = 200, body = WorkspaceTransformsResponse), (status = 403)))]
 #[get("/{workspace_id}/transforms")]

@@ -9,7 +9,7 @@ export type AuthUser = {
 
 export type LoginInput = {
   email: string;
-  password_hash: string;
+  password: string;
 };
 
 export type LoginResult = {
@@ -19,7 +19,7 @@ export type LoginResult = {
 
 export type RegisterInput = {
   email: string;
-  password_hash: string;
+  password: string;
   name: string;
 };
 

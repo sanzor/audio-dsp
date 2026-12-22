@@ -15,9 +15,11 @@ pub trait TransformsDataProvider: Send + Sync {
         offset: i64,
         limit: i64,
     ) -> Result<(Vec<DbTransform>, i64), DataError>;
-    /// The caller's own Creator drafts, including transforms that have never
-    /// been published. The shared published catalog is exposed separately by
-    /// `get_published_transforms_for_workspace_and_user`.
+    /// The Creator's transform list: every transform the caller may use
+    /// (decision 0014's `can_use`), including never-published drafts and
+    /// other users' drafts shared with them. Only the owner may edit; callers
+    /// tell the two apart by `owner_user_id`. The published catalog is
+    /// exposed separately by `get_published_transforms_for_workspace_and_user`.
     async fn get_transforms_for_workspace_and_user(
         &self,
         user_id: UserId,
@@ -37,8 +39,10 @@ pub trait TransformsDataProvider: Send + Sync {
     async fn get_transform(&self, id: TransformId) -> Result<DbTransform, DataError>;
     async fn get_transforms(&self, ids: &[TransformId]) -> Result<Vec<DbTransform>, DataError>;
     async fn get_transform_owner(&self, id: TransformId) -> Result<UserId, DataError>;
-    /// All transform ids the user may read: defaults, owned, granted directly
-    /// to them, or granted to a workspace they belong to. Backs
+    /// Decision 0014's `can_use` for one transform (draft or published);
+    /// `false` if it doesn't exist.
+    async fn can_use_transform(&self, user_id: UserId, id: TransformId) -> Result<bool, DataError>;
+    /// All transform ids the user may use (decision 0014's `can_use`). Backs
     /// `TransformAccessContext`, loaded once per request by
     /// `TransformAccessMiddleware` so handlers can check membership
     /// locally instead of a grants lookup per resource id.

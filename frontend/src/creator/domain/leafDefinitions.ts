@@ -2,8 +2,8 @@ import { parseTransformMetadata } from "@/shared/catalog/TransformService";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import type { TransformDraftDefinition } from "./TransformDraftDefinition";
 
-// A composite may use the caller's own saved primitive drafts as leaves (see
-// agents/transforms.md). Their definitions come from the draft's saved
+// A composite may use any saved primitive draft the caller can use as a leaf
+// (see agents/transforms.md and decision 0014). Their definitions come from the draft's saved
 // metadata_json and live only in the Creator -- never written into the
 // shared catalog store, which the Editor reads.
 

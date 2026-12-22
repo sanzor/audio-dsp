@@ -1,7 +1,7 @@
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService";
-import { useGetTransformDraft } from "@/creator/api/transform-drafts/queries";
+import { useGetTransformDraft, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { buildPrimitivePlaybackGraph, PRIMITIVE_PLAYBACK_NODE_ID } from "../playback/creatorTransformPlayback";
 
 // Extracted from code-editor.tsx's original inline play/stop toggle closure so
@@ -17,8 +17,10 @@ export function usePrimitivePlaybackControls(transformId: number | null) {
   const stopPlayback = useCreatorPlaybackStore((s) => s.stop);
   const editing = useCreatorStore((s) => s.editingTransformSource);
   const { data: draft } = useGetTransformDraft(transformId);
+  // Without edit rights there is no edit buffer: the saved draft is what's shown.
+  const access = useTransformAccess(transformId);
   const savedSourceIsOpen =
-    editing?.transformId === transformId && editing.source === draft?.source_code;
+    access === "other" || (editing?.transformId === transformId && editing.source === draft?.source_code);
 
   const isPlayingThis =
     transformId != null && playbackTransformId === transformId && playbackStatus !== "idle" && playbackStatus !== "error";
@@ -47,6 +49,9 @@ export function usePrimitivePlaybackControls(transformId: number | null) {
     isPlayingThis,
     isLoading,
     canStartPlayback: transformId != null && draft?.kind === "primitive" && draft.has_binary && savedSourceIsOpen,
-    disabledReason: "Save a successfully compiled primitive draft before previewing it.",
+    disabledReason:
+      access === "other"
+        ? "The owner has not saved a compiled build of this draft yet."
+        : "Save a successfully compiled primitive draft before previewing it.",
   };
 }

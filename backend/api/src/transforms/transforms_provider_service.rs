@@ -87,6 +87,17 @@ impl TransformsProvider for TransformsProviderService {
             .map_err(ServiceError::from)
     }
 
+    async fn can_use_transform(
+        &self,
+        user_id: UserId,
+        id: TransformId,
+    ) -> Result<bool, ServiceError> {
+        self.data
+            .can_use_transform(user_id, id)
+            .await
+            .map_err(ServiceError::from)
+    }
+
     async fn list_accessible_transform_ids(
         &self,
         user_id: UserId,

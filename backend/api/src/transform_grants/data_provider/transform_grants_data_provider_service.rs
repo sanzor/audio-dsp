@@ -20,8 +20,8 @@ impl TransformGrantsDataProvider for PostgresTransformGrantsDataProvider {
     async fn create_grant(&self, params: CreateGrantParams) -> Result<DbTransformGrant, String> {
         sqlx::query_as::<_, DbTransformGrant>(
             r#"
-            INSERT INTO transform_grants (transform_id, grantee_user_id, grantee_workspace_id, granted_by)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO transform_grants (transform_id, grantee_kind, grantee_user_id, grantee_workspace_id, granted_by)
+            VALUES ($1, CASE WHEN $2::BIGINT IS NOT NULL THEN 'user' ELSE 'workspace' END, $2, $3, $4)
             RETURNING *
             "#,
         )
@@ -69,7 +69,8 @@ impl TransformGrantsDataProvider for PostgresTransformGrantsDataProvider {
                 SELECT 1 FROM transform_grants g
                 WHERE g.transform_id = $1
                   AND (
-                    g.grantee_user_id = $2
+                    g.grantee_kind = 'everyone'
+                    OR g.grantee_user_id = $2
                     OR g.grantee_workspace_id IN (
                         SELECT workspace_id FROM workspace_members WHERE user_id = $2
                     )

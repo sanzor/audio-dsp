@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useListTransforms } from "@/shared/catalog/queries";
 import { useResolveTransformDrafts } from "@/creator/api/transform-drafts/queries";
+import { splitByOwnership } from "@/creator/domain/transformOwnership";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { creatorToolbarColors } from "./creatorToolbarColors";
@@ -36,6 +38,7 @@ export function TransformsSidebar() {
   const { handleDeleteTransform, deleteTransformMutation } = useTransformDraftController();
 
   const query = useListTransforms();
+  const userId = useAuthStore((s) => s.user?.id);
 
   async function onDelete(transformId: number, e: React.MouseEvent) {
     e.stopPropagation();
@@ -47,10 +50,7 @@ export function TransformsSidebar() {
     }
   }
 
-  const allTransforms = useMemo(
-    () => query.data?.pages.flatMap((page) => page.transforms) ?? [],
-    [query.data],
-  );
+  const allTransforms = useMemo(() => query.data ?? [], [query.data]);
 
   // Merge each row's bucket-3 (published) summary with its resolved bucket-2
   // draft, so a Save-edited name/description shows up here without any
@@ -86,6 +86,68 @@ export function TransformsSidebar() {
   const filtered = filter
     ? displayTransforms.filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))
     : displayTransforms;
+
+  const { mine, others } = splitByOwnership(filtered, userId);
+  const groups = [
+    { label: "MINE", rows: mine, owned: true },
+    { label: "EVERYONE'S", rows: others, owned: false },
+  ].filter((group) => group.rows.length > 0);
+
+  function renderRow(t: (typeof filtered)[number], owned: boolean) {
+    const isSelected = selectedId === t.transform_id;
+
+    const rowStyle: React.CSSProperties = isSelected
+      ? { color: "#adc6ff", borderLeft: "2px solid #adc6ff", backgroundColor: "rgba(173,198,255,0.08)" }
+      : { color: "var(--text-muted)", borderLeft: "2px solid transparent" };
+
+    return (
+      <div key={t.transform_id} className="group relative">
+        <button
+          onClick={() => requestSelectTransform(t.transform_id)}
+          className="w-full flex flex-col h-auto py-2 pl-4 pr-8 text-left transition-colors"
+          style={rowStyle}
+          title={owned ? undefined : "Owned by another user (read-only)"}
+        >
+          <span className="flex items-center gap-1.5 w-full min-w-0">
+            <span
+              className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+              style={{ backgroundColor: KIND_DOT_COLOR[t.kind] }}
+              title={KIND_LABEL[t.kind]}
+            />
+            <span className="text-xs truncate">{t.name}</span>
+          </span>
+          {t.description && (
+            <span
+              className="text-[10px] mt-0.5 truncate w-full"
+              style={{ color: "var(--text-muted)", opacity: 0.7 }}
+            >
+              {t.description}
+            </span>
+          )}
+        </button>
+        {owned && (
+          <button
+            onClick={(e) => onDelete(t.transform_id, e)}
+            disabled={deleteTransformMutation.isPending}
+            title="Delete draft (only allowed if never published)"
+            className="absolute right-2 top-2 w-5 h-5 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/10 transition-opacity"
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
+          >
+            <Trash2 className="w-3 h-3" style={{ color: "#ff8a8a" }} />
+          </button>
+        )}
+        {deleteErrorFor != null && deleteErrorFor.transformId === t.transform_id && (
+          <div
+            className="px-4 pb-1.5 text-[10px] font-mono truncate"
+            title={deleteErrorFor.message}
+            style={{ color: "#ff8a8a" }}
+          >
+            {deleteErrorFor.message}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <aside
@@ -137,74 +199,19 @@ export function TransformsSidebar() {
             Loading...
           </div>
         )}
-        {filtered.map((t) => {
-          const isSelected = selectedId === t.transform_id;
-
-          const rowStyle: React.CSSProperties = isSelected
-            ? { color: "#adc6ff", borderLeft: "2px solid #adc6ff", backgroundColor: "rgba(173,198,255,0.08)" }
-            : { color: "var(--text-muted)", borderLeft: "2px solid transparent" };
-
-          return (
-            <div key={t.transform_id} className="group relative">
-              <button
-                onClick={() => requestSelectTransform(t.transform_id)}
-                className="w-full flex flex-col h-auto py-2 pl-4 pr-8 text-left transition-colors"
-                style={rowStyle}
-              >
-                <span className="flex items-center gap-1.5 w-full min-w-0">
-                  <span
-                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: KIND_DOT_COLOR[t.kind] }}
-                    title={KIND_LABEL[t.kind]}
-                  />
-                  <span className="text-xs truncate">{t.name}</span>
-                </span>
-                {t.description && (
-                  <span
-                    className="text-[10px] mt-0.5 truncate w-full"
-                    style={{ color: "var(--text-muted)", opacity: 0.7 }}
-                  >
-                    {t.description}
-                  </span>
-                )}
-              </button>
-              <button
-                onClick={(e) => onDelete(t.transform_id, e)}
-                disabled={deleteTransformMutation.isPending}
-                title="Delete draft (only allowed if never published)"
-                className="absolute right-2 top-2 w-5 h-5 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 hover:bg-white/10 transition-opacity"
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
-              >
-                <Trash2 className="w-3 h-3" style={{ color: "#ff8a8a" }} />
-              </button>
-              {deleteErrorFor != null && deleteErrorFor.transformId === t.transform_id && (
-                <div
-                  className="px-4 pb-1.5 text-[10px] font-mono truncate"
-                  title={deleteErrorFor.message}
-                  style={{ color: "#ff8a8a" }}
-                >
-                  {deleteErrorFor.message}
-                </div>
-              )}
+        {groups.map((group) => (
+          <div key={group.label}>
+            <div className="px-4 pt-2 pb-1 text-[9px] font-mono" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
+              {group.label}
             </div>
-          );
-        })}
+            {group.rows.map((t) => renderRow(t, group.owned))}
+          </div>
+        ))}
 
         {!query.isLoading && filtered.length === 0 && (
           <div className="px-4 py-3 text-xs" style={{ color: "var(--text-muted)" }}>
             {filter ? "No matches." : "No transforms yet."}
           </div>
-        )}
-
-        {query.hasNextPage && (
-          <button
-            onClick={() => query.fetchNextPage()}
-            disabled={query.isFetchingNextPage}
-            className="w-full text-[10px] font-mono py-2 transition-colors"
-            style={{ color: "var(--text-muted)" }}
-          >
-            {query.isFetchingNextPage ? "Loading..." : "Load more"}
-          </button>
         )}
       </div>
     </aside>

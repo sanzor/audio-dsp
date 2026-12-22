@@ -58,7 +58,7 @@ this check.
 
 | ID | Item | Evidence |
 |---|---|---|
-| S1 | Login never verifies password | `backend/api/src/auth/auth_provider_service.rs` `login()` — looks up user by email, issues a token, **never reads or compares `password_hash`** at all |
+| S1 | Login never verifies password | **Fixed 2026-12-22** — Argon2id hashing + `verify_credentials` on login; see BOM Section 1. (Was: `login()` looked up the user by email and issued a token without reading `password_hash`.) |
 | S2 | `/users` has no auth | `backend/api/src/main.rs:514-516` — scope still wrapped with `PermissionsContextMiddleware::allow_all()` (`main.rs:462`) |
 | S3 | Cross-workspace privilege escalation | `backend/api/src/main.rs:524-530` — `membership_middleware` is still wrapped on the outer `/v1/workspaces` scope; the inner `web::scope("/{workspace_id}")` at line 530 has no middleware of its own. Exact bug the audit described, unchanged. |
 | D4 | Helm chart can't render | `helm/rust-api/templates/_helpers.tpl` — `{{-define`, `{{ -define "rust-api.fkyou"}}`, `{{ - end -}}` all still present verbatim |
@@ -75,7 +75,7 @@ this check.
 No evidence of commits touching these since the 2026-11-06 audit, on any
 branch:
 
-- **Security:** S5 (concurrent compile binary swap), S6 (IDOR on graphs/regions/region-sets), S7 (sources are global), S8 (token purpose not checked), S9 (viewer can upload — `can_edit()` commented out), S10 (CSRF/WS origin), S11 (weak secret defaults, secrets in git history).
+- **Security:** S5 (concurrent compile binary swap), S6 (IDOR on graphs/regions/region-sets), S7 (sources are global), S8 (token purpose not checked — **fixed 2026-12-22**, see BOM Section 4), S9 (viewer can upload — `can_edit()` commented out), S10 (CSRF/WS origin), S11 (weak secret defaults, secrets in git history).
 - **Deploy:** D1/D2 (container boot — config path, `DATABASE_URL` vs `APP__DATABASE__URL`), D7 (migrations not applied on deploy), D8 (Helm values mismatch image repo/tags/env names), D9 (dead integration-test job), D10 (`make up` missing `postgres.yml` dependency), D11 (2 GB root image), D12 (monitoring non-functional).
 - **Backend audio pipeline:** A2 (panics on 24-bit/float WAV, disconnect), A3 (stream endpoint isn't a real media endpoint — no Range/206, wrong Content-Type), A4 (decode/encode/wasmtime on async workers, no `spawn_blocking`), A5 (unvalidated sample_rate/channels), A6 (non-atomic multi-step writes, no optimistic locking), A7 (dead server-side cpal player still wired in).
 - **Frontend runtime (not yet reached by Phase 2):** F7 (creator play/stop race), F8 (full-track download + unbounded memory), F10 (`_loadGraph` can wedge dry with no try/finally), F11 (WASM compile/instantiate on the render thread), F12 (binaries not versioned by ABI), F13 (transforms don't know sample rate), F14 (no state reset on seek, hard-switch bypass clicks), F15 (`AudioContext.resume()` never called in editor), F16 (volume slider pre-effects), F18 (misc: leaked AudioContexts, dead `AudioCommandDispatcher.ts`, per-block `Vec` allocation in the Rust SDK).

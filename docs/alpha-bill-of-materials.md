@@ -30,13 +30,22 @@ a Section-1 item, not Section 2).
 
 Security holes a single malicious or careless user can trip over immediately:
 
-- [ ] **S1 — Login doesn't check the password.** (re-verified 2026-12-19:
-      `login()` at `auth_provider_service.rs:59` looks the user up by email
-      and issues a token, nothing else) `login()` never reads
-      `password_hash`. Anyone who knows an email owns that account.
-- [ ] **S2 — `/users` has no auth.** Still `allow_all()` (re-verified
-      2026-12-19, `main.rs:485`). Anyone can list,
-      delete, or set a new password on any user. (`main.rs:462,514-516`)
+- [x] **S1 — Login doesn't check the password.** Fixed 2026-12-22:
+      the server hashes with Argon2id (`users/password.rs`) on register and
+      admin create/update; login verifies through
+      `UserProvider::verify_credentials` (the only query that reads
+      `password_hash`) and returns one 401 for unknown email, wrong password,
+      no/legacy plaintext hash, or inactive user. Wire field renamed
+      `password_hash` → `password` (backend DTOs + `SignIn`/`SignUp`). Dev
+      seeds now store hashes of the same passwords (re-run `make db-seed`).
+      Covered by `tests/db.rs` `auth::*` and `users/password_tests.rs`.
+- [x] **S2 — `/users` has no auth.** Fixed 2026-12-22: `/users` is behind
+      `JwtAuthMiddleware`, and `PermissionsContextMiddleware::super_admin_users()`
+      grants `users:*` only to `is_admin` tokens (others 403, no token 401).
+      Note: login currently always issues `is_admin = false`, so the users
+      API is closed to everyone until admin tokens are wired up; nothing in
+      the frontend calls it. Covered by `tests/db.rs`
+      `auth::users_api_is_super_admin_only`.
 - [ ] **S3 — Cross-workspace privilege escalation.** Membership middleware
       is on the outer `/v1/workspaces` scope, not the inner
       `/{workspace_id}` scope, so the role check doesn't bind to the
@@ -169,9 +178,17 @@ regresses them:
 
 ## 4. Deferred — fine to ship alpha without these, fix after
 
+- [x] **S8 — token purpose.** Fixed 2026-12-22: access tokens carry
+      `purpose = "access"` and `JwtAuthMiddleware` accepts nothing else
+      (refresh/verification/invite and old purpose-less tokens get 401, so
+      existing sessions must log in again); `/auth/refresh` re-reads the
+      user and refuses deleted/inactive ones; the mock email sender logs
+      bodies (tokens) at DEBUG only. Covered by `tests/db.rs`
+      `auth::only_access_tokens_authenticate` / `auth::refresh_rereads_the_user`.
+
 Everything else in `AUDIT_AND_ACTION_PLAN.md` Phase 3/4 and the
 not-independently-rechecked list in `audit-verification-2026-12.md`:
-S8/S10/S11 (token purpose, CSRF/WS origin, weak secret defaults — harden
+S10/S11 (CSRF/WS origin, weak secret defaults — harden
 before a *public* beta, not required for a small trusted alpha), D8/D9/D10/D11/D12
 (Helm value correctness, dead CI job, Makefile compose deps, image size,
 monitoring), A3-A7 (streaming/range support, async-worker offloading,
@@ -232,10 +249,13 @@ landed in commit `cf83032`.
       on destination).
 - [ ] "Unavailable" node state in the Editor for a transform the user can
       no longer use (needed once anything can become private).
+- [x] Grants-based access (decision 0014, 2026-12-22): `everyone` grant
+      kind (migration 0030, backfilled), a new draft gets one in its
+      creation transaction, and one `can_use` rule on every Creator/Editor
+      read path. Covered by `tests/db.rs` grant tests.
 - [ ] Leases: transform versioning first (republish overwrites in place),
-      then one "everyone" grant per `is_default` row, a single `can_use`
-      check on every read path, and wire up or delete the dormant
-      `TransformAccessMiddleware` / `list_accessible_transform_ids`.
+      then purchased/expiring grants; a UI to add/remove grants; delete the
+      dormant `TransformAccessMiddleware` / `TransformAccessContext`.
 - [ ] Deferred product questions: non-admin "public" curation,
       discoverability vs usability, transitive access for composites,
       composites as leaves.

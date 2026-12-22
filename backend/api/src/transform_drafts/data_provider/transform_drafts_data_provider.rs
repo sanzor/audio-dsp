@@ -56,21 +56,32 @@ pub trait TransformDraftsDataProvider: Send + Sync {
     /// as leaves, and validating (or publishing) that graph needs their
     /// kind/ports. Silently omits any id that doesn't exist or was never
     /// published — see `TransformDraftsProviderService::fetch_leaf_defs`.
+    /// Only transforms `user` may use (decision 0014's `can_use`); others
+    /// are omitted like unpublished ones.
     async fn get_published_transforms(
         &self,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<Vec<DbTransform>, DataError>;
 
-    /// The `owner`'s own primitive drafts among `ids` that have a saved
-    /// successful build (`wasm_bytecode` and `metadata` present) — the
-    /// drafts a composite draft may use as leaves before they are
-    /// published. Other users' drafts, composites, and drafts without a
-    /// build are silently omitted.
-    async fn get_owned_primitive_drafts_with_binary(
+    /// The primitive drafts among `ids` that `user` may use (decision
+    /// 0014's `can_use`: own drafts or drafts granted to them, e.g. to
+    /// everyone) and that have a saved successful build (`wasm_bytecode` and
+    /// `metadata` present) — the drafts a composite draft may use as leaves
+    /// before they are published. Unusable drafts, composites, and drafts
+    /// without a build are silently omitted.
+    async fn get_usable_primitive_drafts_with_binary(
         &self,
-        owner: UserId,
+        user: UserId,
         ids: &[TransformId],
     ) -> Result<Vec<DbTransformDraft>, DataError>;
+
+    /// Decision 0014's `can_use` for a draft; `false` if it doesn't exist.
+    async fn can_use_transform_draft(
+        &self,
+        user: UserId,
+        id: TransformDraftId,
+    ) -> Result<bool, DataError>;
 
     /// Bucket 2 — "save", primitive only. `source_code` must have already
     /// compiled successfully (the caller compiles before calling this); the

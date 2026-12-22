@@ -23,6 +23,12 @@ pub trait TransformDraftsProvider: Send + Sync {
         ids: &[TransformDraftId],
     ) -> Result<Vec<DbTransformDraft>, ServiceError>;
     /// Cheap point-lookup for ownership checks.
+    /// Decision 0014's `can_use` for a draft; `false` if it doesn't exist.
+    async fn can_use_transform_draft(
+        &self,
+        user: UserId,
+        id: TransformDraftId,
+    ) -> Result<bool, ServiceError>;
     async fn get_transform_draft_owner(&self, id: TransformDraftId)
         -> Result<UserId, ServiceError>;
     /// `kind` is "primitive" | "composite" — validated by the controller.
