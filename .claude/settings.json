@@ -28,7 +28,23 @@
       "Bash(cd /home/sanzor/audio-dsp/backend/api/src/transform_drafts/processor && ls validator templates; cat mod.rs validator/*.rs | head -80; cat processor.rs; sed -n 380,406p ../../main.rs)",
       "Read(//home/**)",
       "Bash(cargo fmt *)",
-      "Bash(cargo clippy *)"
+      "Bash(cargo clippy *)",
+      "WebFetch(domain:chatgpt.com)",
+      "Bash(git count-objects *)",
+      "Bash(gh run *)",
+      "Bash(docker run *)",
+      "Bash(curl -s -o /dev/null -w \"root=%{http_code}\\\\n\" localhost:18080/)",
+      "Bash(curl -s -o /dev/null -w \"deep=%{http_code}\\\\n\" localhost:18080/editor/123)",
+      "Bash(docker rm *)",
+      "Bash(pnpm --version)",
+      "Bash(rustup --version)",
+      "Bash(rustup toolchain *)",
+      "Bash(rustup component *)",
+      "Bash(rustup target *)",
+      "Bash(docker network *)",
+      "Bash(curl -s localhost:18080/api/auth/me)",
+      "Bash(curl -s -o /dev/null -w \"root=%{http_code} \" localhost:18080/)",
+      "Bash(curl -s localhost:18080/editor/123)"
     ],
     "additionalDirectories": [
       "/home/sanzor/audio-dsp/backend/api/src/controllers"

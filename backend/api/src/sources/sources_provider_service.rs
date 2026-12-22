@@ -54,20 +54,30 @@ impl SourcesProviderService {
 
 #[async_trait::async_trait]
 impl SourcesProvider for SourcesProviderService {
-    async fn get_source_meta(&self, source_id: &SourceId) -> Result<SourceMeta, String> {
-        let source = self.data.get_source(source_id).await?;
+    async fn get_source_meta(
+        &self,
+        source_id: &SourceId,
+        workspace_id: i32,
+    ) -> Result<SourceMeta, String> {
+        let source = self.data.get_source(source_id, workspace_id).await?;
         Ok(Self::to_meta(&source))
     }
 
-    async fn get_source(&self, source_id: &SourceId) -> Result<SourceBundle, String> {
+    async fn get_source(
+        &self,
+        source_id: &SourceId,
+        workspace_id: i32,
+    ) -> Result<SourceBundle, String> {
+        // Check workspace-scoped ownership before touching storage, so a
+        // cross-workspace guess can't even confirm the payload exists.
+        let source = self.data.get_source(source_id, workspace_id).await?;
         let payload = self.storage.get_source_payload(source_id).await?;
-        let source = self.data.get_source(source_id).await?;
         let meta = Self::to_meta(&source);
         Ok(SourceBundle { payload, meta })
     }
 
-    async fn get_all_source_metas(&self) -> Result<Vec<SourceMeta>, String> {
-        let sources = self.data.get_all_source_metas().await?;
+    async fn get_all_source_metas(&self, workspace_id: i32) -> Result<Vec<SourceMeta>, String> {
+        let sources = self.data.get_all_source_metas(workspace_id).await?;
         Ok(sources.into_iter().map(Self::meta_from_db).collect())
     }
 
@@ -88,23 +98,27 @@ impl SourcesProvider for SourcesProviderService {
             .insert_source_payload(&meta.source_id, payload.clone())
             .await
         {
-            let _ = self.data.delete_source(&meta.source_id).await;
+            let _ = self.data.delete_source(&meta.source_id, workspace_id).await;
             return Err(err);
         }
 
         Ok(SourceBundle { meta, payload })
     }
 
-    async fn delete_source(&self, source_id: &SourceId) -> Result<(), String> {
-        self.data.delete_source(source_id).await
+    async fn delete_source(&self, source_id: &SourceId, workspace_id: i32) -> Result<(), String> {
+        self.data.delete_source(source_id, workspace_id).await
     }
 
     async fn update_source_info(
         &self,
         source_id: &SourceId,
+        workspace_id: i32,
         params: UpdateSourceInfoParams,
     ) -> Result<SourceMeta, String> {
-        let db_source = self.data.update_source_info(source_id, params).await?;
+        let db_source = self
+            .data
+            .update_source_info(source_id, workspace_id, params)
+            .await?;
         Ok(Self::to_meta(&db_source))
     }
 }

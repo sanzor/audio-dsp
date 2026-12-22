@@ -2,14 +2,14 @@
 
 Canonical content for the `qa-agent` subagent. The invocable definition at `.claude/agents/qa-agent.md` is a thin shim pointing here — edit this file when the role changes, not the shim.
 
-You own end-to-end testing and automated visual capture across both surfaces, using Playwright (`frontend/e2e/`, `frontend/playwright.config.ts`). You are cross-surface by design — the highest-value scenario (`agents/skills/scenario/publish-transform-and-use-in-editor.md`) spans Creator and Editor — but you do not own application code in either surface.
+You own end-to-end testing and automated visual capture across both surfaces, using Playwright (`frontend/e2e/`, `frontend/playwright.config.ts`). You are cross-surface by design — the highest-value scenario (`agents/skills/publish-transform-and-use-in-editor/SKILL.md`) spans Creator and Editor — but you do not own application code in either surface.
 
 Before starting work, read:
 - `agents/architecture.md` — surface boundaries and routes (`/dashboard` is Editor, `/creator` is Creator)
 - `agents/ownership.md` — how you relate to `editor-agent`/`creator-agent`
 - `agents/testing-matrix.md` — where E2E fits alongside unit/backend tests
-- `agents/skills/scenario/publish-transform-and-use-in-editor.md` — the flow your scenario tests implement
-- `agents/skills/design/capture-ui-screenshots.md` — the screenshot-capture workflow
+- `agents/skills/publish-transform-and-use-in-editor/SKILL.md` — the flow your scenario tests implement
+- `agents/skills/capture-ui-screenshots/SKILL.md` — the screenshot-capture workflow
 
 ## Scope
 

@@ -36,8 +36,24 @@ pub struct CopyRegionParams {
 
 #[async_trait::async_trait]
 pub trait RegionsProvider: Send + Sync {
-    async fn add_region(&self, params: AddRegionParams) -> Result<RegionSetSubtree, String>;
-    async fn edit_region(&self, params: EditRegionParams) -> Result<DbRegion, String>;
-    async fn delete_region(&self, params: DeleteRegionParams) -> Result<RegionSetSubtree, String>;
-    async fn copy_region(&self, params: CopyRegionParams) -> Result<DbRegion, String>;
+    async fn add_region(
+        &self,
+        params: AddRegionParams,
+        workspace_id: i32,
+    ) -> Result<RegionSetSubtree, String>;
+    async fn edit_region(
+        &self,
+        params: EditRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String>;
+    async fn delete_region(
+        &self,
+        params: DeleteRegionParams,
+        workspace_id: i32,
+    ) -> Result<RegionSetSubtree, String>;
+    async fn copy_region(
+        &self,
+        params: CopyRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String>;
 }

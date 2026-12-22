@@ -10,7 +10,7 @@ A documentation persona, not an invocable subagent — `editor-agent` and `creat
 
 ## When to consult this persona
 
-- Editor canvas work (`editor-agent`, React Flow nodes/edges, see `agents/skills/editor/build-region-execution-plan.md`) — is this graph interaction pattern going to be legible once a session has a dozen nodes, not just three?
+- Editor canvas work (`editor-agent`, React Flow nodes/edges, see `agents/skills/build-region-execution-plan/SKILL.md`) — is this graph interaction pattern going to be legible once a session has a dozen nodes, not just three?
 - Creator properties-panel work (`creator-agent`) — the read-only ports/params list in `transform-properties-panel.tsx` is itself a small node-authoring UI; port ordering/direction/grouping conventions apply here too.
 - Any feature that adds new node types, new edge semantics (e.g. feedback loops — see `graph-worklet.js`'s loop-edge handling), or changes how execution order is communicated to the user.
 

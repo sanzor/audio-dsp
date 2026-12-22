@@ -24,29 +24,42 @@ impl PostgresRegionsDataProvider {
 
 #[async_trait::async_trait]
 impl RegionsDataProvider for PostgresRegionsDataProvider {
-    async fn get_region(&self, region_id: &RegionId) -> Result<DbRegion, String> {
+    async fn get_region(
+        &self,
+        region_id: &RegionId,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String> {
         sqlx::query_as::<_, DbRegion>(
             r#"
-            SELECT region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
-            FROM regions
-            WHERE region_id = $1
+            SELECT r.region_id, r.region_set_id, r.name, r.start_time_seconds, r.end_time_seconds, r.created_at
+            FROM regions r
+            JOIN region_sets rs ON rs.region_set_id = r.region_set_id
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE r.region_id = $1 AND t.workspace_id = $2
             "#,
         )
         .bind(region_id)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())
     }
 
-    async fn get_region_set(&self, set_id: &RegionSetId) -> Result<DbRegionSet, String> {
+    async fn get_region_set(
+        &self,
+        set_id: &RegionSetId,
+        workspace_id: i32,
+    ) -> Result<DbRegionSet, String> {
         sqlx::query_as::<_, DbRegionSet>(
             r#"
-            SELECT region_set_id, track_id, name, track_length_seconds, created_at
-            FROM region_sets
-            WHERE region_set_id = $1
+            SELECT rs.region_set_id, rs.track_id, rs.name, rs.track_length_seconds, rs.created_at
+            FROM region_sets rs
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE rs.region_set_id = $1 AND t.workspace_id = $2
             "#,
         )
         .bind(set_id)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())
@@ -55,16 +68,20 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
     async fn get_regions_for_region_set(
         &self,
         set_id: &RegionSetId,
+        workspace_id: i32,
     ) -> Result<Vec<DbRegion>, String> {
         sqlx::query_as::<_, DbRegion>(
             r#"
-            SELECT region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
-            FROM regions
-            WHERE region_set_id = $1
-            ORDER BY start_time_seconds ASC
+            SELECT r.region_id, r.region_set_id, r.name, r.start_time_seconds, r.end_time_seconds, r.created_at
+            FROM regions r
+            JOIN region_sets rs ON rs.region_set_id = r.region_set_id
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE r.region_set_id = $1 AND t.workspace_id = $2
+            ORDER BY r.start_time_seconds ASC
             "#,
         )
         .bind(set_id)
+        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
         .map_err(|e| e.to_string())
@@ -87,54 +104,85 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
         .map_err(|e| e.to_string())
     }
 
-    async fn edit_region(&self, params: EditRegionParams) -> Result<DbRegion, String> {
+    async fn edit_region(
+        &self,
+        params: EditRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String> {
         sqlx::query_as::<_, DbRegion>(
             r#"
-            UPDATE regions
+            UPDATE regions r
             SET
-              name = COALESCE($2, name),
-              start_time_seconds = COALESCE($3, start_time_seconds),
-              end_time_seconds = COALESCE($4, end_time_seconds)
-            WHERE region_id = $1
-            RETURNING region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
+              name = COALESCE($2, r.name),
+              start_time_seconds = COALESCE($3, r.start_time_seconds),
+              end_time_seconds = COALESCE($4, r.end_time_seconds)
+            FROM region_sets rs
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE r.region_id = $1 AND rs.region_set_id = r.region_set_id AND t.workspace_id = $5
+            RETURNING r.region_id, r.region_set_id, r.name, r.start_time_seconds, r.end_time_seconds, r.created_at
             "#,
         )
         .bind(params.region_id)
         .bind(params.name)
         .bind(params.start_time)
         .bind(params.end_time)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())
     }
 
-    async fn delete_region(&self, params: DeleteRegionParams) -> Result<(), String> {
-        sqlx::query(r#"DELETE FROM regions WHERE region_id = $1"#)
-            .bind(params.region_id)
-            .execute(&self.pool)
-            .await
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+    async fn delete_region(
+        &self,
+        params: DeleteRegionParams,
+        workspace_id: i32,
+    ) -> Result<(), String> {
+        sqlx::query(
+            r#"
+            DELETE FROM regions r
+            USING region_sets rs, tracks t
+            WHERE r.region_id = $1 AND rs.region_set_id = r.region_set_id
+              AND t.track_id = rs.track_id AND t.workspace_id = $2
+            "#,
+        )
+        .bind(params.region_id)
+        .bind(workspace_id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
     }
 
-    async fn copy_region(&self, params: CopyRegionParams) -> Result<DbRegion, String> {
+    async fn copy_region(
+        &self,
+        params: CopyRegionParams,
+        workspace_id: i32,
+    ) -> Result<DbRegion, String> {
         let source = sqlx::query_as::<_, DbRegion>(
             r#"
-            SELECT region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
-            FROM regions
-            WHERE region_id = $1 AND region_set_id = $2
+            SELECT r.region_id, r.region_set_id, r.name, r.start_time_seconds, r.end_time_seconds, r.created_at
+            FROM regions r
+            JOIN region_sets rs ON rs.region_set_id = r.region_set_id
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE r.region_id = $1 AND r.region_set_id = $2 AND t.workspace_id = $3
             "#,
         )
         .bind(&params.source_region_id)
         .bind(&params.source_region_set_id)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())?;
 
+        // The destination region-set must also belong to the caller's workspace;
+        // the INSERT...SELECT yields zero rows (-> RowNotFound) if it doesn't.
         sqlx::query_as::<_, DbRegion>(
             r#"
             INSERT INTO regions (region_set_id, name, start_time_seconds, end_time_seconds)
-            VALUES ($1, $2, $3, $4)
+            SELECT rs.region_set_id, $2, $3, $4
+            FROM region_sets rs
+            JOIN tracks t ON t.track_id = rs.track_id
+            WHERE rs.region_set_id = $1 AND t.workspace_id = $5
             RETURNING region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
             "#,
         )
@@ -142,6 +190,7 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
         .bind(params.region_copy_name)
         .bind(source.start_time_seconds)
         .bind(source.end_time_seconds)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())
