@@ -54,7 +54,7 @@ Important: `creator-ai-agent`/`editor-ai-agent` below are **planned in-product f
 - `observability-debug-agent`
   - `monitoring/`
   - worker/runtime diagnostics
-  - container/runtime debugging via `Makefile` targets and dashboards
+  - container/runtime debugging via `justfile` recipes and dashboards
 
 ## Frontend directory ownership
 

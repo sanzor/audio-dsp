@@ -35,7 +35,7 @@ Use this workflow when schema or local development data must change.
 
 ## Minimum verification
 
-- `make migrate-info`
+- `just migrate-info`
 - apply the migration in a dev environment
 - run the relevant seed flow
 - verify changed entities can still be read and written end to end

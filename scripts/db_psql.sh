@@ -26,5 +26,5 @@ if "${compose_cmd[@]}" ps --services --status running 2>/dev/null | grep -qx pos
 fi
 
 echo "psql is not installed and the repo Postgres container is not running." >&2
-echo "Start it with 'make up-db' or install psql locally." >&2
+echo "Start it with 'just up-db' or install psql locally." >&2
 exit 1
