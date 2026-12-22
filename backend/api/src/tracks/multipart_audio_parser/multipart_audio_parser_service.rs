@@ -4,7 +4,9 @@ use futures_util::StreamExt;
 use std::str::FromStr;
 use tracing::{error, info, warn};
 
-pub struct MultipartAudioParserService {}
+pub struct MultipartAudioParserService {
+    pub max_bytes: usize,
+}
 
 impl MultipartAudioParserService {
     pub async fn try_parse_multipart(
@@ -20,7 +22,7 @@ impl MultipartAudioParserService {
 
         while let Some(Ok(mut field)) = payload.next().await {
             let field_name = field.name().unwrap_or("").to_string();
-            let field_data = Self::next_multipart_field(&mut field).await;
+            let field_data = Self::next_multipart_field(&mut field, self.max_bytes).await?;
 
             match field_name.as_str() {
                 "name" => name = Some(String::from_utf8_lossy(&field_data).to_string()),
@@ -95,12 +97,26 @@ impl MultipartAudioParserService {
         Ok(raw_track)
     }
 
-    async fn next_multipart_field(field: &mut actix_multipart::Field) -> Vec<u8> {
+    async fn next_multipart_field(
+        field: &mut actix_multipart::Field,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, String> {
         let mut data = Vec::new();
         while let Some(chunk) = field.next().await {
-            data.extend_from_slice(&chunk.unwrap());
+            let chunk = chunk.map_err(|err| {
+                warn!(error = %err, "add-track-multi: client disconnected or stream error mid-upload");
+                "Upload interrupted".to_string()
+            })?;
+            if data.len() + chunk.len() > max_bytes {
+                warn!(
+                    max_bytes,
+                    "add-track-multi rejected: upload exceeds size limit"
+                );
+                return Err("Upload exceeds the allowed size limit".into());
+            }
+            data.extend_from_slice(&chunk);
         }
-        data
+        Ok(data)
     }
 
     fn is_wav_bytes(&self, bytes: &[u8]) -> bool {

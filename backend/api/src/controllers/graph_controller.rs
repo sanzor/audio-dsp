@@ -16,8 +16,9 @@ use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
-    domain::service_error::ServiceError, graphs::graphs_app_data::GraphsAppData,
-    middlewares::membership::membership_context::RoleContext,
+    domain::service_error::ServiceError,
+    graphs::graphs_app_data::GraphsAppData,
+    middlewares::membership::membership_context::{RoleContext, WorkspaceContext},
 };
 
 #[derive(Serialize)]
@@ -80,6 +81,7 @@ pub struct CreateGraphRequest {
 #[post("/create")]
 pub async fn create_graph(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<CreateGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -90,10 +92,13 @@ pub async fn create_graph(
     let request = request.into_inner();
     match app_state
         .graphs_service
-        .create_graph(AddGraphParams {
-            region_id: request.region_id,
-            name: request.name,
-        })
+        .create_graph(
+            AddGraphParams {
+                region_id: request.region_id,
+                name: request.name,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(graph) => match GraphResult::from_db_graph(graph) {
@@ -121,6 +126,7 @@ pub struct EditGraphRequest {
 #[patch("/edit")]
 pub async fn edit_graph(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<EditGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -131,10 +137,13 @@ pub async fn edit_graph(
     let request = request.into_inner();
     match app_state
         .graphs_service
-        .edit_graph(EditGraphParams {
-            graph_id: request.id,
-            name: Some(request.name),
-        })
+        .edit_graph(
+            EditGraphParams {
+                graph_id: request.id,
+                name: Some(request.name),
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(graph) => match GraphResult::from_db_graph(graph) {
@@ -160,6 +169,7 @@ pub struct GetGraphRequest {
 #[get("/get-graph")]
 pub async fn get_graph(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Query<GetGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -167,7 +177,11 @@ pub async fn get_graph(
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
-    match app_state.graphs_service.get_graph(&request.graph_id).await {
+    match app_state
+        .graphs_service
+        .get_graph(&request.graph_id, workspace.0)
+        .await
+    {
         Ok(graph) => match GraphResult::from_db_graph(graph) {
             Ok(graph) => HttpResponse::Ok().json(graph),
             Err(err) => map_service_error(err),
@@ -191,6 +205,7 @@ pub struct DeleteGraphRequest {
 #[delete("/remove")]
 pub async fn remove_graph(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Query<DeleteGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -200,9 +215,12 @@ pub async fn remove_graph(
 
     match app_state
         .graphs_service
-        .delete_graph(DeleteGraphParams {
-            graph_id: request.graph_id,
-        })
+        .delete_graph(
+            DeleteGraphParams {
+                graph_id: request.graph_id,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(_) => HttpResponse::NoContent().finish(),
@@ -228,6 +246,7 @@ pub struct CopyGraphRequest {
 #[post("/copy")]
 pub async fn copy_graph(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<CopyGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -238,11 +257,14 @@ pub async fn copy_graph(
     let request = request.into_inner();
     match app_state
         .graphs_service
-        .copy_graph(CopyGraphParams {
-            source_graph_id: request.source_graph_id,
-            destination_region_id: request.destination_region_id,
-            copy_name: request.copy_name,
-        })
+        .copy_graph(
+            CopyGraphParams {
+                source_graph_id: request.source_graph_id,
+                destination_region_id: request.destination_region_id,
+                copy_name: request.copy_name,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(graph) => match GraphResult::from_db_graph(graph) {
@@ -270,6 +292,7 @@ pub struct SaveGraphStateRequest {
 #[put("/save-state")]
 pub async fn save_graph_state(
     role: RoleContext,
+    workspace: WorkspaceContext,
     request: web::Json<SaveGraphStateRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
@@ -285,10 +308,13 @@ pub async fn save_graph_state(
 
     match app_state
         .graphs_service
-        .save_graph_state(SaveGraphStateParams {
-            graph_id: request.graph_id,
-            state,
-        })
+        .save_graph_state(
+            SaveGraphStateParams {
+                graph_id: request.graph_id,
+                state,
+            },
+            workspace.0,
+        )
         .await
     {
         Ok(graph) => match GraphResult::from_db_graph(graph) {

@@ -19,28 +19,35 @@ impl PostgresSourcesDataProvider {
 
 #[async_trait::async_trait]
 impl SourcesDataProvider for PostgresSourcesDataProvider {
-    async fn get_source(&self, source_id: &SourceId) -> Result<DbSource, String> {
+    async fn get_source(
+        &self,
+        source_id: &SourceId,
+        workspace_id: i32,
+    ) -> Result<DbSource, String> {
         sqlx::query_as::<_, DbSource>(
-            "SELECT source_id, name, extension, length_seconds, created_at FROM sources WHERE source_id = $1"
+            "SELECT source_id, name, extension, length_seconds, created_at FROM sources WHERE source_id = $1 AND workspace_id = $2"
         )
         .bind(source_id)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())
     }
 
-    async fn get_all_source_metas(&self) -> Result<Vec<DbSourceMeta>, String> {
+    async fn get_all_source_metas(&self, workspace_id: i32) -> Result<Vec<DbSourceMeta>, String> {
         sqlx::query_as::<_, DbSourceMeta>(
-            "SELECT source_id, name, extension, length_seconds, created_at FROM sources ORDER BY created_at DESC"
+            "SELECT source_id, name, extension, length_seconds, created_at FROM sources WHERE workspace_id = $1 ORDER BY created_at DESC"
         )
+        .bind(workspace_id)
         .fetch_all(&self.pool)
         .await
         .map_err(|e| e.to_string())
     }
 
-    async fn delete_source(&self, source_id: &SourceId) -> Result<(), String> {
-        sqlx::query("DELETE FROM sources WHERE source_id = $1")
+    async fn delete_source(&self, source_id: &SourceId, workspace_id: i32) -> Result<(), String> {
+        sqlx::query("DELETE FROM sources WHERE source_id = $1 AND workspace_id = $2")
             .bind(source_id)
+            .bind(workspace_id)
             .execute(&self.pool)
             .await
             .map(|_| ())
@@ -69,14 +76,16 @@ impl SourcesDataProvider for PostgresSourcesDataProvider {
     async fn update_source_info(
         &self,
         source_id: &SourceId,
+        workspace_id: i32,
         params: UpdateSourceInfoParams,
     ) -> Result<DbSource, String> {
         sqlx::query_as::<_, DbSource>(
-            "UPDATE sources SET name = $2 WHERE source_id = $1
+            "UPDATE sources SET name = $2 WHERE source_id = $1 AND workspace_id = $3
              RETURNING source_id, name, extension, length_seconds, created_at",
         )
         .bind(source_id)
         .bind(params.source_name)
+        .bind(workspace_id)
         .fetch_one(&self.pool)
         .await
         .map_err(|e| e.to_string())

@@ -1,5 +1,5 @@
 [package]
-name = "transform_build"
+name = "__PACKAGE_NAME__"
 version = "0.0.0"
 edition = "2021"
 

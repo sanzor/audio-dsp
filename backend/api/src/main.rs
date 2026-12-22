@@ -236,6 +236,17 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
         .await
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
 
+    if std::env::var("RUN_MIGRATIONS")
+        .map(|v| v == "true")
+        .unwrap_or(false)
+    {
+        tracing::info!("RUN_MIGRATIONS=true, applying pending migrations");
+        sqlx::migrate!("../../database/audio_db/migrations")
+            .run(&pool)
+            .await
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+    }
+
     let user_provider: Arc<dyn UserProvider> = Arc::new(UserProviderService::new(Arc::new(
         UserDataProviderService::new(pool.clone()),
     )));
@@ -306,12 +317,16 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
     let tracks_app_data = TracksAppData {
         tracks_service: Arc::clone(&tracks_service)
             as Arc<dyn api::tracks::tracks_provider::TracksProvider>,
-        multipart_parser: Arc::new(MultipartAudioParserService {}),
+        multipart_parser: Arc::new(MultipartAudioParserService {
+            max_bytes: upload_limit_bytes,
+        }),
     };
     let sources_app_data = SourcesAppData {
         sources_service: Arc::clone(&sources_service)
             as Arc<dyn api::sources::sources_provider::SourcesProvider>,
-        multipart_parser: Arc::new(SourceMultipartAudioParserService {}),
+        multipart_parser: Arc::new(SourceMultipartAudioParserService {
+            max_bytes: upload_limit_bytes,
+        }),
     };
     let regions_app_data = RegionsAppData {
         regions_service: Arc::clone(&regions_service)
@@ -411,6 +426,11 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(10_000_000);
+    let transform_max_concurrent_compiles: usize =
+        std::env::var("TRANSFORM_MAX_CONCURRENT_COMPILES")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(4);
 
     let build_job_config = BuildJobConfig {
         sdk_path: transform_sdk_path,
@@ -420,6 +440,9 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
         compile_timeout: std::time::Duration::from_secs(transform_compile_timeout_secs),
         max_wasm_bytes: transform_max_wasm_bytes,
         compile_user: CompileUser::from_env()?,
+        compile_semaphore: Arc::new(tokio::sync::Semaphore::new(
+            transform_max_concurrent_compiles,
+        )),
     };
     match build_job_config.compile_user {
         Some(user) => tracing::info!(uid = user.uid, gid = user.gid, "transform compiles run as a separate user"),
@@ -463,14 +486,25 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
 
     println!("Server running at http://{host}:{port}");
 
+    let cors_allowed_origins = app_config.cors_allowed_origins.clone();
+
     let server = HttpServer::new(move || {
+        let allowed_origins = cors_allowed_origins.clone();
         let cors = actix_cors::Cors::default()
-            .allowed_origin_fn(|origin, _| {
-                let o = origin.as_bytes();
-                o.starts_with(b"http://localhost:")
-                    || o.starts_with(b"http://127.0.0.1:")
-                    || o.starts_with(b"http://0.0.0.0:")
-                    || o.starts_with(b"https://localhost:")
+            .allowed_origin_fn(move |origin, _| {
+                if allowed_origins.is_empty() {
+                    // Dev default: no explicit allowlist configured, so fall
+                    // back to permitting any localhost-ish origin.
+                    let o = origin.as_bytes();
+                    return o.starts_with(b"http://localhost:")
+                        || o.starts_with(b"http://127.0.0.1:")
+                        || o.starts_with(b"http://0.0.0.0:")
+                        || o.starts_with(b"https://localhost:");
+                }
+                origin
+                    .to_str()
+                    .map(|o| allowed_origins.iter().any(|allowed| allowed == o))
+                    .unwrap_or(false)
             })
             .allowed_methods(vec!["GET", "POST", "PUT", "DELETE", "OPTIONS"])
             .allow_any_header()

@@ -32,10 +32,33 @@ pub fn decode_canonical_audio(data: &[u8]) -> Result<DecodedAudio, String> {
     let mut reader =
         hound::WavReader::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
     let spec = reader.spec();
-    let samples: Vec<f32> = reader
-        .samples::<i16>()
-        .map(|s| s.unwrap() as f32 / i16::MAX as f32)
-        .collect();
+
+    // DAWs commonly export 16/24/32-bit integer PCM and 32-bit float WAV.
+    // Each sample read is propagated as a Result instead of unwrapped, so a
+    // truncated/corrupt file returns an error instead of panicking the
+    // worker thread.
+    let samples: Vec<f32> = match (spec.sample_format, spec.bits_per_sample) {
+        (hound::SampleFormat::Int, 16) => reader
+            .samples::<i16>()
+            .map(|s| s.map(|v| v as f32 / i16::MAX as f32))
+            .collect::<Result<_, _>>()
+            .map_err(|e| format!("Invalid 16-bit PCM sample: {e}"))?,
+        (hound::SampleFormat::Int, bits @ (24 | 32)) => {
+            let max = ((1i64 << (bits as u32 - 1)) - 1) as f32;
+            reader
+                .samples::<i32>()
+                .map(|s| s.map(|v| v as f32 / max))
+                .collect::<Result<_, _>>()
+                .map_err(|e| format!("Invalid {bits}-bit PCM sample: {e}"))?
+        }
+        (hound::SampleFormat::Float, 32) => reader
+            .samples::<f32>()
+            .collect::<Result<_, _>>()
+            .map_err(|e| format!("Invalid float sample: {e}"))?,
+        (format, bits) => {
+            return Err(format!("Unsupported WAV format: {bits}-bit {format:?}"));
+        }
+    };
     let channels = match spec.channels {
         1 => Channels::Mono,
         2 => Channels::Stereo,

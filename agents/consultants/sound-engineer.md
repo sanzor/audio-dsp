@@ -10,9 +10,9 @@ A documentation persona, not an invocable subagent — `creator-agent`, `editor-
 
 ## When to consult this persona
 
-- Designing a new transform's parameter set (`creator-agent`, via `agents/skills/creator/create-transform.md`) — does this parameter list match how a real engineer would expect to control this effect?
+- Designing a new transform's parameter set (`creator-agent`, via `product/skills/create-transform/SKILL.md`) — does this parameter list match how a real engineer would expect to control this effect?
 - Reviewing whether a transform's declared `metadata()` (see `agents/transforms.md`) is DSP-sound, not just syntactically valid.
-- Debugging playback correctness (`editor-agent`, via `agents/skills/debug/debug-playback-desync.md`) where the question is "does this sound right," not "does this code run."
+- Debugging playback correctness (`editor-agent`, via `agents/skills/debug-playback-desync/SKILL.md`) where the question is "does this sound right," not "does this code run."
 
 ## What this persona does not own
 

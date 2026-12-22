@@ -145,11 +145,19 @@ pub async fn add_source_multi(
     )
 )]
 #[get("/list-sources")]
-pub async fn list_sources(role: RoleContext, app_state: web::Data<SourcesAppData>) -> HttpResponse {
+pub async fn list_sources(
+    role: RoleContext,
+    workspace: WorkspaceContext,
+    app_state: web::Data<SourcesAppData>,
+) -> HttpResponse {
     if !role.can_view() {
         return HttpResponse::Forbidden().body("Forbidden");
     }
-    match app_state.sources_service.get_all_source_metas().await {
+    match app_state
+        .sources_service
+        .get_all_source_metas(workspace.0)
+        .await
+    {
         Ok(metas) => HttpResponse::Ok().json(metas),
         Err(_e) => HttpResponse::InternalServerError().body("Could not get sources"),
     }
@@ -174,6 +182,7 @@ pub struct RenameSourceParams {
 #[post("/rename-source")]
 pub async fn rename_source(
     role: RoleContext,
+    workspace: WorkspaceContext,
     path: web::Json<RenameSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
@@ -185,6 +194,7 @@ pub async fn rename_source(
         .sources_service
         .update_source_info(
             &request.source_id,
+            workspace.0,
             UpdateSourceInfoParams {
                 source_name: request.source_name,
             },
@@ -214,6 +224,7 @@ pub struct DeleteSourceParams {
 #[delete("/delete-source")]
 pub async fn delete_source(
     role: RoleContext,
+    workspace: WorkspaceContext,
     path: web::Query<DeleteSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
@@ -223,7 +234,7 @@ pub async fn delete_source(
     let request = path.into_inner();
     match app_state
         .sources_service
-        .delete_source(&request.source_id)
+        .delete_source(&request.source_id, workspace.0)
         .await
     {
         Ok(_) => HttpResponse::Ok().json("source removed"),
@@ -254,6 +265,7 @@ pub struct GetSourceAudioParams {
 #[get("/get-audio")]
 pub async fn get_source_audio(
     role: RoleContext,
+    workspace: WorkspaceContext,
     query: web::Query<GetSourceAudioParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
@@ -263,7 +275,7 @@ pub async fn get_source_audio(
     let request = query.into_inner();
     let source = match app_state
         .sources_service
-        .get_source(&request.source_id)
+        .get_source(&request.source_id, workspace.0)
         .await
     {
         Ok(s) => s,

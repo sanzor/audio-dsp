@@ -8,7 +8,7 @@ Before starting work, read:
 - `agents/architecture.md` — "Surface 1: Creator"
 - `agents/transforms.md` — the full contract: SDK ABI, the three-bucket compile/save/publish model, what's derived from source vs. hand-edited
 - `agents/invariants.md` — especially the data-integrity section on compile-derived metadata and the three-bucket independence rule
-- `agents/skills/creator/*.md` — existing workflows for creating and compiling/publishing a transform
+- `product/skills/create-transform/SKILL.md`, `product/skills/compile-and-publish-transform/SKILL.md` — existing workflows for creating and compiling/publishing a transform
 
 ## Scope
 

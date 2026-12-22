@@ -63,10 +63,22 @@ pub fn parse_wasm(input: WasmInput<'_>) -> Result<ParsedPrimitiveWasm, String> {
 
     let ptr = ptr_fn
         .call(&mut store, ())
-        .map_err(|e| format!("metadata call trapped: {e}"))? as usize;
+        .map_err(|e| format!("metadata call trapped: {e}"))?;
     let len = len_fn
         .call(&mut store, ())
-        .map_err(|e| format!("metadata call trapped: {e}"))? as usize;
+        .map_err(|e| format!("metadata call trapped: {e}"))?;
+
+    // A negative ptr/len (e.g. -1) would cast to usize::MAX and `vec![0u8;
+    // len]` would try to allocate ~16 exabytes, aborting the process before
+    // `memory.read`'s own bounds check ever runs. Metadata JSON is tiny, so
+    // reject anything implausible up front instead of trusting the module.
+    const MAX_METADATA_LEN: i32 = 1 << 20; // 1 MiB, already far more than any real metadata blob
+    if ptr < 0 || len < 0 || len > MAX_METADATA_LEN {
+        return Err(format!(
+            "module reported an invalid metadata pointer/length (ptr={ptr}, len={len})"
+        ));
+    }
+    let (ptr, len) = (ptr as usize, len as usize);
 
     let mut buf = vec![0u8; len];
     memory

@@ -76,6 +76,8 @@ ENV TRANSFORM_COMPILE_GID=${TRANSFORM_COMPILE_UID}
 
 WORKDIR /app
 COPY --from=builder /app/target/release/api /usr/local/bin/app
+COPY api/config /app/config
+ENV APP_CONFIG_PATH=/app
 
 EXPOSE 3080
 ENTRYPOINT ["app"]
