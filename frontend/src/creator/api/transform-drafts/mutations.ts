@@ -83,6 +83,8 @@ export function usePublishTransform(transformId: number) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.all() });
       qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
+      // Composite leaf definitions come from the batched resolve.
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform" && q.queryKey[1] === "resolve" });
     },
   });
 }

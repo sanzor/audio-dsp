@@ -18,7 +18,7 @@ pub(crate) fn create_access_token(
     name: Option<&str>,
     email: Option<&str>,
     is_admin: bool,
-) -> String {
+) -> Result<String, String> {
     create_token(
         user_id,
         email,
@@ -36,7 +36,7 @@ pub(crate) fn create_refresh_token(
     name: Option<&str>,
     email: Option<&str>,
     is_admin: bool,
-) -> String {
+) -> Result<String, String> {
     create_token(
         user_id,
         email,
@@ -49,7 +49,7 @@ pub(crate) fn create_refresh_token(
     )
 }
 
-pub(crate) fn create_verification_token(user_id: UserId) -> String {
+pub(crate) fn create_verification_token(user_id: UserId) -> Result<String, String> {
     create_token(
         user_id,
         None,
@@ -64,7 +64,11 @@ pub(crate) fn create_verification_token(user_id: UserId) -> String {
 
 /// Invite token embeds the invitee's email in the `email` field.
 /// The `user_id` field is set to 0 because the invitee may not have an account yet.
-pub(crate) fn create_invite_token(invitee_email: &str, workspace_id: i32, role: &str) -> String {
+pub(crate) fn create_invite_token(
+    invitee_email: &str,
+    workspace_id: i32,
+    role: &str,
+) -> Result<String, String> {
     create_token(
         0,
         Some(invitee_email),
@@ -89,12 +93,13 @@ pub(crate) fn create_token(
     purpose: Option<&str>,
     role: Option<&str>,
     minutes: i64,
-) -> String {
-    let secret = std::env::var("JWT_SECRET").expect("Missing JWT_SECRET in env");
-    let expiration = chrono::Utc::now()
-        .checked_add_signed(chrono::Duration::minutes(minutes))
-        .unwrap()
-        .timestamp() as usize;
+) -> Result<String, String> {
+    let secret = jwt_secret()?;
+    let expiration = match chrono::Utc::now().checked_add_signed(chrono::Duration::minutes(minutes))
+    {
+        Some(at) => at.timestamp() as usize,
+        None => return Err("token expiry overflows".to_string()),
+    };
 
     let claims = Claims {
         user_id,
@@ -112,32 +117,31 @@ pub(crate) fn create_token(
         &claims,
         &EncodingKey::from_secret(secret.as_bytes()),
     )
-    .expect("Failed to encode JWT")
+    .map_err(|e| format!("failed to encode JWT: {e}"))
+}
+
+fn jwt_secret() -> Result<String, String> {
+    env::var("JWT_SECRET").map_err(|_| "JWT_SECRET is not set".to_string())
 }
 
 /// Like `verify_token`, but rejects any token that isn't an access token, so
 /// a refresh, verification or invite token can't be used as a session.
 /// Tokens issued before purposes existed (no `purpose`) are rejected too.
 pub(crate) fn verify_access_token(token: &str) -> Result<Claims, String> {
-    let claims = verify_token(token).map_err(|e| e.to_string())?;
+    let claims = verify_token(token)?;
     match claims.purpose.as_deref() {
         Some(ACCESS_PURPOSE) => Ok(claims),
         _ => Err("token is not an access token".to_string()),
     }
 }
 
-pub(crate) fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-    let secret = env::var("JWT_SECRET").expect("JWT_SECRET not set");
-
-    match decode::<Claims>(
+pub(crate) fn verify_token(token: &str) -> Result<Claims, String> {
+    let secret = jwt_secret()?;
+    decode::<Claims>(
         token,
         &DecodingKey::from_secret(secret.as_bytes()),
         &Validation::new(Algorithm::HS256),
-    ) {
-        Ok(data) => Ok(data.claims),
-        Err(e) => {
-            println!("JWT decode error: {:?}", e);
-            Err(e)
-        }
-    }
+    )
+    .map(|data| data.claims)
+    .map_err(|e| e.to_string())
 }

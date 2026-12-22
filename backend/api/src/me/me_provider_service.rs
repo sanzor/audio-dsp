@@ -33,12 +33,15 @@ impl MeProviderService {
 #[async_trait]
 impl MeProvider for MeProviderService {
     async fn get_bootstrap_data(&self, user_id: UserId) -> Result<MeBootstrapResult, String> {
-        let user = self
+        let user = match self
             .users_provider
             .get_user(user_id)
             .await
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| format!("user {} not found", user_id))?;
+        {
+            Some(value) => value,
+            None => return Err(format!("user {} not found", user_id)),
+        };
 
         let memberships = self
             .memberships_provider

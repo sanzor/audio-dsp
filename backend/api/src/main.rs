@@ -118,7 +118,8 @@ fn main() -> std::io::Result<()> {
     load_env_files();
     init_tracing("api");
 
-    let app_config = api::config::load_app_config().expect("Failed to load app config");
+    let app_config = api::config::load_app_config()
+        .map_err(|e| std::io::Error::other(format!("failed to load app config: {e}")))?;
 
     actix_web::rt::System::new().block_on(async { start_server(app_config).await })
 }
@@ -131,9 +132,12 @@ fn init_tracing(service_name: &str) {
         .map(|v| v.clamp(0.0, 1.0))
         .unwrap_or(1.0);
 
-    let filter_layer = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new(&log_level))
-        .add_directive(format!("{service_name}=debug").parse().unwrap());
+    let filter_layer =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(&log_level));
+    let filter_layer = match format!("{service_name}=debug").parse() {
+        Ok(directive) => filter_layer.add_directive(directive),
+        Err(_) => filter_layer,
+    };
 
     let sampling_layer = tracing_subscriber::filter::filter_fn(move |metadata| {
         if metadata.level() <= &tracing::Level::WARN {

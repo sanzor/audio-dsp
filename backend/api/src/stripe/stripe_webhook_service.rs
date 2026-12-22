@@ -441,10 +441,12 @@ fn org_id_from_sub_metadata(
     metadata: &HashMap<String, String>,
     context: &str,
 ) -> Result<OrganizationId, String> {
-    let raw: i64 = metadata
+    let raw: i64 = match metadata
         .get("org_id")
-        .and_then(|v| v.parse().ok())
-        .ok_or_else(|| format!("{context}: missing org_id in subscription metadata"))?;
+        .and_then(|v| v.parse().ok()) {
+        Some(value) => value,
+        None => return Err(format!("{context}: missing org_id in subscription metadata")),
+    };
     OrganizationId::try_from(raw)
         .map_err(|_| format!("{context}: invalid org_id in subscription metadata"))
 }

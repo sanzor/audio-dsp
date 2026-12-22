@@ -21,20 +21,18 @@ describe("paletteGroups", () => {
     drafts: [draft(1), draft(2), draft(3), draft(4)],
     published: [published(1), published(3)],
     ownIds: new Set([1, 2]),
-    usableIds: new Set([1, 2, 3, 4]),
-    draftsResolved: true,
   };
 
-  it("lists each transform exactly once", () => {
+  it("lists published ones in the store and only never-published drafts", () => {
     const groups = paletteGroups(input);
-    expect(ids(groups.myDrafts)).toEqual([1, 2]);
+    expect(ids(groups.store)).toEqual([1, 3]);
+    expect(ids(groups.myDrafts)).toEqual([2]);
     expect(ids(groups.otherDrafts)).toEqual([4]);
-    expect(ids(groups.store)).toEqual([3]);
   });
 
-  it("keeps own published transforms in the store until drafts resolve", () => {
-    const groups = paletteGroups({ ...input, drafts: [], draftsResolved: false });
-    expect(ids(groups.store)).toEqual([1, 3]);
+  it("lists no drafts until the published list is known", () => {
+    const groups = paletteGroups({ ...input, published: undefined });
+    expect([...groups.myDrafts, ...groups.otherDrafts, ...groups.store]).toEqual([]);
   });
 
   it("skips composites and drafts without a saved build", () => {

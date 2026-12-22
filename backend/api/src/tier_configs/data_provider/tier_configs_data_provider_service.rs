@@ -36,11 +36,10 @@ impl TierConfigsDataProvider for TierConfigsDataProviderService {
         tier: &Tier,
         params: UpdateTierConfigParams,
     ) -> Result<Option<DbTierConfig>, DataError> {
-        let existing = self.get_tier_config(tier).await?;
-        if existing.is_none() {
-            return Ok(None);
-        }
-        let existing = existing.unwrap();
+        let existing = match self.get_tier_config(tier).await? {
+            Some(existing) => existing,
+            None => return Ok(None),
+        };
         let max_projects = params.max_projects.unwrap_or(existing.max_projects);
         let max_tracks = params
             .max_tracks_per_project

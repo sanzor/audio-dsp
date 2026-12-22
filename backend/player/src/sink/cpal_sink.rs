@@ -33,9 +33,10 @@ impl CpalSink {
         let buffer = Arc::new(Mutex::new(VecDeque::new()));
         let buffer_clone = Arc::clone(&buffer);
         let host = cpal::default_host();
-        let dev = host
-            .default_output_device()
-            .ok_or_else(|| "e".to_string())?;
+        let dev = match host.default_output_device() {
+            Some(dev) => dev,
+            None => return Err("no default audio output device".to_string()),
+        };
         let config = dev
             .default_output_config()
             .map_err(|_e| "e".to_string())?
@@ -44,7 +45,12 @@ impl CpalSink {
             .build_output_stream(
                 &config,
                 move |data: &mut [f32], _| {
-                    let mut buf = buffer_clone.lock().unwrap();
+                    // A poisoned lock only means another thread panicked
+                    // mid-push; the queued samples are still usable.
+                    let mut buf = match buffer_clone.lock() {
+                        Ok(buf) => buf,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
                     for sample in data.iter_mut() {
                         *sample = buf.pop_front().unwrap_or(0.0);
                     }

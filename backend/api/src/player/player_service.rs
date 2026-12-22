@@ -50,11 +50,14 @@ impl PlayerProvider for PlayerService {
         user_id: domain::domain_user::UserId,
         track_id: TrackId,
     ) -> Result<(), String> {
-        let player = self
+        let player = match self
             .registry
             .get(&Self::player_key(user_id, track_id))
             .await
-            .ok_or("Player not found")?;
+        {
+            Some(value) => value,
+            None => return Err("Player not found".to_string()),
+        };
         player.tell(Play {}).await.map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -64,11 +67,14 @@ impl PlayerProvider for PlayerService {
         user_id: domain::domain_user::UserId,
         track_id: TrackId,
     ) -> Result<(), String> {
-        let player = self
+        let player = match self
             .registry
             .get(&Self::player_key(user_id, track_id))
             .await
-            .ok_or("Player not found")?;
+        {
+            Some(value) => value,
+            None => return Err("Player not found".to_string()),
+        };
         player.tell(Pause {}).await.map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -79,11 +85,14 @@ impl PlayerProvider for PlayerService {
         track_id: TrackId,
         position: u32,
     ) -> Result<(), String> {
-        let player = self
+        let player = match self
             .registry
             .get(&Self::player_key(user_id, track_id))
             .await
-            .ok_or("Player not found")?;
+        {
+            Some(value) => value,
+            None => return Err("Player not found".to_string()),
+        };
         player
             .tell(Seek { position })
             .await
@@ -97,7 +106,10 @@ impl PlayerProvider for PlayerService {
         track_id: TrackId,
     ) -> Result<(), String> {
         let key = Self::player_key(user_id, track_id);
-        let player = self.registry.get(&key).await.ok_or("Player not found")?;
+        let player = match self.registry.get(&key).await {
+            Some(player) => player,
+            None => return Err("Player not found".to_string()),
+        };
         player.tell(Stop {}).await.map_err(|e| e.to_string())?;
         self.registry.remove(&key).await;
         Ok(())
@@ -153,11 +165,14 @@ impl PlayerProvider for PlayerService {
         track_id: TrackId,
         sink_id: &str,
     ) -> Result<(), String> {
-        let player = self
+        let player = match self
             .registry
             .get(&Self::player_key(user_id, track_id))
             .await
-            .ok_or("Player not found")?;
+        {
+            Some(value) => value,
+            None => return Err("Player not found".to_string()),
+        };
         player
             .ask(RemoveSink {
                 sink_id: sink_id.to_string(),
@@ -172,11 +187,14 @@ impl PlayerProvider for PlayerService {
         user_id: domain::domain_user::UserId,
         track_id: TrackId,
     ) -> Result<GetPlayerStateResult, String> {
-        let player = self
+        let player = match self
             .registry
             .get(&Self::player_key(user_id, track_id))
             .await
-            .ok_or("Player not found")?;
+        {
+            Some(value) => value,
+            None => return Err("Player not found".to_string()),
+        };
         player
             .ask(GetPlayerState {})
             .await

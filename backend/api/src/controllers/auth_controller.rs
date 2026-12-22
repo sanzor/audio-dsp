@@ -89,12 +89,18 @@ pub async fn login(
         .await
     {
         Ok(r) => {
-            let refresh_tok = create_refresh_token(
+            let refresh_tok = match create_refresh_token(
                 r.user.id,
                 Some(&r.user.name),
                 Some(&r.user.email),
                 r.user.is_admin,
-            );
+            ) {
+                Ok(token) => token,
+                Err(e) => {
+                    error!(error = %e, "failed to issue refresh token");
+                    return HttpResponse::InternalServerError().body("failed to issue token");
+                }
+            };
             HttpResponse::Ok()
                 .append_header(("Set-Cookie", set_auth_cookie(&r.token)))
                 .append_header(("Set-Cookie", set_refresh_cookie(&refresh_tok)))
@@ -158,12 +164,18 @@ pub async fn register(
         .await
     {
         Ok(r) => {
-            let refresh_tok = create_refresh_token(
+            let refresh_tok = match create_refresh_token(
                 r.user.id,
                 Some(&r.user.name),
                 Some(&r.user.email),
                 r.user.is_admin,
-            );
+            ) {
+                Ok(token) => token,
+                Err(e) => {
+                    error!(error = %e, "failed to issue refresh token");
+                    return HttpResponse::InternalServerError().body("failed to issue token");
+                }
+            };
             HttpResponse::Created()
                 .append_header(("Set-Cookie", set_auth_cookie(&r.token)))
                 .append_header(("Set-Cookie", set_refresh_cookie(&refresh_tok)))
@@ -308,10 +320,18 @@ pub async fn refresh(
         }
     };
 
-    let new_access =
-        create_access_token(user.id, Some(&user.name), Some(&user.email), user.is_admin);
-    let new_refresh =
-        create_refresh_token(user.id, Some(&user.name), Some(&user.email), user.is_admin);
+    let tokens = create_access_token(user.id, Some(&user.name), Some(&user.email), user.is_admin)
+        .and_then(|access| {
+            create_refresh_token(user.id, Some(&user.name), Some(&user.email), user.is_admin)
+                .map(|refresh| (access, refresh))
+        });
+    let (new_access, new_refresh) = match tokens {
+        Ok(pair) => pair,
+        Err(e) => {
+            error!(error = %e, "failed to issue tokens on refresh");
+            return HttpResponse::InternalServerError().body("refresh failed");
+        }
+    };
 
     HttpResponse::Ok()
         .append_header(("Set-Cookie", set_auth_cookie(&new_access)))

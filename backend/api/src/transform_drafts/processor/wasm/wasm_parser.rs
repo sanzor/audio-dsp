@@ -53,9 +53,10 @@ pub fn parse_wasm(input: WasmInput<'_>) -> Result<ParsedPrimitiveWasm, String> {
     let len_fn = instance
         .get_typed_func::<(), i32>(&mut store, "transform_metadata_len")
         .map_err(|_| "missing export `transform_metadata_len`".to_string())?;
-    let memory = instance
-        .get_memory(&mut store, "memory")
-        .ok_or_else(|| "wasm module does not export linear memory".to_string())?;
+    let memory = match instance.get_memory(&mut store, "memory") {
+        Some(value) => value,
+        None => return Err("wasm module does not export linear memory".to_string()),
+    };
 
     let has_abi_version = instance
         .get_export(&mut store, "transform_abi_version")

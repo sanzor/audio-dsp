@@ -55,10 +55,10 @@ impl TracksProvider for StubTracksProvider {
             .parse::<DbTrackId>()
             .map_err(|_| format!("Invalid track id: {track_id}"))?;
         let guard = self.tracks.lock().await;
-        guard
-            .get(&track_id)
-            .cloned()
-            .ok_or_else(|| "Could not find track".to_string())
+        match guard.get(&track_id) {
+            Some(track) => Ok(track.clone()),
+            None => Err("Could not find track".to_string()),
+        }
     }
 
     async fn get_all_tracks(&self) -> Result<Vec<DbTrack>, String> {
@@ -121,9 +121,10 @@ impl TracksProvider for StubTracksProvider {
             .parse::<DbTrackId>()
             .map_err(|_| format!("Invalid track id: {track_id}"))?;
         let mut guard = self.tracks.lock().await;
-        let track = guard
-            .get_mut(&track_id)
-            .ok_or_else(|| "Could not find track".to_string())?;
+        let track = match guard.get_mut(&track_id) {
+            Some(value) => value,
+            None => return Err("Could not find track".to_string()),
+        };
         track.name = updated_track_info.track_name;
         Ok(track.clone())
     }
@@ -174,10 +175,10 @@ impl RegionSetsProvider for StubRegionSetsProvider {
 
     async fn get_region_set(&self, set_id: &RegionSetId) -> Result<DbRegionSet, String> {
         let guard = self.sets.lock().await;
-        guard
-            .get(set_id)
-            .cloned()
-            .ok_or_else(|| "Could not find region set".to_string())
+        match guard.get(set_id) {
+            Some(set) => Ok(set.clone()),
+            None => Err("Could not find region set".to_string()),
+        }
     }
 
     async fn get_region_sets_for_track(
@@ -199,9 +200,10 @@ impl RegionSetsProvider for StubRegionSetsProvider {
 
     async fn edit_region_set(&self, params: EditRegionSetParams) -> Result<DbRegionSet, String> {
         let mut guard = self.sets.lock().await;
-        let set = guard
-            .get_mut(&params.region_set_id)
-            .ok_or_else(|| "Could not find region set".to_string())?;
+        let set = match guard.get_mut(&params.region_set_id) {
+            Some(value) => value,
+            None => return Err("Could not find region set".to_string()),
+        };
         if let Some(name) = params.name {
             set.name = name;
         }
@@ -257,11 +259,14 @@ impl RegionSetsProvider for StubRegionSetsProvider {
 
     async fn edit_region(&self, params: EditRegionParams) -> Result<DbRegion, String> {
         let mut guard = self.regions.lock().await;
-        let region = guard
+        let region = match guard
             .values_mut()
             .flat_map(|regions| regions.iter_mut())
             .find(|r| r.region_id == params.region_id)
-            .ok_or_else(|| "Could not find region".to_string())?;
+        {
+            Some(value) => value,
+            None => return Err("Could not find region".to_string()),
+        };
         if let Some(name) = params.name {
             region.name = name;
         }

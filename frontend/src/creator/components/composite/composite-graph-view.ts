@@ -3,7 +3,7 @@ import type { Edge as RFEdge, Node as RFNode } from "reactflow";
 import { useResolveTransformDefinitions } from "@/shared/catalog/queries";
 import { computeNodeDisableSafety, type NodeDisableSafety } from "./compositeReachability";
 import type { CompositeNodeData, CompositeIoNodeData } from "./composite-canvas-node";
-import { useDraftLeafDefinitions } from "./useLeafDefinitions";
+import { usePublishedIds } from "./useLeafDefinitions";
 import type { CanvasNode, EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
 
 // Which nodes are the composite's Input/Output boundary nodes in each
@@ -36,15 +36,15 @@ export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null
         : [],
     [editingGraph]
   );
-  // Own saved drafts resolve from draft metadata (useLeafDefinitions); only
-  // the rest go through the published resolve, which would otherwise write
-  // an unpublished draft's empty definition into the shared catalog store.
-  const draftDefs = useDraftLeafDefinitions();
-  const publishedIds = useMemo(
-    () => distinctTransformIds.filter((id) => !draftDefs.has(id)),
-    [distinctTransformIds, draftDefs]
+  // Only published leaves go through the published resolve; never-published
+  // ones resolve from their draft (useLeafDefinitions), and resolving them
+  // here would write an empty definition into the shared catalog store.
+  const publishedIds = usePublishedIds();
+  const publishedLeafIds = useMemo(
+    () => distinctTransformIds.filter((id) => publishedIds?.has(id)),
+    [distinctTransformIds, publishedIds]
   );
-  useResolveTransformDefinitions(publishedIds);
+  useResolveTransformDefinitions(publishedLeafIds);
 
   // Phase 3 reachability coloring — recomputed on every graph edit (node/
   // edge add/remove, disable toggle all produce a new `editingGraph`
