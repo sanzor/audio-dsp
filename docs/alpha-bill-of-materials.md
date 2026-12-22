@@ -37,7 +37,7 @@ Security holes a single malicious or careless user can trip over immediately:
       `password_hash`) and returns one 401 for unknown email, wrong password,
       no/legacy plaintext hash, or inactive user. Wire field renamed
       `password_hash` → `password` (backend DTOs + `SignIn`/`SignUp`). Dev
-      seeds now store hashes of the same passwords (re-run `make db-seed`).
+      seeds now store hashes of the same passwords (re-run `just db-seed`).
       Covered by `tests/db.rs` `auth::*` and `users/password_tests.rs`.
 - [x] **S2 — `/users` has no auth.** Fixed 2026-12-22: `/users` is behind
       `JwtAuthMiddleware`, and `PermissionsContextMiddleware::super_admin_users()`
@@ -70,7 +70,7 @@ Security holes a single malicious or careless user can trip over immediately:
       legacy `cd.yml` must be deleted when this branch merges; there is no
       deploy step yet (images are published to GHCR on main only).
 - [x] **B1 — Backend image didn't build or boot.** Fixed 2026-12-19
-      (found by the E2E attempt; CI's image step and `make up-backend` hit
+      (found by the E2E attempt; CI's image step and `just up-backend` hit
       it too). Two bugs: (1) `sqlx::migrate!` embeds
       `database/audio_db/migrations` at compile time but the build context
       was `backend/` — now built from the repo root with an allowlist

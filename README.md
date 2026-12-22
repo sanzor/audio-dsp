@@ -25,8 +25,12 @@ Currently supported operations:
 # First-time setup
 ./backend/scripts/setup-dev.sh
 
-# Local dev (Docker Compose)
-make up
+# Local dev
+Needs [just](https://github.com/casey/just) (`cargo install just`). `just` lists every recipe.
+
+- `just dev`: Postgres in Docker plus migrations, then backend and frontend as local processes (Ctrl-C stops both)
+- `just db-seed`: dev users and workspaces (logins `test@gmail.com` / `test`, `admin@gmail.com` / `admin`)
+- `just up`: everything in Docker instead (slower; rebuild on each change)
 
 # URLs
 - Frontend: `http://localhost:3000`

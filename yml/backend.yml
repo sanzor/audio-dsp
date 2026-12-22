@@ -12,7 +12,7 @@ services:
       RUST_LOG: ${RUST_LOG:-info}
       JWT_SECRET: ${JWT_SECRET:-test_secret}
       # Not ${DATABASE_URL}: .env sets that to the host-side URL
-      # (localhost:5433, for `make migrate`/sqlx), which is unreachable from
+      # (localhost:5433, for `just migrate`/sqlx), which is unreachable from
       # inside the container. Override with BACKEND_DATABASE_URL if needed.
       DATABASE_URL: ${BACKEND_DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-audio_dsp}}
     ports:

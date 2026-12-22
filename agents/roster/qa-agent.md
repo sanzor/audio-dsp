@@ -27,5 +27,5 @@ Before starting work, read:
 
 ## Minimum verification
 
-- E2E specs run against the real stack (`make up-db && make migrate && make db-seed && make up-backend`, then `pnpm dev` or let `playwright.config.ts`'s `webServer` start it) — don't hand off a test you haven't actually run green once.
+- E2E specs run against the real stack (`just up-db migrate db-seed up-backend`, then `pnpm dev` or let `playwright.config.ts`'s `webServer` start it) — don't hand off a test you haven't actually run green once.
 - Screenshot capture is re-run (not reused from a stale run) before handing findings to a consultant lens or the user.

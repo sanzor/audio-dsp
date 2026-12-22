@@ -209,7 +209,7 @@ Today the repository is organized roughly like this:
 - `backend/audiolib` and `backend/player`: audio utilities, playback primitives, tests
 - `database/`: migrations, stored procedures, seed data, transform assets and metadata support
 
-The root `Makefile` remains the operational entrypoint for local stack management, migrations, linting, and tests.
+The root `justfile` is the single operational entrypoint: local dev (`just dev`), the Docker stack, migrations/seeds, and the quality gates CI runs (`just --list`).
 
 ## Architectural boundaries
 
