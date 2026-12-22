@@ -37,9 +37,14 @@ pub struct GraphMutationResult {
 
 impl GraphResult {
     fn from_db_graph(graph: DbGraph) -> Result<Self, ServiceError> {
-        let region_id = graph
-            .region_id
-            .ok_or_else(|| ServiceError::Internal("graph missing region_id".to_string()))?;
+        let region_id = match graph.region_id {
+            Some(value) => value,
+            None => {
+                return Err(ServiceError::Internal(
+                    "graph missing region_id".to_string(),
+                ))
+            }
+        };
 
         Ok(Self {
             id: graph.graph_id,

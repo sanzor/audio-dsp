@@ -1,9 +1,8 @@
 import { useCompositeCanvasStore, type CanvasLeafNode } from "@/creator/state/CompositeCanvasStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService";
-import { draftLeafDefinitions, splitBinarySources } from "@/creator/domain/leafDefinitions";
-import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
-import { getLeafDefinitions } from "./useLeafDefinitions";
+import { splitBinarySources } from "@/creator/domain/leafDefinitions";
+import { useDraftLeafDefinitions, useLeafDefinitions } from "./useLeafDefinitions";
 import { apiGetTransformBinaries } from "@/shared/catalog/TransformService";
 import { process as compileGraphInput, inputPortCountOf, inputPortIndexByName, type GraphInput } from "@/shared/worklet/GraphCompiler";
 
@@ -16,6 +15,8 @@ export function useCompositePlaybackControls(transformId: number) {
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);
   const startPlayback = useCreatorPlaybackStore((s) => s.play);
   const stopPlayback = useCreatorPlaybackStore((s) => s.stop);
+  const definitions = useLeafDefinitions();
+  const draftDefs = useDraftLeafDefinitions();
 
   const isPlayingThis = playbackTransformId === transformId && playbackStatus !== "idle" && playbackStatus !== "error";
   const isLoading = playbackTransformId === transformId && playbackStatus === "loading";
@@ -45,7 +46,8 @@ export function useCompositePlaybackControls(transformId: number) {
       (e) => enabledIds.has(e.from_node_id) && enabledIds.has(e.to_node_id)
     );
 
-    const definitions = getLeafDefinitions();
+    // A leaf still loading has no known version to play yet.
+    if (nodes.some((n) => !definitions.has(n.transform_id))) return;
     const graphInput: GraphInput = {
       nodes: new Map(
         nodes.map((n) => {
@@ -78,12 +80,9 @@ export function useCompositePlaybackControls(transformId: number) {
     if (!result.ok) return;
 
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];
-    // Saved drafts come from the draft binary endpoint;
-    // /transforms/binaries 404s for never-published ids.
-    const { draftIds, publishedIds } = splitBinarySources(
-      distinctTransformIds,
-      draftLeafDefinitions(useTransformDraftStore.getState().drafts.values())
-    );
+    // Never-published leaves come from the draft binary endpoint
+    // (/transforms/binaries 404s for them); published ones never do.
+    const { draftIds, publishedIds } = splitBinarySources(distinctTransformIds, draftDefs);
     const [binariesMap, draftBinaries] = await Promise.all([
       publishedIds.length > 0 ? apiGetTransformBinaries(publishedIds) : Promise.resolve(new Map<number, Uint8Array>()),
       Promise.all(draftIds.map(async (id) => [id, await apiGetPrimitiveDraftBinary(id)] as const)),

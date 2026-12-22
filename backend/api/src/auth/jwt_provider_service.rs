@@ -16,14 +16,14 @@ impl JwtProvider for JwtProviderService {
         email: Option<&str>,
         is_admin: bool,
     ) -> Result<String, String> {
-        Ok(create_access_token(user_id, name, email, is_admin))
+        create_access_token(user_id, name, email, is_admin)
     }
 
     fn issue_verification_token(
         &self,
         user_id: domain::domain_user::UserId,
     ) -> Result<String, String> {
-        Ok(create_verification_token(user_id))
+        create_verification_token(user_id)
     }
 
     fn issue_invite_token(
@@ -32,10 +32,10 @@ impl JwtProvider for JwtProviderService {
         workspace_id: i32,
         role: &str,
     ) -> Result<String, String> {
-        Ok(create_invite_token(invitee_email, workspace_id, role))
+        create_invite_token(invitee_email, workspace_id, role)
     }
 
     fn verify(&self, token: &str) -> Result<Claims, String> {
-        verify_token(token).map_err(|e| e.to_string())
+        verify_token(token)
     }
 }

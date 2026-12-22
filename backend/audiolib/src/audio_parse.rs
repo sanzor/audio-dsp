@@ -9,9 +9,13 @@ pub fn read_wav_file(filename: &Path) -> Result<AudioBuffer, String> {
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Int => reader
             .samples::<i32>()
-            .map(|s| s.unwrap() as f32 / i16::MAX as f32)
-            .collect(),
-        hound::SampleFormat::Float => reader.samples().map(|s| s.unwrap()).collect(),
+            .map(|s| s.map(|v| v as f32 / i16::MAX as f32))
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?,
+        hound::SampleFormat::Float => reader
+            .samples::<f32>()
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?,
     };
     Ok(AudioBuffer {
         sample_rate: spec.sample_rate as f32,

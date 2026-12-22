@@ -175,16 +175,16 @@ fn find_port(
 ) -> Result<PortMetadataJson, String> {
     match node_ports.get(&node_id) {
         None => Err(format!("edge references unknown node {node_id}")),
-        Some(NodeRef::Reference(ports)) => ports
+        Some(NodeRef::Reference(ports)) => match ports
             .iter()
             .find(|p| p.name == port_name && p.direction == want_direction)
-            .cloned()
-            .ok_or_else(|| {
-                format!(
-                    "node {node_id} has no {} port named '{port_name}'",
-                    want_direction.as_db_str()
-                )
-            }),
+        {
+            Some(port) => Ok(port.clone()),
+            None => Err(format!(
+                "node {node_id} has no {} port named '{port_name}'",
+                want_direction.as_db_str()
+            )),
+        },
         Some(NodeRef::Input) => {
             if want_direction == DirectionJson::Output && port_name == IO_PORT_NAME {
                 Ok(io_pseudo_port(DirectionJson::Output))
@@ -330,15 +330,15 @@ fn derive_io_ports(
                         i.node_id
                     ));
                 }
-                let edge = edges
-                    .iter()
-                    .find(|e| e.from_node_id == i.node_id)
-                    .ok_or_else(|| {
-                        format!(
+                let edge = match edges.iter().find(|e| e.from_node_id == i.node_id) {
+                    Some(value) => value,
+                    None => {
+                        return Err(format!(
                             "Input node {} has no outgoing edge and is unusable",
                             i.node_id
-                        )
-                    })?;
+                        ))
+                    }
+                };
                 let downstream_port = find_port(
                     node_ports,
                     edge.to_node_id,
@@ -362,15 +362,15 @@ fn derive_io_ports(
                         o.node_id
                     ));
                 }
-                let edge = edges
-                    .iter()
-                    .find(|e| e.to_node_id == o.node_id)
-                    .ok_or_else(|| {
-                        format!(
+                let edge = match edges.iter().find(|e| e.to_node_id == o.node_id) {
+                    Some(value) => value,
+                    None => {
+                        return Err(format!(
                             "Output node {} has no incoming edge and is unusable",
                             o.node_id
-                        )
-                    })?;
+                        ))
+                    }
+                };
                 let upstream_port = find_port(
                     node_ports,
                     edge.from_node_id,

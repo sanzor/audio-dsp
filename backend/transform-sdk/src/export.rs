@@ -78,8 +78,10 @@ macro_rules! export_transform {
 
         static _TRANSFORM_SDK_METADATA_BYTES: $crate::__private::Lazy<Vec<u8>> =
             $crate::__private::Lazy::new(|| {
-                $crate::__private::to_vec(&*_TRANSFORM_SDK_METADATA)
-                    .expect("transform metadata must serialize to JSON")
+                // Plain structs always serialize; if that ever failed, an
+                // empty export makes the host reject the metadata cleanly
+                // instead of trapping inside the wasm module.
+                $crate::__private::to_vec(&*_TRANSFORM_SDK_METADATA).unwrap_or_default()
             });
 
         static _TRANSFORM_SDK_PARAM_NAMES: $crate::__private::Lazy<Vec<String>> =
@@ -109,7 +111,11 @@ macro_rules! export_transform {
             let params = $crate::Params::new(params_values, &_TRANSFORM_SDK_PARAM_NAMES);
 
             let result = {
-                let mut guard = _TRANSFORM_SDK_INSTANCE.lock().unwrap();
+                // A poisoned lock (an earlier `process` panicked) still holds
+                // a usable instance; keep processing rather than trap.
+                let mut guard = _TRANSFORM_SDK_INSTANCE
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
                 $crate::Transform::process(&mut *guard, &samples, &params)
             };
 

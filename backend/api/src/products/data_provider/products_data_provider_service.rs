@@ -52,11 +52,10 @@ impl ProductsDataProvider for ProductsDataProviderService {
         id: ProductId,
         params: UpdateProductParams,
     ) -> Result<Option<DbProduct>, DataError> {
-        let existing = self.get_product(id).await?;
-        if existing.is_none() {
-            return Ok(None);
-        }
-        let existing = existing.unwrap();
+        let existing = match self.get_product(id).await? {
+            Some(existing) => existing,
+            None => return Ok(None),
+        };
         let name = params.name.unwrap_or(existing.name);
         let description = params.description.unwrap_or(existing.description);
         let tier = params.tier.unwrap_or(existing.tier);

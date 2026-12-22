@@ -1,22 +1,23 @@
 import { useMemo } from "react";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { usePublishedTransforms } from "@/shared/catalog/queries";
 import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
 import { draftLeafDefinitions, mergeLeafDefinitions } from "@/creator/domain/leafDefinitions";
 
-// Leaf definitions as the Creator sees them: shared published catalog,
-// overlaid by the usable saved primitive drafts (draft wins). Kept
-// creator-local -- the shared catalog store is never written with drafts.
+// Leaf definitions as the Creator sees them: the shared published catalog,
+// plus saved drafts of never-published primitives. Kept creator-local -- the
+// shared catalog store is never written with drafts.
 
-export function getLeafDefinitions() {
-  return mergeLeafDefinitions(
-    useTransformStore.getState().definitions,
-    draftLeafDefinitions(useTransformDraftStore.getState().drafts.values())
-  );
+/** Ids with a published version; undefined until the list has loaded. */
+export function usePublishedIds() {
+  const { data } = usePublishedTransforms();
+  return useMemo(() => (data ? new Set(data.map((t) => t.transform_id)) : undefined), [data]);
 }
 
 export function useDraftLeafDefinitions() {
   const drafts = useTransformDraftStore((s) => s.drafts);
-  return useMemo(() => draftLeafDefinitions(drafts.values()), [drafts]);
+  const publishedIds = usePublishedIds();
+  return useMemo(() => draftLeafDefinitions(drafts.values(), publishedIds), [drafts, publishedIds]);
 }
 
 export function useLeafDefinitions() {

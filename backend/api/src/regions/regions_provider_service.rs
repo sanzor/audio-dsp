@@ -78,7 +78,7 @@ impl RegionsProviderService {
                     .iter()
                     .filter(|r| r.start_time_seconds > new_region_start_time)
                     .map(|r| r.start_time_seconds)
-                    .min_by(|a, b| a.partial_cmp(b).unwrap());
+                    .min_by(|a, b| a.total_cmp(b));
                 Ok(next_start.unwrap_or(track_length))
             }
             EndTimePolicy::FixedLength(len) => Ok(new_region_start_time + len),

@@ -15,11 +15,11 @@ import { useAuthStore } from "@/shared/auth/stores/authStore";
 // transforms-sidebar.tsx browse/select/edit/delete list, which deliberately
 // includes unpublished drafts and has nothing to do with dragging.
 export function CompositePalette() {
-  const { data: publishedTransforms = [] } = usePublishedTransforms();
+  const { data: publishedTransforms } = usePublishedTransforms();
 
-  // Drafts: every usable primitive with a saved successful build, the
-  // caller's own and others', usable as leaves at their last-saved state
-  // before being published.
+  // Drafts: never-published primitives with a saved successful build, the
+  // caller's own and others', usable as leaves at their last-saved state.
+  // Anything published is under STORE instead, at its published version.
   const userId = useAuthStore((s) => s.user?.id);
   const listQuery = useListTransforms();
   const rows = useMemo(() => listQuery.data ?? [], [listQuery.data]);
@@ -28,8 +28,6 @@ export function CompositePalette() {
     drafts: draftsQuery.data ?? [],
     published: publishedTransforms,
     ownIds: new Set(splitByOwnership(rows, userId).mine.map((t) => t.transform_id)),
-    usableIds: new Set(rows.map((t) => t.transform_id)),
-    draftsResolved: draftsQuery.isSuccess || rows.length === 0,
   });
 
   // Static UI affordances. Distinct dataTransfer key so composite-canvas.tsx's

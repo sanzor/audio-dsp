@@ -142,7 +142,7 @@ impl AuthProvider for AuthProviderService {
     async fn verify(&self, params: VerifyUserParams) -> Result<VerifyUserResult, ServiceError> {
         info!(user_id = %params.user_id, "verify requested");
 
-        let updated = self
+        let updated = match self
             .user_provider
             .update_user(
                 params.user_id,
@@ -155,7 +155,10 @@ impl AuthProvider for AuthProviderService {
                 },
             )
             .await?
-            .ok_or(ServiceError::NotFound)?;
+        {
+            Some(value) => value,
+            None => return Err(ServiceError::NotFound),
+        };
 
         Ok(VerifyUserResult {
             user: Self::map_user(updated.user),
@@ -165,11 +168,10 @@ impl AuthProvider for AuthProviderService {
     async fn resend_verification(&self, email: String) -> Result<(), ServiceError> {
         info!(email = %email, "resend verification requested");
 
-        let user = self
-            .user_provider
-            .get_user_by_email(&email)
-            .await?
-            .ok_or(ServiceError::NotFound)?;
+        let user = match self.user_provider.get_user_by_email(&email).await? {
+            Some(value) => value,
+            None => return Err(ServiceError::NotFound),
+        };
 
         if user.is_verified {
             return Err(ServiceError::Conflict("user already verified".to_string()));
@@ -228,24 +230,36 @@ impl AuthProvider for AuthProviderService {
             return Err(ServiceError::Internal("invalid token purpose".to_string()));
         }
 
-        let invitee_email = claims
-            .email
-            .ok_or_else(|| ServiceError::Internal("missing email in invite token".to_string()))?;
-        let workspace_id = claims
-            .workspace_id
-            .ok_or_else(|| ServiceError::Internal("missing workspace_id in token".to_string()))?;
-        let role_str = claims
-            .role
-            .ok_or_else(|| ServiceError::Internal("missing role in token".to_string()))?;
-        let role = WorkspaceRole::parse(&role_str)
-            .ok_or_else(|| ServiceError::Internal(format!("unknown role: {role_str}")))?;
+        let invitee_email = match claims.email {
+            Some(value) => value,
+            None => {
+                return Err(ServiceError::Internal(
+                    "missing email in invite token".to_string(),
+                ))
+            }
+        };
+        let workspace_id = match claims.workspace_id {
+            Some(value) => value,
+            None => {
+                return Err(ServiceError::Internal(
+                    "missing workspace_id in token".to_string(),
+                ))
+            }
+        };
+        let role_str = match claims.role {
+            Some(value) => value,
+            None => return Err(ServiceError::Internal("missing role in token".to_string())),
+        };
+        let role = match WorkspaceRole::parse(&role_str) {
+            Some(value) => value,
+            None => return Err(ServiceError::Internal(format!("unknown role: {role_str}"))),
+        };
 
         // Verify that the authenticated caller's email matches the invite
-        let caller = self
-            .user_provider
-            .get_user(params.caller_user_id)
-            .await?
-            .ok_or(ServiceError::NotFound)?;
+        let caller = match self.user_provider.get_user(params.caller_user_id).await? {
+            Some(value) => value,
+            None => return Err(ServiceError::NotFound),
+        };
         if caller.email.to_lowercase() != invitee_email.to_lowercase() {
             warn!(caller_email = %caller.email, invitee_email = %invitee_email, "email mismatch on accept-invite");
             return Err(ServiceError::Forbidden);

@@ -1,7 +1,7 @@
 mod common;
 use audiolib::audio_parse::read_wav_file;
 use audiolib::{audio_parse::write_wav_file, audio_transform::AudioTransform};
-use rstest::*;
+use rstest::rstest;
 use std::fs;
 
 #[rstest]

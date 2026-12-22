@@ -14,7 +14,7 @@ import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
 import { useSelectedTransformDefinition, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
-import { getLeafDefinitions } from "./useLeafDefinitions";
+import { useLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
 import { CompositePalette } from "./composite-palette";
 import { NODE_TYPES } from "./composite-canvas-node";
@@ -22,11 +22,8 @@ import { useCompositeGraphView } from "./composite-graph-view";
 import { NodeInspectorPanel } from "./composite-node-inspector";
 import { CompositeIoGhostSlot } from "./composite-io-placeholder";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
+import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import { IO_NODE_PORT_NAME, type CompositeEdge } from "@/shared/domain/Transform/CompositeGraphDefinition";
-
-function portsFor(transformId: number): TransformPort[] {
-  return getLeafDefinitions().get(transformId)?.ports ?? [];
-}
 
 // Resolves the port a wiring endpoint presents in the given direction —
 // a real TransformPort for a leaf node (looked up by name), or the fixed
@@ -34,9 +31,14 @@ function portsFor(transformId: number): TransformPort[] {
 // handle. Unconstrained cardinality ("many") for the synthetic port since
 // no client-side rule about IO-node fan-in/fan-out exists beyond what
 // composite_validator.rs independently re-checks server-side.
-function resolvePort(node: CanvasNode, portName: string, direction: "input" | "output"): TransformPort | undefined {
+function resolvePort(
+  definitions: Map<number, TransformDefinition>,
+  node: CanvasNode,
+  portName: string,
+  direction: "input" | "output"
+): TransformPort | undefined {
   if (node.node_kind === "leaf") {
-    return portsFor(node.transform_id).find((p) => p.name === portName && p.direction === direction);
+    return definitions.get(node.transform_id)?.ports.find((p) => p.name === portName && p.direction === direction);
   }
   if (portName !== IO_NODE_PORT_NAME) return undefined;
   return { port_id: -1, name: IO_NODE_PORT_NAME, direction, port_order: 0, kind: "program", cardinality: "many" };
@@ -48,7 +50,11 @@ function resolvePort(node: CanvasNode, portName: string, direction: "input" | "o
 // .connecting/.valid rule in index.css for why those are the two classes to
 // target — not "connectingto"/"invalid", which is the v12 (@xyflow/react)
 // successor's naming, not this pinned v11.11.4's.
-function isConnectionAllowed(editingGraph: EditingCompositeGraph | null, connection: Connection | Edge): boolean {
+function isConnectionAllowed(
+  definitions: Map<number, TransformDefinition>,
+  editingGraph: EditingCompositeGraph | null,
+  connection: Connection | Edge
+): boolean {
   if (!connection.source || !connection.target || !connection.sourceHandle || !connection.targetHandle) return false;
   const fromNodeId = Number(connection.source);
   const toNodeId = Number(connection.target);
@@ -59,8 +65,8 @@ function isConnectionAllowed(editingGraph: EditingCompositeGraph | null, connect
   const toNode = editingGraph?.nodes.get(toNodeId);
   if (!fromNode || !toNode) return false;
 
-  const outputPort = resolvePort(fromNode, fromPort, "output");
-  const inputPort = resolvePort(toNode, toPort, "input");
+  const outputPort = resolvePort(definitions, fromNode, fromPort, "output");
+  const inputPort = resolvePort(definitions, toNode, toPort, "input");
   if (!outputPort || !inputPort) return false;
 
   if (inputPort.cardinality === "single") {
@@ -82,6 +88,7 @@ function CompositeCanvasInner() {
   const { screenToFlowPosition } = useReactFlow();
   const access = useTransformAccess(selectedId);
   const canEdit = access === "owner";
+  const leafDefinitions = useLeafDefinitions();
 
   const editingGraph = useCompositeCanvasStore((s) => s.editingGraph);
   const beginEditingCompositeGraph = useCompositeCanvasStore((s) => s.beginEditingCompositeGraph);
@@ -177,7 +184,7 @@ function CompositeCanvasInner() {
   }
 
   function onConnect(connection: Connection) {
-    if (!canEdit || !isConnectionAllowed(editingGraph, connection)) return;
+    if (!canEdit || !isConnectionAllowed(leafDefinitions, editingGraph, connection)) return;
     const fromNodeId = Number(connection.source);
     const toNodeId = Number(connection.target);
     const fromPort = connection.sourceHandle!.replace(/^out-/, "");
@@ -332,7 +339,7 @@ function CompositeCanvasInner() {
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
-              isValidConnection={(c) => canEdit && isConnectionAllowed(editingGraph, c)}
+              isValidConnection={(c) => canEdit && isConnectionAllowed(leafDefinitions, editingGraph, c)}
               nodesDraggable={canEdit}
               nodesConnectable={canEdit}
               fitView

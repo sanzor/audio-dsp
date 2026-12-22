@@ -124,13 +124,12 @@ impl MultipartAudioParserService {
     }
 
     fn bytes_to_f32(bytes: Vec<u8>) -> Vec<f32> {
-        use std::convert::TryInto;
-        let mut out = Vec::with_capacity(bytes.len() / 4);
-        for chunk in bytes.chunks_exact(4) {
-            let arr: [u8; 4] = chunk.try_into().unwrap();
-            out.push(f32::from_le_bytes(arr));
-        }
-        out
+        // `chunks_exact(4)` only yields 4-byte chunks; a trailing partial
+        // sample is dropped.
+        bytes
+            .chunks_exact(4)
+            .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+            .collect()
     }
 
     fn channel_count(channels: Channels) -> usize {

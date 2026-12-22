@@ -293,12 +293,14 @@ impl StripeService {
                 e.to_string()
             })?;
 
-        let item_id = sub
+        let item_id = match sub
             .items
             .data
             .first()
-            .map(|i| i.id.to_string())
-            .ok_or_else(|| "subscription has no items".to_string())?;
+            .map(|i| i.id.to_string()) {
+            Some(value) => value,
+            None => return Err("subscription has no items".to_string()),
+        };
 
         let mut params = UpdateSubscription::new();
         params.items = Some(vec![UpdateSubscriptionItems {

@@ -28,7 +28,7 @@ function published(id: number, name: string): TransformDefinition {
 
 describe("draftLeafDefinitions", () => {
   it("parses ports/params of saved primitive drafts with a binary", () => {
-    const defs = draftLeafDefinitions([draft({})]);
+    const defs = draftLeafDefinitions([draft({})], new Set());
     expect(defs.get(1)?.ports.map((p) => p.name)).toEqual(["in"]);
     expect(defs.get(1)?.params[0].default_value).toBe(1);
   });
@@ -38,28 +38,32 @@ describe("draftLeafDefinitions", () => {
       draft({ transform_id: 2, kind: "composite" }),
       draft({ transform_id: 3, has_binary: false }),
       draft({ transform_id: 4, metadata_json: null }),
-    ]);
+    ], new Set());
     expect(defs.size).toBe(0);
+  });
+
+  it("skips published transforms, and everything while that is unknown", () => {
+    const drafts = [draft({ transform_id: 1 }), draft({ transform_id: 2 })];
+    expect([...draftLeafDefinitions(drafts, new Set([1])).keys()]).toEqual([2]);
+    expect(draftLeafDefinitions(drafts, undefined).size).toBe(0);
   });
 });
 
 describe("mergeLeafDefinitions", () => {
-  it("lets the draft win for own ids and keeps others published", () => {
+  it("keeps the published version and adds never-published drafts", () => {
     const merged = mergeLeafDefinitions(
-      new Map([
-        [1, published(1, "old")],
-        [9, published(9, "other")],
-      ]),
-      draftLeafDefinitions([draft({})])
+      new Map([[1, published(1, "released")]]),
+      draftLeafDefinitions([draft({ transform_id: 1 }), draft({ transform_id: 2 })], new Set([1]))
     );
-    expect(merged.get(1)?.ports).toHaveLength(1);
-    expect(merged.get(9)?.name).toBe("other");
+    expect(merged.get(1)?.name).toBe("released");
+    expect(merged.get(1)?.ports).toHaveLength(0);
+    expect(merged.get(2)?.ports).toHaveLength(1);
   });
 });
 
 describe("splitBinarySources", () => {
   it("routes draft leaves to the draft endpoint and the rest to published", () => {
-    const draftDefs = draftLeafDefinitions([draft({ transform_id: 1 })]);
+    const draftDefs = draftLeafDefinitions([draft({ transform_id: 1 })], new Set([2]));
     expect(splitBinarySources([1, 2, 2, 1], draftDefs)).toEqual({ draftIds: [1], publishedIds: [2] });
   });
 });
