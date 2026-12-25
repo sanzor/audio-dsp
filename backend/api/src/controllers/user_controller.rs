@@ -67,7 +67,7 @@ pub async fn create_user(
     payload: web::Json<CreateUserInput>,
     app_state: web::Data<UsersAppData>,
 ) -> HttpResponse {
-    if !perms.has("users:create") {
+    if !perms.permissions.contains("users:create") {
         return HttpResponse::Forbidden().body("missing required permission: users:create");
     }
     info!("create user request received");
@@ -136,7 +136,7 @@ pub async fn update_user(
     payload: web::Json<UpdateUserInput>,
     app_state: web::Data<UsersAppData>,
 ) -> HttpResponse {
-    if !perms.has("users:update") {
+    if !perms.permissions.contains("users:update") {
         return HttpResponse::Forbidden().body("missing required permission: users:update");
     }
     let user_id = path.into_inner().user_id;
@@ -189,7 +189,7 @@ pub async fn delete_user(
     path: web::Path<DeleteUserPath>,
     app_state: web::Data<UsersAppData>,
 ) -> HttpResponse {
-    if !perms.has("users:delete") {
+    if !perms.permissions.contains("users:delete") {
         return HttpResponse::Forbidden().body("missing required permission: users:delete");
     }
     let user_id = path.into_inner().user_id;
@@ -229,7 +229,7 @@ pub async fn get_user(
     path: web::Path<GetUserPath>,
     app_state: web::Data<UsersAppData>,
 ) -> HttpResponse {
-    if !perms.has("users:read") {
+    if !perms.permissions.contains("users:read") {
         return HttpResponse::Forbidden().body("missing required permission: users:read");
     }
     let user_id = path.into_inner().user_id;
@@ -257,7 +257,7 @@ pub async fn get_all_users(
     query: web::Query<UserListQuery>,
     app_state: web::Data<UsersAppData>,
 ) -> HttpResponse {
-    if !perms.has("users:read") {
+    if !perms.permissions.contains("users:read") {
         return HttpResponse::Forbidden().body("missing required permission: users:read");
     }
     let offset = query.index.unwrap_or(0).max(0) as usize;

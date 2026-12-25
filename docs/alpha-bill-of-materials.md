@@ -252,9 +252,13 @@ landed in commit `cf83032`.
       owner-based).
 
 **After alpha (decision 0013 follow-ups)**
-- [ ] Editor authz tidy-up, no behaviour change: typed `WorkspaceScope`,
-      route-level permission checks (GET → view, mutations → edit, explicit
-      owner-only), `Permission` enum mapped from roles.
+- [x] Roles are permission sets (decision 0015, 2026-12-25): handlers
+      check `role.permissions().contains(&WorkspacePermission::…)`; `WorkspaceRole::permissions()`
+      is the only role → permission mapping.
+- [ ] Editor authz tidy-up, no behaviour change: typed `WorkspaceScope`
+      (one extractor instead of `RoleContext` + `WorkspaceContext` + raw
+      `i32`), and route-level permission checks instead of one `if` per
+      handler.
 - [ ] Optional: nest routes under `/workspaces/{ws}/tracks/{track_id}/...`.
 - [ ] Copy gaps: region set → another track (`CopyRegionSetRequest` has no
       destination track); copies across workspaces (view on source, edit

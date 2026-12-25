@@ -4,6 +4,7 @@ use crate::{
 };
 use actix_web::{get, web, HttpResponse};
 use domain::db::TrackId;
+use domain::workspace_permission::WorkspacePermission;
 use mime_guess::from_ext;
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -28,7 +29,7 @@ pub async fn get_stored_track(
     query: web::Query<GetStoredTrackParams>,
     app_state: web::Data<StoredTracksAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = query.into_inner();

@@ -8,12 +8,6 @@ pub struct PermissionsContext {
     pub permissions: HashSet<String>,
 }
 
-impl PermissionsContext {
-    pub fn has(&self, permission: &str) -> bool {
-        self.permissions.contains(permission)
-    }
-}
-
 impl FromRequest for PermissionsContext {
     type Error = actix_web::Error;
     type Future = Ready<Result<Self, Self::Error>>;

@@ -1,6 +1,7 @@
 use actix_web::{delete, patch, post, web, HttpResponse};
 use chrono::{DateTime, Utc};
 use domain::db::{DbRegion, RegionId, RegionSetId, TrackId};
+use domain::workspace_permission::WorkspacePermission;
 use domain::{
     region_set::region_set_subtree::RegionSetSubtree, regions::region_subtree::RegionSubtree,
 };
@@ -88,7 +89,10 @@ pub async fn add_region(
     request: web::Json<AddRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = request.into_inner();
@@ -151,7 +155,10 @@ pub async fn edit_region(
     request: web::Json<EditRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = request.into_inner();
@@ -195,7 +202,10 @@ pub async fn remove_region(
     request: web::Query<DeleteRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = request.into_inner();
@@ -255,7 +265,10 @@ pub async fn copy_region(
     request: web::Query<CopyRegionRequest>,
     app_state: web::Data<RegionsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = request.into_inner();

@@ -1,4 +1,5 @@
 use actix_web::{delete, get, patch, post, web, HttpResponse};
+use domain::workspace_permission::WorkspacePermission;
 use domain::workspace_role::WorkspaceRole;
 use serde::{Deserialize, Serialize};
 use tracing::{error, info};
@@ -33,7 +34,7 @@ pub async fn list_members(
 ) -> HttpResponse {
     let workspace_id = path.into_inner();
 
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("access denied");
     }
 
@@ -90,7 +91,10 @@ pub async fn invite_member(
     if input.email.trim().is_empty() {
         return HttpResponse::BadRequest().body("email required");
     }
-    if !role.is_owner() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::ManageMembers)
+    {
         return HttpResponse::Forbidden().body("owner role required");
     }
 
@@ -129,7 +133,10 @@ pub async fn delete_workspace(
 ) -> HttpResponse {
     let workspace_id = path.into_inner();
 
-    if !role.is_owner() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::DeleteWorkspace)
+    {
         return HttpResponse::Forbidden().body("owner role required");
     }
 
@@ -158,7 +165,10 @@ pub async fn remove_member(
 ) -> HttpResponse {
     let (workspace_id, target_user_id) = path.into_inner();
 
-    if !role.is_owner() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::ManageMembers)
+    {
         return HttpResponse::Forbidden().body("owner role required");
     }
     if target_user_id == jwt.user_id {
@@ -202,7 +212,10 @@ pub async fn change_role(
     let (workspace_id, target_user_id) = path.into_inner();
     let input = payload.into_inner();
 
-    if !role.is_owner() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::ManageMembers)
+    {
         return HttpResponse::Forbidden().body("owner role required");
     }
     if target_user_id == jwt.user_id && input.role != WorkspaceRole::Owner {

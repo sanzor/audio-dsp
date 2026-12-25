@@ -50,7 +50,8 @@ This is the DAW-facing experience. It should optimize for graph clarity, playbac
 
 Access and scope (see `agents/decisions/0013-access-models-and-editor-scope.md`):
 
-- the **workspace** is the sharing boundary: per-workspace roles (`owner`/`editor`/`viewer`, admin → `SuperAdmin`) resolved by `MembershipMiddleware`; a workspace holds several tracks
+- the **workspace** is the sharing boundary: per-workspace roles (`owner`/`editor`/`viewer`, admin → `SuperAdmin`) resolved by `MembershipMiddleware` from the path's `{workspace_id}`; a workspace holds several tracks
+- a role is only a named set of permissions (`WorkspaceRole::permissions()`); handlers check `role.permissions().contains(&WorkspacePermission::…)`, never a role (decision 0015)
 - the **track** owns its region sets, regions, and graphs: they belong to exactly one track and are never shared by reference; child queries reach the workspace through `tracks`
 - reuse is always by **copy-paste at every level** (track, region set, region, graph), never shared references: the editor's job is to save producers clicks and logistics
 - this access model is independent of the Creator's (transform owner + grants); the only link is that graphs reference transforms the caller can use (currently all published transforms)

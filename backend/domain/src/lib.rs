@@ -10,6 +10,7 @@ pub mod tracks;
 pub mod update_source_info_params;
 pub mod update_track_info_params;
 pub mod user;
+pub mod workspace_permission;
 pub mod workspace_role;
 
 // Flat re-exports for actors crate compatibility
