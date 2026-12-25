@@ -6,8 +6,85 @@ Living plan (started 2026-12-25). Updated as work lands; items move from
 
 Scope rule (decision 0016): the Creator's unit of work is the **draft**
 (one author), the Editor's is the **track** (region sets × regions ×
-graphs) inside a **workspace** that several users share. Sources are out
-of scope until a feature needs them.
+graphs) inside a **workspace** that several users share. Sources are
+Creator test inputs owned by the user (decision 0017).
+
+## MVP — the two core flows (current focus, 2026-12-25)
+
+Nothing below matters until one person can do both flows end to end.
+
+**Creator** — a playground (decision 0017): drag your drafts and published
+transforms onto the canvas, wire a graph, pick a source, run it; save a
+graph that verifies as a composite transform.
+- [x] Canvas with MY DRAFTS + STORE palette, wiring, validate-graph,
+      Try it, publish gate; covered by `e2e/creator-publish-to-editor.spec.ts`.
+- [x] Try it inputs: test tone, uploaded source, live microphone.
+- [ ] Sources owned by the user, not a workspace: `/sources/*` is
+      workspace-scoped by header today, so Try it with a file 400s when no
+      workspace is active.
+- [x] Playground = a draft: the create modal picks primitive or composite,
+      then Create (already works; decision 0018). No scratch canvas.
+- [ ] Verify-on-save covers what "like a compile" needs: inputs/outputs
+      present and port types match (check what validate-graph already
+      enforces).
+- [ ] Walk it by hand and list what is still rough or missing.
+- [ ] Later: record yourself into a source.
+
+**Editor** — the producer's flow:
+- [ ] Upload audio → a track in the workspace (many per workspace).
+      Exists: `tracks/add-track-multi`. Model already split: `tracks` is
+      the container + metadata (region sets hang off it), `track_storage`
+      holds its audio 1:1 (inline bytes now; `uri` ready for object
+      storage). No rename needed.
+- [ ] Region sets, regions, graphs on it. Endpoints and UI exist; not yet
+      verified end to end.
+- [ ] Play it to test, over the audio. Worklet runtime exists; not yet
+      verified end to end.
+- [ ] Save the whole thing non-destructively (graph `save-state` exists;
+      the whole arrangement's save is unverified).
+- [ ] Apply destructively, whenever the user chooses: render the graphs
+      over the track's audio and write the result to `track_storage`.
+      Missing. Overwrites the stored audio, no undo (decision 0018).
+
+### Walk-through findings (qa-agent, 2026-12-25)
+
+Neither flow works end to end yet. Evidence (screenshots, worklet logs):
+`/tmp/claude-1000/s/293103819131/scratchpad/walk/` (scratch, not kept).
+
+Editor:
+- [ ] E1 Save and Compile always crash: the click event reaches
+      `handleSave`/`compileNow` as the nodes override (`canvas-panel.tsx`
+      → `canvas-toolbar.tsx`). Nothing built in the UI can be saved.
+- [ ] E2 Unsaved canvas wiped on the first drop of a not-yet-loaded
+      transform and on opening node details (reset effect depends on
+      `summaries`); Apply then saves the wiped graph.
+- [ ] E3 Published composites don't run and mute output: no composite
+      expansion, `/transforms/binaries` gives empty bytes for them.
+- [ ] E4 Only the selected region's graph plays; playing the track or a
+      region set plays dry. No per-region scheduling over the track.
+- [ ] E5 Copy-paste gaps: no track paste; region / region-set copies drop
+      graphs; pasting a region into its own set overlaps exactly; a second
+      graph on a region is a raw 500 (`graphs_region_id_key`).
+- [ ] E6 Small: region slider max 100 s on a 10 s track; region set modal
+      titled "Create New Track".
+
+Creator:
+- [ ] C1 Primitive Try it sends no params (`buildPrimitivePlaybackGraph([])`)
+      so a transform with params traps (`unreachable`); a late error
+      subscription hides it behind ENGINE: PLAYING. The E2E only checks
+      that label.
+- [ ] C2 No Play button with INPUT = Tone, the default (`playback-stripe.tsx`).
+- [ ] C3 Composite Try it ignores Input/Output wiring; any leaf with no
+      downstream leaf is also sent to output.
+- [ ] C4 Composite node params aren't saved (graph schema has no params;
+      composite publish writes empty params).
+- [ ] C5 Sources need a workspace (400 without one) — decision 0017.
+- [ ] C6 Validation passes cycles, self-loops, dangling leaves, duplicate
+      node ids. Decide: are cycles intended feedback (the compiler has
+      feedback buffers)? Save also accepts invalid graphs; only publish
+      rejects them.
+- [ ] C7 Small: MY DRAFTS palette entries squash when the list is long;
+      time readout lags.
 
 ## Group 1 — finish the alpha
 
@@ -20,19 +97,28 @@ of scope until a feature needs them.
       final output hard-clamped to ±1.0. Not yet checked by ear.
 - [ ] Follow-up, not blocking: Rust toolchain bump (1.90 → current) to
       take wasmtime 52 / sqlx 0.9.
-- [x] ~~Creator Try It with real sources~~ — dropped 2026-12-25 (0016).
+- [x] ~~Creator Try It with real sources~~ — dropped 2026-12-25 (0016),
+      back in the MVP as user-owned sources (0017).
 
 ## Group 2 — before a stranger can sign up
 
-- [ ] Real email provider behind `EmailSender` (verification, invites).
-- [ ] An admin path: a way to mark an account admin (login always issues
-      `is_admin = false`).
-- [ ] Password reset.
 - [ ] One deployed environment: host, managed Postgres, TLS, backups.
 - [ ] S10/S11: CSRF / websocket origin, no weak secret defaults.
+- [ ] Password reset (needs the SMTP sender below to deliver the link).
+- [ ] SMTP sender, when the first outside user needs email: one generic
+      `lettre` implementation of the `EmailSender` trait, configured by
+      `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS`/`EMAIL_FROM`; unset keeps
+      `MockEmailSender`. No paid provider: works with free tiers (Brevo,
+      Resend), a Gmail app password, or Mailpit locally. Not blocking:
+      login never checks `is_verified`, so until then users are invited by
+      hand and marked verified in the database.
 
 ## Group 3 — money
 
+- [ ] Admin path: login copies `users.is_admin` into the token (it always
+      issues `false` today); set the flag by hand in SQL. Needed once
+      products/tiers are edited through the API or an admin screen exists;
+      until then, do admin work in SQL.
 - [ ] Mount the Stripe webhook (code exists in `stripe/`, not routed).
 - [ ] Enforce tier limits (`tier_configs` is stored, never read).
 - [ ] Transform versioning, then leases (purchased/expiring grants).
@@ -54,3 +140,9 @@ of scope until a feature needs them.
 
 - 2026-12-25: plan written; Section 1 security (S1/S2/S3/S9) already done.
 - 2026-12-25: group 1 done (B2, F2). Next: group 2.
+- 2026-12-25: email is no longer a group 2 blocker (no paid provider;
+  generic SMTP behind the existing trait, when needed).
+- 2026-12-25: MVP flows put first; admin path moved to group 3.
+- 2026-12-25: Creator = playground, sources back as user-owned test inputs (0017).
+- 2026-12-25: playground is a draft picked at creation; apply overwrites (0018).
+- 2026-12-25: browser walk-through: neither flow works end to end; E1–E6, C1–C7 logged.

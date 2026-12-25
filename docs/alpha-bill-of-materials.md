@@ -251,7 +251,8 @@ landed in commit `cf83032`.
       is now covered (`workspace_access::*`); the child queries' own
       `tracks.workspace_id` joins are not.
 - [x] ~~Creator "Try it" with a real source 400s when no workspace is
-      active.~~ Dropped 2026-12-25: sources are out of scope (decision 0016).
+      active.~~ Dropped 2026-12-25 (0016), then back as user-owned Creator sources (0017;
+      tracked in `docs/saas-roadmap.md` MVP).
 
 **After alpha (decision 0013 follow-ups)**
 - [x] Roles are permission sets (decision 0015, 2026-12-25): handlers
