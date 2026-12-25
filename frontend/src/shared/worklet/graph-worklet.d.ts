@@ -8,6 +8,7 @@ import type { CompiledGraph } from "./compiledGraph";
 
 export const BLOCK_SIZE: number;
 export const CHANNEL_COUNT: number;
+export const OUTPUT_CEILING: number;
 
 // A node whose WASM module failed to load. The node outputs silence; `nodeIndex`
 // is its position in CompiledGraph.executionOrder. Reported on GRAPH_READY.
@@ -64,3 +65,5 @@ export function createLane(
 ): Lane;
 export function addInto(target: Float32Array, source: Float32Array): void;
 export const callWasm: CallWasm;
+export function finiteOrZero(sample: number): number;
+export function limitInto(target: Float32Array, source: Float32Array): void;

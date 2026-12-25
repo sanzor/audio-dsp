@@ -211,6 +211,21 @@ integration:
 db-tests:
   cd backend && cargo test -p api --test db -- --ignored
 
+# Known vulnerabilities in Rust dependencies. Each ignore is unreachable here;
+# re-check the reason whenever the dependency changes:
+#   RUSTSEC-2023-0071 rsa, RUSTSEC-2026-0387 crypto-bigint,
+#   RUSTSEC-2026-0620 curve25519-dalek: pulled by jsonwebtoken's rust_crypto
+#     backend for RSA/EC/EdDSA keys; tokens are HS256 only (token_utils.rs).
+#   RUSTSEC-2026-0459 libsqlite3-sys: in Cargo.lock via sqlx's optional
+#     sqlite driver, never compiled (Postgres only).
+#   RUSTSEC-2026-0594 cookie 0.16 (actix-web): affects private cookie jars in
+#     forking processes; no private/signed jars are used.
+[group('check')]
+audit:
+  cd backend && cargo audit \
+    --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 \
+    --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0594
+
 [group('check')]
 images:
   docker build -f backend/api/Dockerfile -t audio-dsp-api:local .
@@ -220,4 +235,4 @@ images:
 quality-fast: frontend-check backend-check
 
 [group('check')]
-quality: quality-fast integration db-tests images
+quality: quality-fast audit integration db-tests images

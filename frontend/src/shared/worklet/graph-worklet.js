@@ -65,6 +65,15 @@
  * passes dry audio through, and posts RUNTIME_ERROR once — instead of letting
  * the exception escape process(), which would kill the processor for good.
  *
+ * Output safety: every sample a node produces is scrubbed as it is copied out
+ * of WASM memory (NaN/±Inf -> 0), so a non-finite value never reaches a
+ * downstream port, a sidechain or the feedback history. The graph's final
+ * output is scrubbed again (summing can overflow to Inf) and hard-clamped to
+ * ±OUTPUT_CEILING; samples within the ceiling are unchanged. Node-to-node
+ * signals are not clamped. The dry paths (bypass / retired graph) pass the
+ * input through untouched. A transform whose *internal* state already holds
+ * NaN can't be repaired from here: it stays silent until the next SET_GRAPH.
+ *
  * NOTE: new Function() is used for code generation. Ensure your CSP allows
  * 'unsafe-eval' in the worker-src / script-src directives.
  */
@@ -77,6 +86,28 @@ export const CHANNEL_COUNT = 2;
 // Report CPU load every N quanta rather than every quantum (~370/sec at 48kHz)
 // to avoid flooding the message port.
 const CPU_REPORT_INTERVAL_QUANTA = 20;
+// Hard ceiling on the graph's audible output (linear full scale, 0 dBFS).
+export const OUTPUT_CEILING = 1;
+
+// ─── Output safety ────────────────────────────────────────────────────────────
+// Defined here rather than imported: the worklet is loaded via
+// `new URL(..., import.meta.url)`, so Vite ships this file as a raw asset and
+// would not bundle a relative import.
+
+export function finiteOrZero(sample) {
+  return Number.isFinite(sample) ? sample : 0;
+}
+
+// Writes the audible version of `source` into `target`: non-finite samples
+// become 0, the rest are clamped to ±OUTPUT_CEILING.
+export function limitInto(target, source) {
+  for (let i = 0; i < BLOCK_SIZE; i++) {
+    const sample = finiteOrZero(source[i]);
+    target[i] = sample > OUTPUT_CEILING ? OUTPUT_CEILING
+      : sample < -OUTPUT_CEILING ? -OUTPUT_CEILING
+      : sample;
+  }
+}
 
 // ─── WorkletMessageDispatcher ─────────────────────────────────────────────────
 // Routes raw port messages to typed handler methods.
@@ -216,7 +247,8 @@ function f32Index(ptr) {
 }
 
 // Copies `ports` and `params` into the instance's memory, runs process(),
-// and copies exactly BLOCK_SIZE samples of the result into `out`. A node
+// and copies exactly BLOCK_SIZE samples of the result into `out`, replacing
+// non-finite ones with 0 before anything can consume them. A node
 // whose module failed to load (instance === null) outputs silence.
 export function callWasm(instance, params, ports, out) {
   if (!instance) {
@@ -246,7 +278,7 @@ export function callWasm(instance, params, ports, out) {
   // outPtr's bytes — copy the output out now, synchronously.
   heap = heapFor(instance);
   const outBase = f32Index(outPtr);
-  for (let s = 0; s < BLOCK_SIZE; s++) out[s] = heap[outBase + s];
+  for (let s = 0; s < BLOCK_SIZE; s++) out[s] = finiteOrZero(heap[outBase + s]);
 }
 
 // ─── GraphWorklet ─────────────────────────────────────────────────────────────
@@ -422,7 +454,7 @@ class GraphWorklet extends AudioWorkletProcessor {
         const result = graph.transformFn(
           input?.[c] ?? SILENCE, graph.lanes[c], graph.params, callWasm, addInto,
         );
-        output[c].set(result);
+        limitInto(output[c], result);
       }
     } catch (err) {
       this._retireGraph(graph.lanes[c], graph.transformIds, err);

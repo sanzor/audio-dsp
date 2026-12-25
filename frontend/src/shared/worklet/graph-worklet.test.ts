@@ -147,7 +147,7 @@ describe("GraphWorklet stereo processing", () => {
 
   it("gives each channel its own instance so stateful transforms don't interleave L/R state", async () => {
     // Counts process() calls on its own instance and outputs that count.
-    const created = stubWasm({ 1: (_inputs, _params, state) => block(++state.n) });
+    const created = stubWasm({ 1: (_inputs, _params, state) => block(++state.n / 10) });
     const p = await loadedProcessor(
       { executionOrder: [node(1, [[{ kind: "raw" }]])], bufferCount: 0, feedbackBufferIndices: [] },
       { 1: binaryFor(1) },
@@ -158,9 +158,9 @@ describe("GraphWorklet stereo processing", () => {
     p.process([[block(0), block(0)]], out);
 
     expect(created).toHaveLength(2);
-    // With one shared instance this would read 3 and 4.
-    expect(out[0][0][0]).toBe(2);
-    expect(out[0][1][0]).toBe(2);
+    // With one shared instance this would read 0.3 and 0.4.
+    expect(out[0][0][0]).toBeCloseTo(0.2);
+    expect(out[0][1][0]).toBeCloseTo(0.2);
   });
 
   it("treats a disconnected input as silence instead of throwing", async () => {
@@ -323,12 +323,12 @@ describe("GraphWorklet real-time safety", () => {
     );
 
     const out = stereoOut();
-    p.process([[block(1), block(1)]], out);
-    expect(out[0][0][0]).toBe(1); // no feedback yet
-    p.process([[block(1), block(1)]], out);
-    expect(out[0][0][0]).toBe(2); // 1 + previous 1
-    p.process([[block(1), block(1)]], out);
-    expect(out[0][0][0]).toBe(3);
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0.25); // no feedback yet
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0.5); // 0.25 + previous 0.25
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0.75);
   });
 
   it("keeps separate ports separate (program and sidechain are not mixed)", async () => {
@@ -562,5 +562,99 @@ describe("GraphWorklet reload and param updates", () => {
     p.process([[block(0.1), block(0.3)]], out);
     expect(out[0][0][0]).toBeCloseTo(0.1);
     expect(posted(p, "GRAPH_READY").some((m) => m.loadId === 2)).toBe(false);
+  });
+});
+
+// ─── Output safety ───────────────────────────────────────────────────────────
+
+describe("GraphWorklet output safety", () => {
+  it("limitInto zeroes non-finite samples, clamps over-range ones and leaves the rest bit-identical", async () => {
+    const { limitInto, finiteOrZero } = await import("./graph-worklet.js");
+    const source = block(0);
+    source.set([NaN, Infinity, -Infinity, 1.5, -40, 1, -1, 0.1, -0.999999, 1e-45]);
+    const target = block(0.5);
+
+    limitInto(target, source);
+
+    expect(Array.from(target.slice(0, 7))).toEqual([0, 0, 0, 1, -1, 1, -1]);
+    expect(new Uint32Array(target.buffer, 28, 3)).toEqual(new Uint32Array(source.buffer, 28, 3));
+    expect([NaN, Infinity, -Infinity, 3].map(finiteOrZero)).toEqual([0, 0, 0, 3]);
+  });
+
+  it("zeroes a transform's non-finite output and clamps its over-range output", async () => {
+    stubWasm({ 1: () => block((i) => [NaN, Infinity, -Infinity, 8, -8, 0.25][i] ?? 0) });
+    const p = await loadedProcessor(singleNodeGraph(1), { 1: binaryFor(1) });
+
+    const out = stereoOut();
+    p.process([[block(0), block(0)]], out);
+
+    for (const channel of out[0]) {
+      expect(Array.from(channel.slice(0, 6))).toEqual([0, 0, 0, 1, -1, 0.25]);
+    }
+  });
+
+  it("does not clamp node-to-node signals, only the final output", async () => {
+    stubWasm({ 1: gain(8), 2: gain(0.125) });
+    const p = await loadedProcessor(
+      {
+        executionOrder: [
+          node(1, [[{ kind: "raw" }]], { outputBufferIndex: 0, writesToOutput: false }),
+          node(2, [[{ kind: "buffer", bufferIndex: 0 }]]),
+        ],
+        bufferCount: 1,
+        feedbackBufferIndices: [],
+      },
+      { 1: binaryFor(1), 2: binaryFor(2) },
+    );
+
+    const out = stereoOut();
+    p.process([[block(0.5), block(0.5)]], out);
+
+    expect(out[0][0][0]).toBe(0.5); // 4.0 between the nodes survived
+  });
+
+  it("zeroes a final sum that overflows to Infinity", async () => {
+    stubWasm({ 1: () => block(3e38), 2: () => block(3e38) });
+    const p = await loadedProcessor(
+      {
+        executionOrder: [node(1, [[{ kind: "raw" }]]), node(2, [[{ kind: "raw" }]])],
+        bufferCount: 0,
+        feedbackBufferIndices: [],
+      },
+      { 1: binaryFor(1), 2: binaryFor(2) },
+    );
+
+    const out = stereoOut();
+    p.process([[block(0), block(0)]], out);
+
+    expect(out[0][0][0]).toBe(0);
+  });
+
+  it("does not carry a NaN through a feedback edge into the next quantum", async () => {
+    // node 1: identity over raw + feedback(node 2). node 2: identity, except
+    // it emits NaN on its first quantum only.
+    stubWasm({
+      1: gain(1),
+      2: (inputs, _params, state) => (state.n++ === 0 ? block(NaN) : inputs[0]),
+    });
+    const p = await loadedProcessor(
+      {
+        executionOrder: [
+          node(1, [[{ kind: "raw" }, { kind: "feedback", bufferIndex: 1 }]], { outputBufferIndex: 0, writesToOutput: false }),
+          node(2, [[{ kind: "buffer", bufferIndex: 0 }]], { outputBufferIndex: 1, writesToOutput: true }),
+        ],
+        bufferCount: 2,
+        feedbackBufferIndices: [1],
+      },
+      { 1: binaryFor(1), 2: binaryFor(2) },
+    );
+
+    const out = stereoOut();
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0);
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0.25); // feedback contributed 0, not NaN
+    p.process([[block(0.25), block(0.25)]], out);
+    expect(out[0][0][0]).toBe(0.5);
   });
 });

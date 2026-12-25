@@ -62,11 +62,16 @@ Security holes a single malicious or careless user can trip over immediately:
 - [x] **S9 — Viewers can upload tracks.** Fixed 2026-12-25: `can_edit()`
       restored on `add-track-multi` (403 documented). Covered by
       `workspace_access::viewer_cannot_upload_tracks`.
-- [ ] **F2 — No NaN/Inf/overload protection in the audio worklet.** A
-      feedback loop or a buggy transform drives output to full scale or
-      latches NaN with nothing to stop it. This is a "blew out someone's
-      speakers/headphones" bug, not a polish item.
-      (`frontend/src/shared/worklet/graph-worklet.js`)
+- [x] **F2 — No NaN/Inf/overload protection in the audio worklet.** Fixed
+      2026-12-25 (`frontend/src/shared/worklet/graph-worklet.js`): every
+      node's output is scrubbed (NaN/±Inf → 0) as it leaves WASM memory, so
+      nothing non-finite reaches downstream ports, sidechains or feedback;
+      the final output is scrubbed again and hard-clamped to ±1.0 (0 dBFS;
+      in-range samples are bit-identical, overload clips). Applies to the
+      Creator's Try it too (shared worklet). Limits: NaN already inside a
+      transform's own WASM state silences that node until the graph reloads;
+      source audio isn't scrubbed before transforms. Unit-tested; not
+      checked by ear. Invariant added to `agents/invariants.md`.
 - [x] ~~Merge or re-land `infra/ci-pipeline-and-fixes`.~~ Dropped
       2026-12-19. D3/D6 are covered by this branch's `just`-driven CI
       (fmt, clippy `-D warnings`, tests, Postgres-backed `just db-tests`,
@@ -82,15 +87,16 @@ Security holes a single malicious or careless user can trip over immediately:
       `debian:bookworm-slim` runtime → `GLIBC_2.39 not found` at start —
       builder pinned to `rust:slim-bookworm`. Verified: image builds, boots,
       applies all 29 migrations to a fresh DB and serves.
-- [ ] **B2 — Known-vulnerable dependencies, worst in the sandbox.**
-      `cargo audit`: 98 advisories, 52 after `cargo update`. 38 are in
-      `wasmtime`, which runs creator-submitted wasm during Save
-      (`wasm_parser.rs`) — the server-side sandbox boundary. Upgrade
-      wasmtime to a patched major (≥36.0.25 LTS or current), then
-      sqlx 0.7 → 0.8 (pulls patched rustls/webpki), then add `cargo audit`
-      to CI with a reasoned ignore list for the unfixable ones (async-std,
-      chrono, fxhash, paste, pin-utils, rustls-pemfile, rsa via
-      jsonwebtoken).
+- [x] **B2 — Known-vulnerable dependencies.** Fixed 2026-12-25: 52 → 0
+      reachable. wasmtime 30 → 36.0.25 (LTS; 52.x needs Rust 1.98, the
+      toolchain is pinned at 1.90) cleared all 38 sandbox advisories;
+      sqlx 0.7 → 0.8.6 (0.9 needs Rust 1.94) cleared sqlx/rustls/webpki;
+      actix-web without its `http2` feature drops vulnerable `h2` 0.3 (the
+      server speaks HTTP/1.1); unused `actix-session` removed. `just audit`
+      runs in CI with five ignores, each unreachable and explained in the
+      `justfile` (jsonwebtoken's RSA/EC backends — tokens are HS256;
+      lockfile-only sqlite; cookie private jars unused). Four "unmaintained"
+      warnings remain (async-std, chrono, fxhash, pin-utils).
 
 ## 2. Required for a real alpha (not just "not actively dangerous") — DONE
 
@@ -244,12 +250,8 @@ landed in commit `cf83032`.
       (tracks/regions/region sets/graphs). The membership boundary itself
       is now covered (`workspace_access::*`); the child queries' own
       `tracks.workspace_id` joins are not.
-- [ ] Creator "Try it" with a real source 400s when no workspace is active:
-      `/sources/get-audio` is workspace-scoped by `X-Project-Id`, and the
-      Creator can run with no active project (seen in the 2026-12-25 E2E
-      run's backend log). Decide whether sources belong to a workspace or
-      to the user in the Creator (decision 0013 says Creator is
-      owner-based).
+- [x] ~~Creator "Try it" with a real source 400s when no workspace is
+      active.~~ Dropped 2026-12-25: sources are out of scope (decision 0016).
 
 **After alpha (decision 0013 follow-ups)**
 - [x] Roles are permission sets (decision 0015, 2026-12-25): handlers
@@ -280,9 +282,10 @@ landed in commit `cf83032`.
 
 ## Suggested sequencing
 
+The order beyond alpha lives in `docs/saas-roadmap.md`.
+
 1. ~~Section 1 security: S1, S2, S3, S9~~ — done 2026-12-22/25.
-2. B2: wasmtime upgrade, sqlx 0.8, then `cargo audit` in CI.
-3. F2 audio safety.
-4. Section 5 "before alpha" leftovers. Section 2 is done (see above).
-5. Re-run `docs/audit-verification-2026-12.md`'s checks, update it, and only
+2. ~~B2~~ and ~~F2~~ — done 2026-12-25.
+3. Section 5 "before alpha" leftovers. Section 2 is done (see above).
+4. Re-run `docs/audit-verification-2026-12.md`'s checks, update it, and only
    then consider cutting an alpha.
