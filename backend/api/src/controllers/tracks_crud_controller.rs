@@ -8,6 +8,7 @@ use actix_web::{
     web::{self},
     HttpResponse,
 };
+use domain::workspace_permission::WorkspacePermission;
 use domain::{raw_track::RawTrack, update_track_info_params::UpdateTrackInfoParams};
 
 use serde::{Deserialize, Serialize};
@@ -55,7 +56,10 @@ pub async fn add_track(
     path: web::Json<serde_json::Value>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request: AddTrackParams = match serde_json::from_value(path.into_inner()) {
@@ -101,7 +105,10 @@ pub async fn add_track_multi(
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
     info!("add-track-multi request received");
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         warn!("add-track-multi rejected: role cannot edit");
         return HttpResponse::Forbidden().body("Forbidden");
     }
@@ -159,7 +166,10 @@ pub async fn copy_track(
     request_raw: web::Json<CopyTrackParams>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = request_raw.into_inner();
@@ -196,7 +206,10 @@ pub async fn update_track_info(
     path: web::Json<UpdateTrackParams>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = path.into_inner();
@@ -238,7 +251,10 @@ pub async fn remove_track(
     path: web::Query<RemoveTrackParams>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = path.into_inner();
@@ -274,7 +290,7 @@ pub async fn get_meta(
     query: web::Query<GetTrackParams>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = query.into_inner();
@@ -303,7 +319,7 @@ pub async fn get_tracks(
     workspace: WorkspaceContext,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     match app_state
@@ -338,7 +354,7 @@ pub async fn get_track_info(
     query: web::Json<GetTrackInfoParams>,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = query.into_inner();

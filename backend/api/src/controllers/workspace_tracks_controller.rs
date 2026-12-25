@@ -1,4 +1,5 @@
 use actix_web::{get, web, HttpResponse};
+use domain::workspace_permission::WorkspacePermission;
 use tracing::{error, info};
 
 use crate::{
@@ -17,7 +18,7 @@ pub async fn get_workspace_tracks(
 ) -> HttpResponse {
     let workspace_id = path.into_inner();
 
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("access denied");
     }
 

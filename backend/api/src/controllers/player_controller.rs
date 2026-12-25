@@ -4,6 +4,7 @@ use actix_web::{
     HttpResponse,
 };
 use domain::db::TrackId;
+use domain::workspace_permission::WorkspacePermission;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -31,7 +32,7 @@ pub async fn get_player_state(
     query: web::Query<GetPlayerStateQuery>,
     app_state: web::Data<PlayerAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let q = query.into_inner();
@@ -64,7 +65,10 @@ pub async fn play(
     body: web::Json<PlayRequest>,
     app_state: web::Data<PlayerAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let req = body.into_inner();
@@ -97,7 +101,10 @@ pub async fn pause(
     body: web::Json<PauseRequest>,
     app_state: web::Data<PlayerAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let req = body.into_inner();
@@ -131,7 +138,10 @@ pub async fn seek(
     body: web::Json<SeekRequest>,
     app_state: web::Data<PlayerAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let req = body.into_inner();
@@ -164,7 +174,10 @@ pub async fn stop(
     body: web::Json<StopRequest>,
     app_state: web::Data<PlayerAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let req = body.into_inner();

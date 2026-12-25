@@ -1,5 +1,6 @@
 use actix_web::{delete, get, patch, post, put, web, HttpResponse};
 use chrono::{DateTime, Utc};
+use domain::workspace_permission::WorkspacePermission;
 use domain::{
     db::{db_graph::DbGraph, GraphId, RegionId},
     graphs::{
@@ -87,7 +88,10 @@ pub async fn create_graph(
     request: web::Json<CreateGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
@@ -132,7 +136,10 @@ pub async fn edit_graph(
     request: web::Json<EditGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
@@ -175,7 +182,7 @@ pub async fn get_graph(
     request: web::Query<GetGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
@@ -211,7 +218,10 @@ pub async fn remove_graph(
     request: web::Query<DeleteGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
@@ -252,7 +262,10 @@ pub async fn copy_graph(
     request: web::Json<CopyGraphRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 
@@ -298,7 +311,10 @@ pub async fn save_graph_state(
     request: web::Json<SaveGraphStateRequest>,
     app_state: web::Data<GraphsAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
 

@@ -8,6 +8,7 @@ use actix_web::{
     web::{self},
     HttpResponse,
 };
+use domain::workspace_permission::WorkspacePermission;
 use domain::{
     db::db_source::SourceId,
     sources::{raw_source::RawSource, source_info::SourceInfo as DomainSourceInfo},
@@ -58,7 +59,10 @@ pub async fn add_source(
     path: web::Json<serde_json::Value>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request: AddSourceParams = match serde_json::from_value(path.into_inner()) {
@@ -101,7 +105,10 @@ pub async fn add_source_multi(
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
     info!("add-source-multi request received");
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let raw_source = match app_state
@@ -150,7 +157,7 @@ pub async fn list_sources(
     workspace: WorkspaceContext,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     match app_state
@@ -186,7 +193,10 @@ pub async fn rename_source(
     path: web::Json<RenameSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = path.into_inner();
@@ -228,7 +238,10 @@ pub async fn delete_source(
     path: web::Query<DeleteSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.can_edit() {
+    if !role
+        .permissions()
+        .contains(&WorkspacePermission::EditContent)
+    {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = path.into_inner();
@@ -269,7 +282,7 @@ pub async fn get_source_audio(
     query: web::Query<GetSourceAudioParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.can_view() {
+    if !role.permissions().contains(&WorkspacePermission::View) {
         return HttpResponse::Forbidden().body("Forbidden");
     }
     let request = query.into_inner();

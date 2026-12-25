@@ -15,7 +15,7 @@ use super::permissions_context::PermissionsContext;
 use crate::middlewares::jwt::jwt_context::JwtContext;
 
 /// Grants `permissions` to super admins only (`JwtContext.is_admin`); every
-/// other caller gets an empty set, so handlers' `perms.has(..)` checks return
+/// other caller gets an empty set, so handlers' `perms.permissions.contains(..)` checks return
 /// 403. Must run after `JwtAuthMiddleware` (wrap it *before* the JWT
 /// middleware in actix's builder order); without a `JwtContext` it answers 401.
 #[derive(Clone)]

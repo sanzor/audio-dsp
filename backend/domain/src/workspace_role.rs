@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use utoipa::ToSchema;
 
+use crate::workspace_permission::WorkspacePermission;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(type_name = "text", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -14,19 +16,17 @@ pub enum WorkspaceRole {
 }
 
 impl WorkspaceRole {
-    pub fn can_view(&self) -> bool {
-        true // middleware already rejected non-members
-    }
-
-    pub fn can_edit(&self) -> bool {
-        matches!(
-            self,
-            WorkspaceRole::SuperAdmin | WorkspaceRole::Owner | WorkspaceRole::Editor
-        )
-    }
-
-    pub fn is_owner(&self) -> bool {
-        matches!(self, WorkspaceRole::SuperAdmin | WorkspaceRole::Owner)
+    /// The permissions this role grants. The only place roles are
+    /// interpreted; handlers check `permissions().contains(..)`.
+    pub fn permissions(&self) -> &'static [WorkspacePermission] {
+        use WorkspacePermission::{DeleteWorkspace, EditContent, ManageMembers, View};
+        match self {
+            WorkspaceRole::SuperAdmin | WorkspaceRole::Owner => {
+                &[View, EditContent, ManageMembers, DeleteWorkspace]
+            }
+            WorkspaceRole::Editor => &[View, EditContent],
+            WorkspaceRole::Viewer => &[View],
+        }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
@@ -49,3 +49,7 @@ impl fmt::Display for WorkspaceRole {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "workspace_role_tests.rs"]
+mod workspace_role_tests;
