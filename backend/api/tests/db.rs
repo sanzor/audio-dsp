@@ -20,3 +20,5 @@ mod grants;
 mod migrations;
 #[path = "db/publishing.rs"]
 mod publishing;
+#[path = "db/workspace_access.rs"]
+mod workspace_access;

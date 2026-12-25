@@ -11,7 +11,7 @@ use actix_web::{
 use domain::{raw_track::RawTrack, update_track_info_params::UpdateTrackInfoParams};
 
 use serde::{Deserialize, Serialize};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use utoipa::{IntoParams, ToSchema};
 
 use domain::{db::TrackId, tracks::track_info::TrackInfo as DomainTrackInfo};
@@ -85,23 +85,26 @@ pub async fn add_track(
         content_type = "multipart/form-data",
         description = "Upload a WAV file in `samples`, or upload raw float32 PCM bytes in `samples` together with `sample_rate` and `channels` (`Mono` or `Stereo`). MP3 bytes are not decoded by this endpoint."
     ),
-    responses((status = 200, description = "Track added (multipart)", body = AddTrackResult)),
+    responses(
+        (status = 200, description = "Track added (multipart)", body = AddTrackResult),
+        (status = 403, description = "Role cannot edit this workspace")
+    ),
     security(
         ("bearerAuth" = [])
     )
 )]
 #[post("/add-track-multi")]
 pub async fn add_track_multi(
-    _role: RoleContext,
+    role: RoleContext,
     workspace: WorkspaceContext,
     payload: Multipart,
     app_state: web::Data<TracksAppData>,
 ) -> HttpResponse {
     info!("add-track-multi request received");
-    // if !role.can_edit() {
-    //     warn!("add-track-multi rejected: role cannot edit");
-    //     return HttpResponse::Forbidden().body("Forbidden");
-    // }
+    if !role.can_edit() {
+        warn!("add-track-multi rejected: role cannot edit");
+        return HttpResponse::Forbidden().body("Forbidden");
+    }
     let raw_track = match app_state
         .multipart_parser
         .try_parse_multipart(payload)

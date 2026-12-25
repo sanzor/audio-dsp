@@ -56,9 +56,11 @@ where
                 }
             };
 
-            // 2. Workspace id comes from a workspace-scoped route (`/{workspace_id}/...`)
-            // whenever one is present. The header fallback keeps routes not yet
-            // migrated to a workspace-scoped path on their existing contract.
+            // 2. Workspace id comes from the path when the route has one, and then
+            // the header is ignored. That only works if this middleware wraps the
+            // scope that declares `{workspace_id}` (or one inside it): a scope's
+            // middleware runs before inner routes are matched. The header is the
+            // contract only for routes without a workspace in their path (/sources).
             let workspace_id = req
                 .match_info()
                 .get("workspace_id")

@@ -562,11 +562,16 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
             )
             .service(
                 web::scope("/v1/workspaces")
-                    .wrap(membership_middleware.clone())
                     .wrap(jwt_middleware.clone())
-                    .configure(controllers::workspace_controller::init)
                     .service(
+                        // Membership wraps this scope, not /v1/workspaces: a scope's
+                        // middleware only sees path params matched by then, so here
+                        // {workspace_id} is known and authorizes the request. Wrapped
+                        // any higher, the role came from the X-Project-Id header and
+                        // the handler acted on the path's workspace (S3).
                         web::scope("/{workspace_id}")
+                            .wrap(membership_middleware.clone())
+                            .configure(controllers::workspace_controller::init)
                             .configure(controllers::workspace_tracks_controller::init)
                             .service(
                                 web::scope("/tracks")
