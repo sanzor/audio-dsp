@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-actix-web="4"
+actix-web = { version = "4", default-features = false, features = ["macros", "compress-brotli", "compress-gzip", "compress-zstd", "cookies", "unicode", "compat"] }
 actix-multipart="0.7.2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -15,7 +15,6 @@ actix="0.13"
 actix-http="3"
 actix-cors="0.7.1"
 actix-ws="0.3.0"
-actix-session = "0.11.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 rstest="0.26.1"
@@ -46,5 +45,5 @@ dotenvy="0.15.7"
 config = { version = "0.14", features = ["json"] }
 once_cell = "1.19"
 argon2 = { version = "0.5", features = ["std"] }
-sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "json", "migrate"] }
-wasmtime = "30"
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "json", "migrate"] }
+wasmtime = "36"
