@@ -46,18 +46,22 @@ Security holes a single malicious or careless user can trip over immediately:
       API is closed to everyone until admin tokens are wired up; nothing in
       the frontend calls it. Covered by `tests/db.rs`
       `auth::users_api_is_super_admin_only`.
-- [ ] **S3 — Cross-workspace privilege escalation.** Membership middleware
-      is on the outer `/v1/workspaces` scope, not the inner
-      `/{workspace_id}` scope, so the role check doesn't bind to the
-      workspace actually being acted on. (re-verified 2026-12-19 by
-      reading: the middleware falls back to the `X-Project-ID` header,
-      while e.g. `remove_member` in `workspace_controller.rs` acts on the
-      path's `workspace_id` — an owner of A can send A in the header and B
-      in the path. Fix: wrap the middleware on the `/{workspace_id}` scope
-      and drop the header fallback; add a `just db-tests` regression.)
-- [ ] **S9 — Viewers can upload tracks.** `can_edit()` check is commented
-      out on `add-track-multi` (re-verified 2026-12-19,
-      `tracks_crud_controller.rs:101`).
+- [x] **S3 — Cross-workspace privilege escalation.** Fixed 2026-12-25.
+      Worse than described: a scope's middleware runs before inner routes
+      are matched, so with `MembershipMiddleware` on `/v1/workspaces` the
+      path's `{workspace_id}` was never visible and *every* workspace route
+      was authorized by the `X-Project-Id` header alone. An owner of A sent
+      A in the header and B in the path and removed B's members (reproduced
+      as a 204 before the fix). Now the middleware wraps the
+      `/{workspace_id}` scope (the workspace routes moved under it, URLs
+      unchanged), so the path authorizes and the header is ignored there.
+      The header is still the contract for `/sources`, whose routes carry no
+      workspace in the path and whose handlers use the same
+      `WorkspaceContext`, so there is no mismatch. Covered by `tests/db.rs`
+      `workspace_access::*`.
+- [x] **S9 — Viewers can upload tracks.** Fixed 2026-12-25: `can_edit()`
+      restored on `add-track-multi` (403 documented). Covered by
+      `workspace_access::viewer_cannot_upload_tracks`.
 - [ ] **F2 — No NaN/Inf/overload protection in the audio worklet.** A
       feedback loop or a buggy transform drives output to full scale or
       latches NaN with nothing to stop it. This is a "blew out someone's
@@ -237,7 +241,15 @@ landed in commit `cf83032`.
 - [ ] Dev DB residue from E2E runs: `e2e-*` transforms accumulate and
       published ones can't be deleted (no cleanup path yet).
 - [ ] DB-backed tests for the Editor's workspace-scoped queries
-      (tracks/regions/region sets/graphs) — still none; pairs with S3.
+      (tracks/regions/region sets/graphs). The membership boundary itself
+      is now covered (`workspace_access::*`); the child queries' own
+      `tracks.workspace_id` joins are not.
+- [ ] Creator "Try it" with a real source 400s when no workspace is active:
+      `/sources/get-audio` is workspace-scoped by `X-Project-Id`, and the
+      Creator can run with no active project (seen in the 2026-12-25 E2E
+      run's backend log). Decide whether sources belong to a workspace or
+      to the user in the Creator (decision 0013 says Creator is
+      owner-based).
 
 **After alpha (decision 0013 follow-ups)**
 - [ ] Editor authz tidy-up, no behaviour change: typed `WorkspaceScope`,
@@ -264,7 +276,7 @@ landed in commit `cf83032`.
 
 ## Suggested sequencing
 
-1. Section 1 security: S1, S2, S3 (+ its DB regression tests), S9.
+1. ~~Section 1 security: S1, S2, S3, S9~~ — done 2026-12-22/25.
 2. B2: wasmtime upgrade, sqlx 0.8, then `cargo audit` in CI.
 3. F2 audio safety.
 4. Section 5 "before alpha" leftovers. Section 2 is done (see above).

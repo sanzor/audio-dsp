@@ -24,7 +24,7 @@ pub struct MemberOutput {
 
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/members", tag = "Workspaces",
     responses((status = 200, body = Vec<MemberOutput>), (status = 403)))]
-#[get("/{workspace_id}/members")]
+#[get("/members")]
 pub async fn list_members(
     jwt: JwtContext,
     role: RoleContext,
@@ -76,7 +76,7 @@ pub struct InviteOutput {
 #[utoipa::path(post, path = "/v1/workspaces/{workspace_id}/invite", tag = "Workspaces",
     request_body = InviteInput,
     responses((status = 200, body = InviteOutput), (status = 403)))]
-#[post("/{workspace_id}/invite")]
+#[post("/invite")]
 pub async fn invite_member(
     jwt: JwtContext,
     role: RoleContext,
@@ -120,7 +120,7 @@ pub async fn invite_member(
 
 #[utoipa::path(delete, path = "/v1/workspaces/{workspace_id}", tag = "Workspaces",
     responses((status = 204), (status = 403), (status = 404)))]
-#[delete("/{workspace_id}")]
+#[delete("")]
 pub async fn delete_workspace(
     jwt: JwtContext,
     role: RoleContext,
@@ -149,7 +149,7 @@ pub async fn delete_workspace(
 
 #[utoipa::path(delete, path = "/v1/workspaces/{workspace_id}/members/{user_id}", tag = "Workspaces",
     responses((status = 204), (status = 403), (status = 404)))]
-#[delete("/{workspace_id}/members/{user_id}")]
+#[delete("/members/{user_id}")]
 pub async fn remove_member(
     jwt: JwtContext,
     role: RoleContext,
@@ -191,7 +191,7 @@ pub struct ChangeRoleInput {
 #[utoipa::path(patch, path = "/v1/workspaces/{workspace_id}/members/{user_id}/role", tag = "Workspaces",
     request_body = ChangeRoleInput,
     responses((status = 200, body = MemberOutput), (status = 403), (status = 404)))]
-#[patch("/{workspace_id}/members/{user_id}/role")]
+#[patch("/members/{user_id}/role")]
 pub async fn change_role(
     jwt: JwtContext,
     role: RoleContext,
@@ -267,7 +267,7 @@ pub struct WorkspaceTransformsResponse {
 /// are editable. The published catalog is served by `/transforms/published`.
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/transforms", tag = "Workspaces",
     responses((status = 200, body = WorkspaceTransformsResponse), (status = 403)))]
-#[get("/{workspace_id}/transforms")]
+#[get("/transforms")]
 pub async fn list_workspace_transforms(
     jwt: JwtContext,
     _role: RoleContext,
@@ -302,7 +302,7 @@ pub async fn list_workspace_transforms(
 /// leaves; unpublished drafts are never resolvable runtime artifacts.
 #[utoipa::path(get, path = "/v1/workspaces/{workspace_id}/transforms/published", tag = "Workspaces",
     responses((status = 200, body = WorkspaceTransformsResponse), (status = 403)))]
-#[get("/{workspace_id}/transforms/published")]
+#[get("/transforms/published")]
 pub async fn list_published_workspace_transforms(
     jwt: JwtContext,
     _role: RoleContext,
