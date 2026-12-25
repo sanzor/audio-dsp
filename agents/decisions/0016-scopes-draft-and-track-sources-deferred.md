@@ -1,6 +1,6 @@
 # 0016: Scope is the draft (Creator) and the track in a workspace (Editor); sources deferred
 
-- **Status:** Accepted
+- **Status:** Accepted; the "Sources: out of scope" bullet is superseded by 0017
 - **Date:** 2026-12-25
 
 ## Context
