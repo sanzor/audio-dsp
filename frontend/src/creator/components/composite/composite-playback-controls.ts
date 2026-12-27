@@ -4,7 +4,7 @@ import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService
 import { splitBinarySources } from "@/creator/domain/leafDefinitions";
 import { useDraftLeafDefinitions, useLeafDefinitions } from "./useLeafDefinitions";
 import { apiGetTransformBinaries } from "@/shared/catalog/TransformService";
-import { process as compileGraphInput, inputPortCountOf, inputPortIndexByName, type GraphInput } from "@/shared/worklet/GraphCompiler";
+import { compileCompositePlaybackGraph } from "@/creator/domain/compositePlaybackGraph";
 
 // ─── Playback: compiles the in-progress graph and runs it through the same
 // playback session single-transform playback uses (CreatorPlaybackStore).
@@ -28,55 +28,20 @@ export function useCompositePlaybackControls(transformId: number) {
     }
     if (!editingGraph || editingGraph.nodes.size === 0) return;
 
-    // Phase 3: disabled nodes and their incident edges are excluded from the
-    // Playback/Play compile — same filtering toGraphDefinition() applies for
-    // Save (see CompositeCanvasStore.ts) — so Play always reflects exactly
-    // what's currently enabled on the canvas. Input/Output boundary nodes are
-    // also excluded here — they're pure wiring placeholders with no
-    // transform_binary, so GraphCompiler (which only knows how to compile
-    // real transform nodes) never sees them; any edge touching one drops out
-    // along with it via the enabledIds filter below.
-    const nodes = [...editingGraph.nodes.values()].filter(
-      (n): n is CanvasLeafNode => n.node_kind === "leaf" && !editingGraph.disabledNodes.has(n.node_id)
-    );
+    // Disabled nodes and their edges are excluded, matching what Save persists
+    // (see CompositeCanvasStore.toGraphDefinition). Input/Output nodes have no
+    // binary but their wiring decides where audio enters and leaves.
+    const enabled = [...editingGraph.nodes.values()].filter((n) => !editingGraph.disabledNodes.has(n.node_id));
+    const nodes = enabled.filter((n): n is CanvasLeafNode => n.node_kind === "leaf");
     if (nodes.length === 0) return;
-    const enabledIds = new Set(nodes.map((n) => n.node_id));
-    const enabledLeafById = new Map(nodes.map((n) => [n.node_id, n]));
+    const enabledIds = new Set(enabled.map((n) => n.node_id));
     const edges = [...editingGraph.edges.values()].filter(
       (e) => enabledIds.has(e.from_node_id) && enabledIds.has(e.to_node_id)
     );
 
     // A leaf still loading has no known version to play yet.
     if (nodes.some((n) => !definitions.has(n.transform_id))) return;
-    const graphInput: GraphInput = {
-      nodes: new Map(
-        nodes.map((n) => {
-          const params = [...(definitions.get(n.transform_id)?.params ?? [])]
-            .sort((a, b) => a.param_order - b.param_order)
-            .reduce<Record<string, number>>((acc, p) => {
-              acc[p.name] = p.default_value;
-              return acc;
-            }, {});
-          return [n.node_id, { id: n.node_id, transformId: n.transform_id, params, inputPortCount: inputPortCountOf(definitions, n.transform_id) }];
-        })
-      ),
-      edges: new Map(
-        edges.map((e, i) => {
-          const toTransformId = enabledLeafById.get(e.to_node_id)?.transform_id;
-          return [
-            i,
-            {
-              id: i,
-              fromNodeId: e.from_node_id,
-              toNodeId: e.to_node_id,
-              toPortIndex: toTransformId != null ? inputPortIndexByName(definitions, toTransformId, e.to_port) : 0,
-            },
-          ];
-        })
-      ),
-    };
-
-    const result = compileGraphInput(graphInput, definitions);
+    const result = compileCompositePlaybackGraph(enabled, edges, definitions);
     if (!result.ok) return;
 
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];

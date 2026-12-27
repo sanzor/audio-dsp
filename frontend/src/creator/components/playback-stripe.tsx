@@ -5,6 +5,7 @@ import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/q
 import { useCompositePlaybackControls } from "./composite/composite-playback-controls";
 import { usePrimitivePlaybackControls } from "./primitive-playback-controls";
 import { PlaybackWaveform } from "./playback-waveform";
+import { canShowPlaybackStripe } from "@/creator/domain/playbackStripe";
 
 // Always-visible bottom playback stripe, sitting between CreatorWorkspace
 // and CreatorStatusBar (see index.tsx). Replaces the waveform popover that
@@ -13,9 +14,9 @@ import { PlaybackWaveform } from "./playback-waveform";
 // code-editor.tsx -- this is now the one place Play/Stop lives for both
 // surfaces.
 //
-// Same visibility gate the old popover used: only rendered in "source" input
-// mode with a source selected (collapses to nothing otherwise, e.g. tone
-// mode). Which engine Play/Stop drives depends on which surface is
+// Hidden only in "source" input mode with no source selected. The waveform
+// (and its transport) renders in source mode only; tone and microphone get
+// their own preview button. Which engine Play/Stop drives depends on which surface is
 // currently open -- composite (useCompositePlaybackControls, the same
 // compile-and-play path composite-canvas.tsx's removed button used) or
 // primitive (usePrimitivePlaybackControls, extracted from code-editor.tsx's
@@ -43,8 +44,7 @@ export function PlaybackStripe() {
   const compositeControls = useCompositePlaybackControls(selectedId ?? -1);
   const primitiveControls = usePrimitivePlaybackControls(selectedId);
 
-  const canShow = playbackInputMode === "microphone" || (playbackInputMode === "source" && playbackSourceId != null);
-  if (!canShow) return null;
+  if (!canShowPlaybackStripe(playbackInputMode, playbackSourceId)) return null;
 
   const isPlaying =
     selectedId != null && playbackTransformId === selectedId && playbackStatus !== "idle" && playbackStatus !== "error";
@@ -63,6 +63,10 @@ export function PlaybackStripe() {
     else if (activeKind === "primitive") primitiveControls.togglePlayback();
   }
 
+  // A crashed transform leaves the session passing the dry input through, so
+  // the preview button must still offer Stop then.
+  const isSessionLive = isPlaying || (playbackStatus === "error" && playbackTransformId === selectedId);
+
   function handleStop() {
     stopPlayback();
   }
@@ -79,15 +83,15 @@ export function PlaybackStripe() {
         onPlay={handlePlay}
         onStop={handleStop}
       />
-      {playbackInputMode === "microphone" && (
+      {playbackInputMode !== "source" && (
         <button
           className="text-[10px] px-3 py-1 rounded ml-3 disabled:opacity-40"
           style={{ border: "1px solid rgba(255,255,255,0.2)" }}
-          disabled={!isPlaying && !canPlay}
+          disabled={!isSessionLive && !canPlay}
           title={!canPlay ? playDisabledTitle : undefined}
-          onClick={isPlaying ? handleStop : handlePlay}
+          onClick={isSessionLive ? handleStop : handlePlay}
         >
-          {isPlaying ? "Stop preview" : "Preview microphone"}
+          {isSessionLive ? "Stop preview" : playbackInputMode === "tone" ? "Preview tone" : "Preview microphone"}
         </button>
       )}
       <div className="flex items-center gap-1 px-3">

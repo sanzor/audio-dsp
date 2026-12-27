@@ -124,6 +124,12 @@ export class CreatorTransformPlayback {
     return { audioCtx, node, sender };
   }
 
+  // Creates the audio context and worklet node without loading anything, so
+  // callers can subscribe (onRuntimeError) before the first graph is sent.
+  async connect(): Promise<void> {
+    await this.ensureConnected();
+  }
+
   // Loads an arbitrary CompiledGraph (a single primitive transform via
   // buildPrimitivePlaybackGraph, or a multi-node composite-in-progress graph
   // compiled by GraphCompiler.process) and connects the worklet node to the

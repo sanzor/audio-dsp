@@ -35,10 +35,38 @@ async function createTransform(page: Page, name: string, kind: "primitive" | "co
   await expect(sidebarRow(page, name)).toBeVisible();
 }
 
-// "Try It": pick a seeded signal source as input, press Play, expect the
-// engine to report PLAYING (and never ERROR). Audio content is not asserted.
+// The status bar's hidden probe carries the measured RMS of the worklet output.
+async function outputRms(page: Page) {
+  return Number(await page.getByTestId("creator-output-level").getAttribute("data-rms"));
+}
+
+// Audio must actually come out, and the transform must not have trapped: a trap
+// leaves the dry input passing through (non-zero) but shows ENGINE: ERROR.
+async function expectAudibleWithoutError(page: Page) {
+  await expect(page.getByText("ENGINE: PLAYING")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => outputRms(page), { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByText("ENGINE: ERROR")).toHaveCount(0);
+  await expect(page.getByText("ENGINE: PLAYING")).toBeVisible();
+}
+
+// "Try It" on the default test tone, then on a seeded signal source.
 async function tryIt(page: Page) {
+  const runtimeErrors: string[] = [];
+  const onConsole = (m: { text(): string }) => {
+    if (m.text().includes("RUNTIME_ERROR")) runtimeErrors.push(m.text());
+  };
+  page.on("console", onConsole);
   const select = page.locator("footer select");
+
+  await select.selectOption("tone");
+  const preview = page.getByRole("button", { name: "Preview tone" });
+  await expect(preview).toBeEnabled({ timeout: 30_000 });
+  await preview.click();
+  await expectAudibleWithoutError(page);
+  await page.getByRole("button", { name: "Stop preview" }).click();
+  await expect(page.getByText("ENGINE: IDLE")).toBeVisible();
+
   const sourceValue = await select
     .locator("option")
     .evaluateAll((opts) => (opts as HTMLOptionElement[]).map((o) => o.value).find((v) => v.startsWith("source:")));
@@ -48,10 +76,12 @@ async function tryIt(page: Page) {
   const play = page.getByRole("button", { name: "Play waveform" });
   await expect(play).toBeEnabled({ timeout: 30_000 });
   await play.click();
-  await expect(page.getByText("ENGINE: PLAYING")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("ENGINE: ERROR")).toHaveCount(0);
+  await expectAudibleWithoutError(page);
   await page.getByRole("button", { name: "Stop waveform playback" }).click();
   await expect(page.getByText("ENGINE: IDLE")).toBeVisible();
+
+  page.off("console", onConsole);
+  expect(runtimeErrors).toEqual([]);
 }
 
 async function dragPaletteItem(page: Page, itemText: string, target: Locator, dx: number, dy: number) {

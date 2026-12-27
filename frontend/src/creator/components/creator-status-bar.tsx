@@ -1,6 +1,13 @@
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { PlaybackInputSelector } from "./playback-input-selector";
 
+// Invisible readout of the measured output level, for E2E assertions. Its own
+// component so the ~20Hz meter updates don't re-render the status bar.
+function OutputLevelProbe() {
+  const rms = useCreatorPlaybackStore((s) => s.outputLevel.rms);
+  return <span hidden data-testid="creator-output-level" data-rms={rms} />;
+}
+
 export function CreatorStatusBar() {
   const status = useCreatorPlaybackStore((s) => s.status);
   const cpuLoadPct = useCreatorPlaybackStore((s) => s.cpuLoadPct);
@@ -27,6 +34,7 @@ export function CreatorStatusBar() {
         <span>LATENCY: {isPlaying && latencyMs != null ? `${latencyMs.toFixed(1)}ms` : "—"}</span>
         <span>CPU: {isPlaying && cpuLoadPct != null ? `${cpuLoadPct.toFixed(0)}%` : "—"}</span>
         <PlaybackInputSelector />
+        <OutputLevelProbe />
       </div>
       <div className="flex items-center gap-4">
         <span>UTF-8</span>

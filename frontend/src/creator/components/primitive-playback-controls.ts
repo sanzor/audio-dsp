@@ -1,5 +1,7 @@
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
+import { primitiveParamKey, seedParamValues } from "@/creator/domain/primitiveParams";
+import { parseTransformMetadata } from "@/shared/catalog/TransformService";
 import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService";
 import { useGetTransformDraft, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { buildPrimitivePlaybackGraph, PRIMITIVE_PLAYBACK_NODE_ID } from "../playback/creatorTransformPlayback";
@@ -34,13 +36,18 @@ export function usePrimitivePlaybackControls(transformId: number | null) {
     }
     if (draft == null || !draft.has_binary) return;
     const wasm = await apiGetPrimitiveDraftBinary(transformId);
-    const graph = buildPrimitivePlaybackGraph([]);
+    // Read after the fetch so a value tweaked meanwhile isn't lost.
+    const { paramValues, paramKey } = useCreatorPlaybackStore.getState();
+    const params = parseTransformMetadata(draft.metadata_json).params;
+    const values = seedParamValues(transformId, params, paramValues, paramKey);
+    const graph = buildPrimitivePlaybackGraph(values);
     await useCreatorPlaybackStore.getState().play(
       transformId,
       draft.source_code ?? String(transformId),
       graph,
       { [PRIMITIVE_PLAYBACK_NODE_ID]: wasm },
-      [],
+      values,
+      primitiveParamKey(transformId, params),
     );
   }
 

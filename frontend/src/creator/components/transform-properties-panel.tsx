@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
+import { primitiveParamKey, sortedByParamOrder } from "@/creator/domain/primitiveParams";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
 import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
@@ -245,6 +246,7 @@ export function TransformPropertiesPanel() {
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);
   const paramValues = useCreatorPlaybackStore((s) => s.paramValues);
   const updateParam = useCreatorPlaybackStore((s) => s.updateParam);
+  const paramKey = useCreatorPlaybackStore((s) => s.paramKey);
   const canEdit = useTransformAccess(selectedId) === "owner";
 
   if (selectedId == null) {
@@ -271,8 +273,9 @@ export function TransformPropertiesPanel() {
   // Sorted by param_order — this index must match the wasm side's
   // positional param index (see CreatorPlaybackStore.paramValues), which is
   // keyed by declaration order, not param_id.
-  const sortedParams = [...(definition?.params ?? [])].sort((a, b) => a.param_order - b.param_order);
-  const liveEnabled = playbackStatus === "playing" && playbackTransformId === selectedId;
+  const sortedParams = sortedByParamOrder(definition?.params ?? []);
+  const valuesMatch = paramKey === primitiveParamKey(selectedId, sortedParams);
+  const liveEnabled = valuesMatch && playbackStatus === "playing" && playbackTransformId === selectedId;
 
   return (
     <aside
@@ -340,7 +343,7 @@ export function TransformPropertiesPanel() {
                   key={param.param_id}
                   param={param}
                   liveEnabled={liveEnabled}
-                  value={liveEnabled && paramValues[index] != null ? paramValues[index] : param.default_value}
+                  value={valuesMatch && paramValues[index] != null ? paramValues[index] : param.default_value}
                   onChange={(value) => updateParam(index, value)}
                 />
               ))}

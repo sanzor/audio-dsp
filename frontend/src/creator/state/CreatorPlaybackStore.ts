@@ -191,6 +191,10 @@ interface CreatorPlaybackState {
   error: string | null;
   bypassed: boolean;
   paramValues: number[];
+  // Which transform/param layout `paramValues` belongs to (primitiveParamKey);
+  // null when the session isn't a primitive's. Both survive stop(), so tweaked
+  // values are used again on the next Play.
+  paramKey: string | null;
   // The exact CompiledGraph currently loaded into the worklet — kept around
   // (not just consumed and discarded at play() time) so composite-canvas.tsx
   // can look up a node's live executionOrder index by node_id on demand, at
@@ -234,7 +238,8 @@ interface CreatorPlaybackState {
     resourceKey: string,
     graph: CompiledGraph,
     binaries: Record<number, Uint8Array>,
-    params: number[]
+    params: number[],
+    paramKey?: string
   ) => Promise<void>;
   stop: () => void;
   setBypass: (bypass: boolean) => void;
@@ -309,6 +314,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   error: null,
   bypassed: false,
   paramValues: [],
+  paramKey: null,
   playbackGraph: null,
   nodeParamValues: new Map(),
   inputLevel: SILENT_LEVEL,
@@ -423,7 +429,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     }
   },
 
-  play: async (transformId, resourceKey, graph, binaries, params) => {
+  play: async (transformId, resourceKey, graph, binaries, params, paramKey) => {
     teardownSession();
     set({
       status: "loading",
@@ -431,6 +437,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
       playbackTransformId: transformId,
       playbackResourceKey: resourceKey,
       paramValues: params,
+      paramKey: paramKey ?? null,
       playbackGraph: graph,
       nodeParamValues: new Map(graph.executionOrder.map((n) => [n.nodeId, [...n.params]])),
       bypassed: false,
@@ -444,6 +451,14 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     });
 
     try {
+      await playback.connect();
+      // Subscribed before the graph is sent: a transform can trap on its very
+      // first block. The worklet keeps running (dry pass-through) after a trap,
+      // so this only surfaces the failure; Stop / Play again reloads the graph.
+      unsubscribeRuntimeError = playback.onRuntimeError(({ error, loadId }) => {
+        if (loadId !== playback.currentLoadId) return; // superseded load
+        set({ status: "error", error: `Transform crashed during playback: ${error}` });
+      });
       await playback.load(graph, binaries);
     } catch (err) {
       set({ status: "error", error: err instanceof Error ? err.message : String(err) });
@@ -478,20 +493,14 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     await attachInputSource(audioCtx, inputAnalyser);
 
     unsubscribeCpuLoad = playback.onCpuLoad((value) => set({ cpuLoadPct: value * 100 }));
-    // The worklet keeps running (dry pass-through) after a trap, so this only
-    // surfaces the failure; Stop / Play again reloads the graph.
-    unsubscribeRuntimeError = playback.onRuntimeError(({ error, loadId }) => {
-      if (loadId !== playback.currentLoadId) return; // superseded load
-      set({ status: "error", error: `Transform crashed during playback: ${error}` });
-    });
-
     // Real, standard Web Audio numbers — not a measurement of the transform's
     // own algorithmic/lookahead latency, which the ABI doesn't expose.
     const latencyMs =
       ((audioCtx.baseLatency ?? 0) + (audioCtx.outputLatency ?? 0)) * 1000 +
       (RENDER_QUANTUM_SIZE / audioCtx.sampleRate) * 1000;
 
-    set({ status: "playing", latencyMs });
+    // A trap reported while the input was attaching must not be overwritten.
+    set(get().status === "error" ? { latencyMs } : { status: "playing", latencyMs });
 
     lastMeterUpdate = 0;
     const tick = (time: number) => {
@@ -531,7 +540,11 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   },
 
   updateParam: (index, value) => {
-    const next = get().paramValues.slice();
+    const current = get().paramValues;
+    // Seeded in full by play(); an out-of-range write would leave holes that
+    // reach the worklet as NaN.
+    if (index < 0 || index >= current.length) return;
+    const next = current.slice();
     next[index] = value;
     // The primitive "Try it" playback graph is always the single-node
     // buildPrimitivePlaybackGraph, always at executionOrder index 0.

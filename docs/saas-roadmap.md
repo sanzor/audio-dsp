@@ -52,10 +52,10 @@ Neither flow works end to end yet. Evidence (screenshots, worklet logs):
 `/tmp/claude-1000/s/293103819131/scratchpad/walk/` (scratch, not kept).
 
 Editor:
-- [x] E1 (fixed 2026-12-27, not yet browser-checked) Save and Compile always crash: the click event reaches
+- [x] E1 (fixed 2026-12-27, browser-checked) Save and Compile always crash: the click event reaches
       `handleSave`/`compileNow` as the nodes override (`canvas-panel.tsx`
       → `canvas-toolbar.tsx`). Nothing built in the UI can be saved.
-- [x] E2 (fixed 2026-12-27, not yet browser-checked) Unsaved canvas wiped on the first drop of a not-yet-loaded
+- [x] E2 (fixed 2026-12-27, browser-checked) Unsaved canvas wiped on the first drop of a not-yet-loaded
       transform and on opening node details (reset effect depends on
       `summaries`); Apply then saves the wiped graph.
 - [ ] E3 Published composites don't run and mute output: no composite
@@ -69,12 +69,12 @@ Editor:
       titled "Create New Track".
 
 Creator:
-- [ ] C1 Primitive Try it sends no params (`buildPrimitivePlaybackGraph([])`)
+- [x] C1 (fixed 2026-12-27, browser-checked) Primitive Try it sends no params (`buildPrimitivePlaybackGraph([])`)
       so a transform with params traps (`unreachable`); a late error
       subscription hides it behind ENGINE: PLAYING. The E2E only checks
       that label.
-- [ ] C2 No Play button with INPUT = Tone, the default (`playback-stripe.tsx`).
-- [ ] C3 Composite Try it ignores Input/Output wiring; any leaf with no
+- [x] C2 (fixed 2026-12-27, browser-checked) No Play button with INPUT = Tone, the default (`playback-stripe.tsx`).
+- [x] C3 (fixed 2026-12-27, browser-checked) Composite Try it ignores Input/Output wiring; any leaf with no
       downstream leaf is also sent to output.
 - [ ] C4 Composite node params aren't saved (graph schema has no params;
       composite publish writes empty params).
@@ -85,6 +85,18 @@ Creator:
       rejects them.
 - [ ] C7 Small: MY DRAFTS palette entries squash when the list is long;
       time readout lags.
+
+Re-walk 2026-12-27: E1, E2, C1–C3 pass; A1–A3, B2–B3 pass; B4 passes
+for a primitive chain on the selected region. E3–E6, C4–C7 still reproduce.
+New, minor:
+- [ ] C8 Param sliders are disabled while stopped (primitive panel and
+      composite Details), so values can't be set before the first Play.
+- [ ] E7 Editor: Play is dry until "Effects On"; Activate alone reads
+      "Effects: bypassed, Playable: no". Apply in node details also saves
+      the graph. After the region ends, Stop is disabled; Compile gives
+      no feedback.
+- [ ] E8 Editor: React warns about mixing `border` and `borderColor`
+      (likely `canvas-toolbar.tsx`).
 
 ## Group 1 — finish the alpha
 
@@ -146,3 +158,4 @@ Creator:
 - 2026-12-25: Creator = playground, sources back as user-owned test inputs (0017).
 - 2026-12-25: playground is a draft picked at creation; apply overwrites (0018).
 - 2026-12-25: browser walk-through: neither flow works end to end; E1–E6, C1–C7 logged.
+- 2026-12-27: E1, E2, C1–C3 fixed and browser-checked; C8, E7, E8 logged.
