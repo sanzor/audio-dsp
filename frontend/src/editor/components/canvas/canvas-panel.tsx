@@ -28,7 +28,6 @@ import { SourceNode } from "./source-node";
 import { SinkNode } from "./sink-node";
 import { TransformNode } from "./transform-node";
 import { hasUnresolvedEdgePorts, isConnectionAllowed, resolveLegacyEdgePorts } from "./canvas-connections";
-import { inHandleId, outHandleId } from "@/editor/audio/pipeline/portHandles";
 import { useActiveGraphId } from "@/editor/api/graphs/useActiveGraphId";
 import { NodeDetailsModal } from "../modals/graph/node-details-modal";
 import { apiGetTransformDefinition } from "@/shared/catalog/TransformService";
@@ -40,6 +39,7 @@ import { SaveCompileStatusOverlay } from "./save-compile-status-overlay";
 import { useCanDropTransform } from "./useCanDropTransform";
 import { RuntimeStatusOverlay } from "./runtime-status-overlay";
 import { useSaveCompileFlow } from "./useSaveCompileFlow";
+import { useResetFromSavedGraph } from "./useResetFromSavedGraph";
 
 
 const NODE_TYPES = { source: SourceNode, sink: SinkNode, transform: TransformNode };
@@ -49,18 +49,6 @@ function defaultParamsForTransform(transform?: TransformDefinition) {
 
   const ordered = [...transform.params].sort((a, b) => a.param_order - b.param_order);
   return Object.fromEntries(ordered.map((param) => [param.name, param.default_value]));
-}
-
-function nextTempIdSeed(graph?: { nodes: Array<{ id: number }>; edges: Array<{ id: number }> }) {
-  if (!graph) return -1;
-
-  const ids = [
-    ...graph.nodes.map((node) => node.id),
-    ...graph.edges.map((edge) => edge.id),
-  ];
-
-  const minId = ids.length > 0 ? Math.min(...ids, -1) : -1;
-  return minId - 1;
 }
 
 // ─── Canvas ───────────────────────────────────────────────────────────────────
@@ -102,43 +90,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     return id;
   }, []);
 
-  useEffect(() => {
-    nextCanvasTempIdRef.current = nextTempIdSeed(graph);
-
-    setNodes(
-      graph?.nodes.map((n) => {
-        const isStructural = n.nodeType === "source" || n.nodeType === "sink";
-        const transformName = n.transformId != null
-          ? (summaries.get(n.transformId)?.name ?? String(n.id))
-          : String(n.id);
-        return {
-          id: String(n.id),
-          type: isStructural ? (n.nodeType as NodeType) : "transform",
-          position: n.position,
-          deletable: !isStructural,
-          draggable: true,
-          data: {
-            label: n.nodeType === "source" ? "Input" : n.nodeType === "sink" ? "Output" : transformName,
-            nodeId: n.id,
-            transformId: n.transformId ?? null,
-            params: n.params ?? {},
-            nodeType: n.nodeType,
-          },
-        };
-      }) ?? []
-    );
-    // Persisted port ids become handle ids. Edges saved before ports existed
-    // have none and are resolved by the effect below once definitions load.
-    setEdges(
-      graph?.edges.map((e) => ({
-        id: String(e.id),
-        source: String(e.fromNodeId),
-        target: String(e.toNodeId),
-        sourceHandle: e.fromPortId != null ? outHandleId(e.fromPortId) : undefined,
-        targetHandle: e.toPortId != null ? inHandleId(e.toPortId) : undefined,
-      })) ?? []
-    );
-  }, [regionId, graphId, graph, setNodes, setEdges, summaries]);
+  useResetFromSavedGraph({ regionId, graphId, graph, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef });
 
   useEffect(() => {
     setEdges((current) => resolveLegacyEdgePorts(nodes, current, definitions));

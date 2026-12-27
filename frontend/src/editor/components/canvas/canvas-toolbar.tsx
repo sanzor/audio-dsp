@@ -130,7 +130,7 @@ export function CanvasToolbar({
       <button
         style={hasGraph ? (graphPlaybackState.compiled ? btnActive : btnBase) : btnDisabled}
         disabled={!hasGraph}
-        onClick={onCompile}
+        onClick={() => onCompile()}
       >
         Compile
       </button>
@@ -141,7 +141,7 @@ export function CanvasToolbar({
       >
         Activate
       </button>
-      <button style={hasGraph && !isSaving ? btnBase : btnDisabled} disabled={!hasGraph || isSaving} onClick={onSave}>
+      <button style={hasGraph && !isSaving ? btnBase : btnDisabled} disabled={!hasGraph || isSaving} onClick={() => onSave()}>
         {isSaving ? "Saving..." : "Save"}
       </button>
       <button style={hasGraph ? btnBase : btnDisabled} disabled={!hasGraph} onClick={onFitView}>

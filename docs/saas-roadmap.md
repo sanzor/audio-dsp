@@ -52,10 +52,10 @@ Neither flow works end to end yet. Evidence (screenshots, worklet logs):
 `/tmp/claude-1000/s/293103819131/scratchpad/walk/` (scratch, not kept).
 
 Editor:
-- [ ] E1 Save and Compile always crash: the click event reaches
+- [x] E1 (fixed 2026-12-27, not yet browser-checked) Save and Compile always crash: the click event reaches
       `handleSave`/`compileNow` as the nodes override (`canvas-panel.tsx`
       → `canvas-toolbar.tsx`). Nothing built in the UI can be saved.
-- [ ] E2 Unsaved canvas wiped on the first drop of a not-yet-loaded
+- [x] E2 (fixed 2026-12-27, not yet browser-checked) Unsaved canvas wiped on the first drop of a not-yet-loaded
       transform and on opening node details (reset effect depends on
       `summaries`); Apply then saves the wiped graph.
 - [ ] E3 Published composites don't run and mute output: no composite
