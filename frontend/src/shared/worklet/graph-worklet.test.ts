@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
 import type { CompiledGraph } from "@/shared/worklet/compiledGraph";
 import type { CompiledNode, NodeInputSource } from "@/shared/worklet/GraphCompiler";
+import type { TimedGraph, Transport } from "@/shared/worklet/graph-worklet";
 
 // Drives the real GraphWorklet processor under plain Node by stubbing the
 // AudioWorkletGlobalScope pieces it touches (AudioWorkletProcessor,
@@ -16,6 +17,8 @@ type Processor = {
   onClearGraph: () => void;
   onSetBypass: (bypass: boolean) => void;
   onUpdateParams: (nodeIndex: number, params: number[]) => void;
+  onSetRegionGraphs: (regionGraphs: TimedGraph[], binaries: Record<number, ArrayBuffer>, loadId?: number) => void;
+  onSetTransport: (transport: Transport) => void;
   process: (inputs: Float32Array[][], outputs: Float32Array[][]) => boolean;
 };
 
@@ -28,6 +31,7 @@ beforeAll(async () => {
   const g = globalThis as Record<string, unknown>;
   g.AudioWorkletProcessor = FakeAudioWorkletProcessor;
   g.sampleRate = 48000;
+  g.currentTime = 0;
   g.registerProcessor = (_name: string, cls: new () => Processor) => {
     ProcessorClass = cls;
   };
@@ -656,5 +660,106 @@ describe("GraphWorklet output safety", () => {
     expect(out[0][0][0]).toBe(0.25); // feedback contributed 0, not NaN
     p.process([[block(0.25), block(0.25)]], out);
     expect(out[0][0][0]).toBe(0.5);
+  });
+});
+
+// ─── Region graphs over time ─────────────────────────────────────────────────
+
+describe("GraphWorklet region graphs", () => {
+  const single = (transformId: number): CompiledGraph => ({
+    executionOrder: [node(transformId, [[{ kind: "raw" }]])], bufferCount: 0, feedbackBufferIndices: [],
+  });
+  const at = (position: number, playing = true): Transport => ({ position, contextTime: 0, rate: 1, playing });
+
+  // gain(2) over [1, 2), gain(3) over [2, 3), gap, gain(4) over [5, 6).
+  async function loadRegions(overrides: Record<number, ProcessFn> = {}) {
+    stubWasm({ 1: gain(2), 2: gain(3), 3: gain(4), ...overrides });
+    const p = new ProcessorClass();
+    p.onSetBypass(false);
+    p.onSetRegionGraphs(
+      [
+        { start: 1, end: 2, graph: single(1) },
+        { start: 2, end: 3, graph: single(2) },
+        { start: 5, end: 6, graph: single(3) },
+      ],
+      { 1: binaryFor(1), 2: binaryFor(2), 3: binaryFor(3) },
+      1,
+    );
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(1));
+    return p;
+  }
+
+  function run(p: Processor, transport?: Transport): Float32Array {
+    if (transport) p.onSetTransport(transport);
+    const out = stereoOut();
+    p.process([[block(0.1), block(0.1)]], out);
+    return out[0][0];
+  }
+
+  it("is dry before any transport report, outside every range, and in the gap", async () => {
+    const p = await loadRegions();
+    expect(run(p)[0]).toBeCloseTo(0.1);
+    for (const position of [0, 0.5, 4, 7]) {
+      expect(run(p, at(position, false))[64]).toBeCloseTo(0.1);
+    }
+  });
+
+  it("picks the range's graph after a seek into its middle, in any order", async () => {
+    const p = await loadRegions();
+    expect(run(p, at(5.5))[0]).toBeCloseTo(0.4);
+    expect(run(p, at(1.5))[0]).toBeCloseTo(0.2);
+    expect(run(p, at(2.5, false))[127]).toBeCloseTo(0.3);
+  });
+
+  it("switches inside a quantum at the boundary's sample, crossfading", async () => {
+    const p = await loadRegions();
+    // Sample 64 falls exactly on the range start at 1 s: half faded in there.
+    const out = run(p, at(1 - 64 / 48000));
+    expect(out[0]).toBeCloseTo(0.1233);
+    expect(out[64]).toBeCloseTo(0.15);
+    expect(out[127]).toBeCloseTo(0.1763);
+    // Far enough before the boundary it is untouched.
+    expect(run(p, at(1 - 0.01, false))[0]).toBeCloseTo(0.1);
+  });
+
+  it("crossfades adjacent ranges straight from one graph to the other", async () => {
+    const p = await loadRegions();
+    expect(run(p, at(2, false))[0]).toBeCloseTo(0.25);
+  });
+
+  it("advances with the audio clock while playing", async () => {
+    const p = await loadRegions();
+    p.onSetTransport({ position: 0, contextTime: -1.5, rate: 1, playing: true });
+    expect(run(p)[0]).toBeCloseTo(0.2);
+  });
+
+  it("retires only the range whose transform traps", async () => {
+    const p = await loadRegions({
+      1: () => {
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+    });
+    expect(run(p, at(1.5, false))[0]).toBeCloseTo(0.1);
+    run(p);
+    expect(posted(p, "RUNTIME_ERROR")).toHaveLength(1);
+    expect(run(p, at(5.5, false))[0]).toBeCloseTo(0.4);
+  });
+
+  it("is replaced by SET_GRAPH, which ignores the transport", async () => {
+    const p = await loadRegions();
+    p.onSetTransport(at(4, false));
+    p.onSetGraph(single(1), { 1: binaryFor(1) }, 2);
+    await vi.waitFor(() => expect(posted(p, "GRAPH_READY")).toHaveLength(2));
+    expect(run(p)[0]).toBeCloseTo(0.2);
+  });
+});
+
+describe("transport clock", () => {
+  it("smooths report jitter and jumps on a seek or a state change", async () => {
+    const { nextTransport } = await import("./graph-worklet.js");
+    const first = { position: 1, contextTime: 0, rate: 1, playing: true };
+    expect(nextTransport(first, { ...first, position: 2.01, contextTime: 1 }).position).toBeCloseTo(2.001);
+    expect(nextTransport(first, { ...first, position: 5, contextTime: 1 }).position).toBe(5);
+    expect(nextTransport(first, { ...first, position: 2.01, contextTime: 1, playing: false }).position).toBe(2.01);
   });
 });

@@ -60,8 +60,9 @@ Editor:
       `summaries`); Apply then saves the wiped graph.
 - [ ] E3 Published composites don't run and mute output: no composite
       expansion, `/transforms/binaries` gives empty bytes for them.
-- [ ] E4 Only the selected region's graph plays; playing the track or a
+- [x] E4 (fixed 2026-12-28, browser-checked) Only the selected region's graph plays; playing the track or a
       region set plays dry. No per-region scheduling over the track.
+      Decision 0019: play the selected region set; regions in a set never overlap.
 - [ ] E5 Copy-paste gaps: no track paste; region / region-set copies drop
       graphs; pasting a region into its own set overlaps exactly; a second
       graph on a region is a raw 500 (`graphs_region_id_key`).
@@ -162,3 +163,4 @@ New, minor:
 - 2026-12-25: browser walk-through: neither flow works end to end; E1–E6, C1–C7 logged.
 - 2026-12-27: E1, E2, C1–C3 fixed and browser-checked; C8, E7, E8 logged.
 - 2026-12-27: C5 sources are user-owned (migration 0031).
+- 2026-12-28: E4 track/set playback (decision 0019); region-switch graph bug fixed.

@@ -1,8 +1,7 @@
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import type { Edge, Node } from "reactflow";
 import type { Graph } from "@/editor/domain/Graph/Graph";
-import type { NodeType } from "@/editor/domain/Graph/Node";
-import { inHandleId, outHandleId } from "@/editor/audio/pipeline/portHandles";
+import { savedGraphToFlow, type SavedGraphContent } from "@/editor/audio/pipeline/savedGraphToFlow";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
 
 interface UseResetFromSavedGraphParams {
@@ -26,8 +25,6 @@ function nextTempIdSeed(graph?: SavedGraphContent) {
   return minId - 1;
 }
 
-type SavedGraphContent = Pick<Graph, "nodes" | "edges">;
-
 // Only what the canvas renders, in a fixed key order: the save response and the
 // workspace refetch build their graph objects differently. `updatedAt` makes a
 // save count as a change even when its content equals the previous one (Clear
@@ -48,6 +45,8 @@ function savedGraphKey(graph: Graph): string {
 // therefore run only when the region, the graph id or the saved graph change.
 // It depends on the saved values rather than the `graph` object, which is
 // re-created by every workspace refetch.
+// Returns the id of the graph the canvas holds; it changes in the same render
+// as the canvas nodes and edges.
 export function useResetFromSavedGraph({
   regionId,
   graphId,
@@ -55,8 +54,9 @@ export function useResetFromSavedGraph({
   setNodes,
   setEdges,
   nextTempIdRef,
-}: UseResetFromSavedGraphParams): void {
+}: UseResetFromSavedGraphParams): number | null {
   const savedKey = graph ? savedGraphKey(graph) : null;
+  const [canvasGraphId, setCanvasGraphId] = useState<number | null>(null);
 
   useEffect(() => {
     const saved: SavedGraphContent | undefined = savedKey != null ? JSON.parse(savedKey) : undefined;
@@ -66,38 +66,11 @@ export function useResetFromSavedGraph({
 
     nextTempIdRef.current = nextTempIdSeed(saved);
 
-    setNodes(
-      saved?.nodes.map((n) => {
-        const isStructural = n.nodeType === "source" || n.nodeType === "sink";
-        const transformName = n.transformId != null
-          ? (summaries.get(n.transformId)?.name ?? String(n.id))
-          : String(n.id);
-        return {
-          id: String(n.id),
-          type: isStructural ? (n.nodeType as NodeType) : "transform",
-          position: n.position,
-          deletable: !isStructural,
-          draggable: true,
-          data: {
-            label: n.nodeType === "source" ? "Input" : n.nodeType === "sink" ? "Output" : transformName,
-            nodeId: n.id,
-            transformId: n.transformId ?? null,
-            params: n.params ?? {},
-            nodeType: n.nodeType,
-          },
-        };
-      }) ?? []
-    );
-    // Persisted port ids become handle ids. Edges saved before ports existed
-    // have none and are resolved by the canvas once definitions load.
-    setEdges(
-      saved?.edges.map((e) => ({
-        id: String(e.id),
-        source: String(e.fromNodeId),
-        target: String(e.toNodeId),
-        sourceHandle: e.fromPortId != null ? outHandleId(e.fromPortId) : undefined,
-        targetHandle: e.toPortId != null ? inHandleId(e.toPortId) : undefined,
-      })) ?? []
-    );
+    const flow = savedGraphToFlow(saved, summaries);
+    setNodes(flow.nodes);
+    setEdges(flow.edges);
+    setCanvasGraphId(saved ? (graphId ?? null) : null);
   }, [regionId, graphId, savedKey, setNodes, setEdges, nextTempIdRef]);
+
+  return canvasGraphId;
 }

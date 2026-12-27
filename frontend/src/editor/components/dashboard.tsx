@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { usePlaybackGraphs } from "@/editor/audio/hooks/usePlaybackGraphs";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/shared/auth/stores/authStore";
@@ -39,8 +40,10 @@ export function Dashboard() {
   const activeProjectId = useProjectStore((s) => s.activeProject?.project_id);
   const activeGraphId = useActiveGraphId();
   const toggleEffectsEnabled = useWorkletStore((s) => s.toggleEffectsEnabled);
+  const regionGraphsActive = useWorkletStore((s) => s.regionGraphsActive);
   const queryClient = useQueryClient();
   useHydrateActiveGraphTransforms();
+  usePlaybackGraphs();
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -71,14 +74,14 @@ export function Dashboard() {
       if (!event.shiftKey || event.key.toLowerCase() !== "g") return;
       const active = document.activeElement as HTMLElement | null;
       if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable)) return;
-      if (activeGraphId == null) return;
+      if (activeGraphId == null && !regionGraphsActive) return;
       event.preventDefault();
       toggleEffectsEnabled();
     };
 
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [activeGraphId, toggleEffectsEnabled]);
+  }, [activeGraphId, regionGraphsActive, toggleEffectsEnabled]);
 
   return (
     <>

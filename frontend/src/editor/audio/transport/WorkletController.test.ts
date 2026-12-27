@@ -4,6 +4,12 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useWorkletStore } from "@/editor/state/WorkletStore";
 import { WorkletController } from "./WorkletController";
 import type { CompiledGraphResult } from "@/editor/audio/pipeline/compile-graph/compileGraph";
+import { useAudioEffectsStore } from "@/editor/state/AudioEffectsStore";
+import { useGraphStore } from "@/editor/state/GraphStore";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore";
+import type { Graph } from "@/editor/domain/Graph/Graph";
+import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 
 function fakePort() {
   return { postMessage: vi.fn(), onmessage: null as ((e: { data: unknown }) => void) | null };
@@ -141,5 +147,75 @@ describe("WorkletController.updateParams", () => {
     controller.clearGraph();
     expect(sent(port, "CLEAR_GRAPH")).toHaveLength(1);
     expect(controller.updateParams(1, [0])).toBe(false);
+  });
+});
+
+describe("WorkletController region graphs", () => {
+  const definition = {
+    name: "gain",
+    params: [],
+    ports: [
+      { port_id: 1, name: "in", direction: "input", kind: "program", cardinality: "single", port_order: 0 },
+      { port_id: 2, name: "out", direction: "output", kind: "program", cardinality: "single", port_order: 0 },
+    ],
+  } as unknown as TransformDefinition;
+
+  function graph(id: number, wired = true): Graph {
+    const node = (nodeId: number, nodeType: "source" | "default" | "sink", transformId: number | null) => ({
+      id: nodeId, graphId: id, nodeType, transformId, position: { x: 0, y: 0 }, params: {}, ports: [], createdAt: new Date(),
+    });
+    return {
+      id, regionId: id, name: "g", createdAt: new Date(), updatedAt: new Date(),
+      nodes: [node(1, "source", null), node(2, "default", 7), node(3, "sink", null)],
+      edges: wired
+        ? [
+            { id: 1, graphId: id, fromNodeId: 1, toNodeId: 2, toPortId: 1, to: "" },
+            { id: 2, graphId: id, fromNodeId: 2, toNodeId: 3, fromPortId: 2, to: "" },
+          ]
+        : [],
+    };
+  }
+
+  const timeline = [{ start: 0, end: 1, graphId: 100 }, { start: 2, end: 3, graphId: 101 }];
+  const loads = (port: ReturnType<typeof fakePort>) =>
+    port.postMessage.mock.calls.map((c) => c[0]).filter((m) => m.type === "SET_REGION_GRAPHS");
+
+  beforeEach(() => {
+    useGraphStore.setState({ graphs: new Map([[100, graph(100)], [101, graph(101)]]) });
+    useTransformStore.setState({ definitions: new Map([[7, definition]]) });
+    useWasmBinaryStore.setState({ binaries: new Map([[7, new Uint8Array([1])]]) });
+  });
+
+  it("compiles the referenced graphs and sends them over their ranges", () => {
+    const { controller, port, reply } = connect();
+    controller.loadRegionGraphsToWorklet(timeline);
+    const [sent] = loads(port);
+    expect(sent.regionGraphs.map((r: { start: number; end: number }) => [r.start, r.end])).toEqual([[0, 1], [2, 3]]);
+    expect(sent.regionGraphs[0].graph.executionOrder).toHaveLength(1);
+    expect(Object.keys(sent.binaries)).toEqual(["7"]);
+    expect(useWorkletStore.getState().regionGraphsActive).toBe(true);
+    expect(controller.updateParams(2, [0])).toBe(false);
+
+    reply({ type: "GRAPH_READY", loadId: sent.loadId, failedNodes: [] });
+    expect(useWorkletStore.getState().graphPlaybackState.playable).toBe(true);
+
+    controller.clearGraph();
+    expect(useWorkletStore.getState().regionGraphsActive).toBe(false);
+  });
+
+  it("sends nothing while a binary is missing, and reports that it is hydrating", () => {
+    useWasmBinaryStore.setState({ binaries: new Map() });
+    const { controller, port } = connect();
+    controller.loadRegionGraphsToWorklet(timeline);
+    expect(loads(port)).toHaveLength(0);
+    expect(useAudioEffectsStore.getState().runtimeStatus).toBe("hydrating");
+  });
+
+  it("leaves out and reports a graph that can't run", () => {
+    useGraphStore.setState({ graphs: new Map([[100, graph(100)], [101, graph(101, false)]]) });
+    const { controller, port } = connect();
+    controller.loadRegionGraphsToWorklet(timeline);
+    expect(loads(port)[0].regionGraphs).toHaveLength(1);
+    expect(useAudioEffectsStore.getState().runtimeMessage).toContain('Region "101" plays dry');
   });
 });

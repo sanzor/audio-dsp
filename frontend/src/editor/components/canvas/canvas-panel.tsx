@@ -18,7 +18,6 @@ import { useUIStore } from "@/editor/state/UIStore";
 import { useGraphStore } from "@/editor/state/GraphStore";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { useWorkletStore } from "@/editor/state/WorkletStore";
-import { useAudioEffectsStore } from "@/editor/state/AudioEffectsStore";
 import type { NodeType } from "@/editor/domain/Graph/Node";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import type { Graph } from "@/editor/domain/Graph/Graph";
@@ -27,7 +26,8 @@ import { useGraphController } from "@/editor/controllers/GraphController";
 import { SourceNode } from "./source-node";
 import { SinkNode } from "./sink-node";
 import { TransformNode } from "./transform-node";
-import { hasUnresolvedEdgePorts, isConnectionAllowed, resolveLegacyEdgePorts } from "./canvas-connections";
+import { isConnectionAllowed, resolveLegacyEdgePorts } from "./canvas-connections";
+import { autoCompileStep } from "./autoCompileStep";
 import { useActiveGraphId } from "@/editor/api/graphs/useActiveGraphId";
 import { NodeDetailsModal } from "../modals/graph/node-details-modal";
 import { apiGetTransformDefinition } from "@/shared/catalog/TransformService";
@@ -90,7 +90,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     return id;
   }, []);
 
-  useResetFromSavedGraph({ regionId, graphId, graph, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef });
+  const canvasGraphId = useResetFromSavedGraph({ regionId, graphId, graph, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef });
 
   useEffect(() => {
     setEdges((current) => resolveLegacyEdgePorts(nodes, current, definitions));
@@ -233,41 +233,29 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
 
   const { compileNow } = useGraphCompiler(graphId, nodes, edges);
 
-  // Switching region or graph must stop the previous graph's effects at once:
-  // drop the compiled graph and tell the worklet to pass audio through dry.
-  // The new graph (if it has transforms) is then compiled automatically once
+  // A newly shown graph (if it has transforms) is compiled automatically once
   // the canvas has loaded it and its transform definitions/binaries are ready.
+  // Stopping the previous graph's effects is usePlaybackGraphs' job.
   const autoCompilePendingRef = useRef(false);
   useEffect(() => {
-    useAudioEffectsStore.getState().setCompiledGraph(null);
-    useAudioEffectsStore.getState().setRuntimeState("idle", null);
-    workletController.clearGraph();
     autoCompilePendingRef.current = graphId != null;
-  }, [regionId, graphId, workletController]);
+  }, [regionId, graphId]);
 
   useEffect(() => {
     if (!autoCompilePendingRef.current) return;
-    const transformNodes = nodes.filter((n) => n.data.nodeType === "default" && n.data.transformId != null);
-    if (transformNodes.length === 0) {
-      // Nothing to compile for an empty graph (or the canvas hasn't loaded it yet).
-      if (graph != null && graph.nodes.every((n) => n.nodeType !== "default")) autoCompilePendingRef.current = false;
+    const step = autoCompileStep({ graphId, canvasGraphId, graph, nodes, edges, definitions });
+    if (step === "wait") return;
+    if (step === "nothing") {
+      autoCompilePendingRef.current = false;
       return;
     }
-    // Wait for the canvas to hold this graph's nodes and for their definitions.
-    if (!graph || !transformNodes.every((n) => definitions.has(n.data.transformId as number))) return;
-    // Legacy edges (no port yet) get their port from the effect above first.
-    if (hasUnresolvedEdgePorts(nodes, edges)) return;
-    // `nodes` lags `graph` by a render after a switch: only compile once the
-    // canvas holds exactly this graph's transform nodes.
-    const graphTransformIds = new Set(graph.nodes.filter((n) => n.nodeType === "default").map((n) => String(n.id)));
-    if (transformNodes.length !== graphTransformIds.size || !transformNodes.every((n) => graphTransformIds.has(n.id))) return;
 
     const result = compileNow();
     // Binaries still downloading: stay pending, compileNow is re-created when they land.
     if (result.ok || (result.reason !== "missing_binaries" && result.reason !== "missing_definitions")) {
       autoCompilePendingRef.current = false;
     }
-  }, [nodes, edges, graph, definitions, compileNow]);
+  }, [nodes, edges, graphId, canvasGraphId, graph, definitions, compileNow]);
   const { uploadToWorklet, canUploadToWorklet} = useWorklet();
 
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({

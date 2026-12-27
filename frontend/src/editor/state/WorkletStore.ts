@@ -24,6 +24,10 @@ interface WorkletState {
   workletMessage: string | null
   graphPlaybackState: GraphPlaybackState
   effectsEnabled: boolean
+  // The worklet holds a region set's graphs (track playback) instead of the
+  // selected region's graph.
+  regionGraphsActive: boolean
+  setRegionGraphsActive: (v: boolean) => void
   setWorkletConnected: (v: boolean) => void
   setWorkletState: (status: WorkletStatus, message?: string | null) => void
   setGraphPlaybackState: (state: GraphPlaybackState) => void
@@ -39,6 +43,8 @@ export const useWorkletStore = create<WorkletState>()((set, get) => ({
   workletMessage: null,
   graphPlaybackState: DEFAULT_PLAYBACK_STATE,
   effectsEnabled: false,
+  regionGraphsActive: false,
+  setRegionGraphsActive: (regionGraphsActive) => set({ regionGraphsActive }),
   setWorkletConnected: (workletConnected) => set({ workletConnected }),
   setWorkletState: (workletStatus, workletMessage = null) => set({ workletStatus, workletMessage }),
   setGraphPlaybackState: (graphPlaybackState) => set({ graphPlaybackState }),

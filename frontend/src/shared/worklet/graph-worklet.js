@@ -14,6 +14,14 @@
  *   CLEAR_GRAPH   — drop the running graph (and cancel any in-flight load);
  *                   audio passes through dry until the next SET_GRAPH
  *   SET_BYPASS    — toggle raw pass-through
+ *   SET_REGION_GRAPHS — like SET_GRAPH, but `regionGraphs`: one graph per
+ *                   region, each bound to the region's [start, end) seconds of
+ *                   the source media. Only the Editor sends it. Ranges are sorted and don't overlap; outside them
+ *                   audio is dry. Replies are the same as for SET_GRAPH
+ *                   (failedNodes also carry `regionIndex`)
+ *   SET_TRANSPORT — where the source media is: `position` (seconds) at audio
+ *                   context time `contextTime`, advancing at `rate` while
+ *                   `playing`. Only region graphs read it
  *   UPDATE_PARAMS — update one node's params without recompiling. Arriving
  *                   mid-load, it is queued and applied to the new graph when
  *                   it swaps in
@@ -109,6 +117,37 @@ export function limitInto(target, source) {
   }
 }
 
+// ─── Region graphs over time ──────────────────────────────────────────────────
+
+// Width of the crossfade centred on each range boundary, so switching never
+// clicks. Two adjacent ranges' gains sum to 1 across their shared boundary.
+export const REGION_FADE_SECONDS = 0.005;
+// Transport reports closer than this to the predicted position are jitter and
+// only nudge the clock; larger differences (seek, stall) replace it.
+const TRANSPORT_RESYNC_SECONDS = 0.02;
+
+// How much of the graph bound to [start, end) is heard at media time `position` (0..1).
+export function rangeGain(position, start, end) {
+  const half = REGION_FADE_SECONDS / 2;
+  // Nothing precedes a range that starts at 0: no fade-in there.
+  const rise = start <= 0 ? 1 : (position - (start - half)) / REGION_FADE_SECONDS;
+  const fall = (end + half - position) / REGION_FADE_SECONDS;
+  return Math.max(0, Math.min(1, rise, fall));
+}
+
+export function transportPosition(transport, contextTime) {
+  if (!transport.playing) return transport.position;
+  return transport.position + (contextTime - transport.contextTime) * transport.rate;
+}
+
+export function nextTransport(previous, report) {
+  if (!previous || !previous.playing || !report.playing || previous.rate !== report.rate) return report;
+  const predicted = transportPosition(previous, report.contextTime);
+  const error = report.position - predicted;
+  if (Math.abs(error) > TRANSPORT_RESYNC_SECONDS) return report;
+  return { ...report, position: predicted + error * 0.1 };
+}
+
 // ─── WorkletMessageDispatcher ─────────────────────────────────────────────────
 // Routes raw port messages to typed handler methods.
 
@@ -125,6 +164,8 @@ class WorkletMessageDispatcher {
       CLEAR_GRAPH:   () => worklet.onClearGraph(),
       SET_BYPASS:    (msg) => worklet.onSetBypass(msg.bypass),
       UPDATE_PARAMS: (msg) => worklet.onUpdateParams(msg.nodeIndex, msg.params),
+      SET_REGION_GRAPHS: (msg) => worklet.onSetRegionGraphs(msg.regionGraphs, msg.binaries, msg.loadId),
+      SET_TRANSPORT: (msg) => worklet.onSetTransport(msg.transport),
     };
   }
 }
@@ -300,7 +341,11 @@ class GraphWorklet extends AudioWorkletProcessor {
     this._bypass       = true;
     this._loading      = false;
     this._faulted      = false;
-    this._runtimeGraph = null; // { lanes, params, transformFn, transformIds, loadId }
+    // { lanes, params, transformFn, transformIds, loadId } for SET_GRAPH, or
+    // { regionGraphs: [{ start, end, lanes, ..., faulted }], loadId } for
+    // SET_REGION_GRAPHS
+    this._runtimeGraph = null;
+    this._transport    = null;
     this._loadToken    = 0;
     // UPDATE_PARAMS received while a load is in flight: nodeIndex -> params,
     // applied to the new graph when it swaps in (indices refer to it).
@@ -330,6 +375,15 @@ class GraphWorklet extends AudioWorkletProcessor {
     this._bypass = bypass;
   }
 
+  onSetRegionGraphs(regionGraphs, binaries, loadId) {
+    void this._loadRegionGraphs(regionGraphs, binaries, loadId);
+  }
+
+  // Kept across loads and clears: it describes the media, not the graph.
+  onSetTransport(transport) {
+    this._transport = nextTransport(this._transport, transport);
+  }
+
   onUpdateParams(nodeIndex, params) {
     // nodeIndex refers to the graph most recently sent. While that graph is
     // still loading the running one is the *previous* graph, so the update
@@ -342,7 +396,7 @@ class GraphWorklet extends AudioWorkletProcessor {
   }
 
   _applyParams(graph, nodeIndex, params) {
-    if (!graph || nodeIndex < 0 || nodeIndex >= graph.params.length) return;
+    if (!graph || !graph.params || nodeIndex < 0 || nodeIndex >= graph.params.length) return;
     const current = graph.params[nodeIndex];
     if (current.length === params.length) current.set(params);
     else graph.params[nodeIndex] = new Float32Array(params);
@@ -350,60 +404,47 @@ class GraphWorklet extends AudioWorkletProcessor {
 
   // ── Graph loading ────────────────────────────────────────────────────────────
 
-  async _loadGraph(compiledGraph, binaries, loadId) {
-    // A newer SET_GRAPH may arrive while this one is still instantiating;
-    // only the latest one is allowed to swap in or report anything.
+  _loadGraph(compiledGraph, binaries, loadId) {
+    return this._load(loadId, async (isStale) => {
+      const built = await this._instantiate(compiledGraph, binaries, isStale);
+      if (!built) return null;
+      const { failedNodes, ...runtime } = built;
+      return { runtime: { ...runtime, loadId }, failedNodes };
+    });
+  }
+
+  _loadRegionGraphs(regionGraphs, binaries, loadId) {
+    return this._load(loadId, async (isStale) => {
+      const loaded = [];
+      const failedNodes = [];
+      for (let regionIndex = 0; regionIndex < regionGraphs.length; regionIndex++) {
+        const { start, end, graph } = regionGraphs[regionIndex];
+        const built = await this._instantiate(graph, binaries, isStale);
+        if (!built) return null;
+        const { failedNodes: failed, ...runtime } = built;
+        for (const f of failed) failedNodes.push({ ...f, regionIndex });
+        // A range whose graph can't fully load plays dry rather than silent.
+        loaded.push({ ...runtime, start, end, faulted: failed.length > 0 });
+      }
+      return { runtime: { regionGraphs: loaded, loadId }, failedNodes };
+    });
+  }
+
+  // Shared load protocol. `build` returns null once it has been superseded.
+  async _load(loadId, build) {
+    // A newer load may arrive while this one is still instantiating; only the
+    // latest one is allowed to swap in or report anything.
     const token = ++this._loadToken;
+    const isStale = () => token !== this._loadToken;
     this._loading = true;
 
     try {
-      const { executionOrder } = compiledGraph;
-      const laneInstances = Array.from({ length: CHANNEL_COUNT }, () => []);
-      const params = [];
-      const transformIds = [];
-      const failedNodes = [];
-
-      for (let nodeIndex = 0; nodeIndex < executionOrder.length; nodeIndex++) {
-        const node = executionOrder[nodeIndex];
-        transformIds.push(node.transformId);
-        params.push(new Float32Array(node.params));
-
-        const binary = binaries[node.transformId];
-        let instances = null;
-        let failure = null;
-        if (!binary) {
-          failure = 'Binary not provided';
-        } else {
-          try {
-            const module = await WebAssembly.compile(binary);
-            instances = [];
-            for (let c = 0; c < CHANNEL_COUNT; c++) {
-              instances.push(await WebAssembly.instantiate(module));
-            }
-          } catch (err) {
-            failure = String(err);
-            instances = null;
-          }
-        }
-        if (failure !== null) {
-          failedNodes.push({ nodeIndex, transformId: node.transformId, error: failure });
-        }
-        // Always push one entry per node (null on failure) so instances[i],
-        // params[i] and executionOrder[i] stay aligned.
-        for (let c = 0; c < CHANNEL_COUNT; c++) {
-          laneInstances[c].push(instances ? instances[c] : null);
-        }
-        // Bail early once superseded: nothing from this load may be reported.
-        if (token !== this._loadToken) return;
-      }
-
-      if (token !== this._loadToken) return;
-
-      const lanes = laneInstances.map((instances) => createLane(compiledGraph, instances));
-      const transformFn = generateTransformFunction(compiledGraph);
+      const built = await build(isStale);
+      if (!built || isStale()) return;
+      const { runtime, failedNodes } = built;
 
       // Atomic swap — process() kept running the old graph (if any) while this loaded.
-      this._runtimeGraph = { lanes, params, transformFn, transformIds, loadId };
+      this._runtimeGraph = runtime;
       this._faulted      = false;
       this._loading      = false;
       for (const [nodeIndex, pending] of this._pendingParams) {
@@ -417,10 +458,56 @@ class GraphWorklet extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'GRAPH_READY', loadId, failedNodes });
     } catch (err) {
       // Never leave the worklet stuck mid-load. A superseded load stays silent.
-      if (token !== this._loadToken) return;
+      if (isStale()) return;
       this._loading = false;
       this.port.postMessage({ type: 'GRAPH_LOAD_FAILED', loadId, error: String(err) });
     }
+  }
+
+  async _instantiate(compiledGraph, binaries, isStale) {
+    const { executionOrder } = compiledGraph;
+    const laneInstances = Array.from({ length: CHANNEL_COUNT }, () => []);
+    const params = [];
+    const transformIds = [];
+    const failedNodes = [];
+
+    for (let nodeIndex = 0; nodeIndex < executionOrder.length; nodeIndex++) {
+      const node = executionOrder[nodeIndex];
+      transformIds.push(node.transformId);
+      params.push(new Float32Array(node.params));
+
+      const binary = binaries[node.transformId];
+      let instances = null;
+      let failure = null;
+      if (!binary) {
+        failure = 'Binary not provided';
+      } else {
+        try {
+          const module = await WebAssembly.compile(binary);
+          instances = [];
+          for (let c = 0; c < CHANNEL_COUNT; c++) {
+            instances.push(await WebAssembly.instantiate(module));
+          }
+        } catch (err) {
+          failure = String(err);
+          instances = null;
+        }
+      }
+      if (failure !== null) {
+        failedNodes.push({ nodeIndex, transformId: node.transformId, error: failure });
+      }
+      // Always push one entry per node (null on failure) so instances[i],
+      // params[i] and executionOrder[i] stay aligned.
+      for (let c = 0; c < CHANNEL_COUNT; c++) {
+        laneInstances[c].push(instances ? instances[c] : null);
+      }
+      // Bail early once superseded: nothing from this load may be reported.
+      if (isStale()) return null;
+    }
+
+    const lanes = laneInstances.map((instances) => createLane(compiledGraph, instances));
+    const transformFn = generateTransformFunction(compiledGraph);
+    return { lanes, params, transformFn, transformIds, failedNodes };
   }
 
   // ── Audio processing ─────────────────────────────────────────────────────────
@@ -447,21 +534,26 @@ class GraphWorklet extends AudioWorkletProcessor {
     const shouldReportCpu = this._hasPerf && (this._quantumCount % CPU_REPORT_INTERVAL_QUANTA === 0);
     const startTime = shouldReportCpu ? performance.now() : 0;
 
-    const channels = Math.min(output.length, graph.lanes.length);
-    let c = 0;
-    try {
-      for (; c < channels; c++) {
-        const result = graph.transformFn(
-          input?.[c] ?? SILENCE, graph.lanes[c], graph.params, callWasm, addInto,
-        );
-        limitInto(output[c], result);
+    if (graph.regionGraphs) {
+      this._processRegionGraphs(graph.regionGraphs, input, output);
+    } else {
+      const channels = Math.min(output.length, graph.lanes.length);
+      let c = 0;
+      try {
+        for (; c < channels; c++) {
+          const result = graph.transformFn(
+            input?.[c] ?? SILENCE, graph.lanes[c], graph.params, callWasm, addInto,
+          );
+          limitInto(output[c], result);
+        }
+      } catch (err) {
+        this._faulted = true;
+        this._reportTrap(graph.lanes[c], graph.transformIds, err);
+        for (let ch = 0; ch < output.length; ch++) {
+          output[ch].set(input?.[ch] ?? SILENCE);
+        }
+        return true;
       }
-    } catch (err) {
-      this._retireGraph(graph.lanes[c], graph.transformIds, err);
-      for (let ch = 0; ch < output.length; ch++) {
-        output[ch].set(input?.[ch] ?? SILENCE);
-      }
-      return true;
     }
 
     if (shouldReportCpu) {
@@ -474,10 +566,49 @@ class GraphWorklet extends AudioWorkletProcessor {
     return true;
   }
 
+  // Starts dry and mixes in each range this quantum touches, by its gain at
+  // each sample's media time. A range that isn't heard isn't processed.
+  _processRegionGraphs(regionGraphs, input, output) {
+    for (let c = 0; c < output.length; c++) output[c].set(input?.[c] ?? SILENCE);
+    const transport = this._transport;
+    if (!transport) return;
+
+    const first = transportPosition(transport, currentTime);
+    const step = transport.playing ? transport.rate / sampleRate : 0;
+    const last = first + step * (BLOCK_SIZE - 1);
+    const half = REGION_FADE_SECONDS / 2;
+
+    for (let r = 0; r < regionGraphs.length; r++) {
+      const region = regionGraphs[r];
+      if (region.faulted || region.start - half > last || region.end + half < first) continue;
+
+      const channels = Math.min(output.length, region.lanes.length);
+      let c = 0;
+      try {
+        for (; c < channels; c++) {
+          const dry = input?.[c] ?? SILENCE;
+          const wet = region.transformFn(dry, region.lanes[c], region.params, callWasm, addInto);
+          const out = output[c];
+          for (let i = 0; i < BLOCK_SIZE; i++) {
+            const gain = rangeGain(first + step * i, region.start, region.end);
+            if (gain === 0) continue;
+            const sample = Math.max(-OUTPUT_CEILING, Math.min(OUTPUT_CEILING, finiteOrZero(wet[i])));
+            out[i] += gain * (sample - dry[i]);
+          }
+        }
+      } catch (err) {
+        // Only this range's graph is retired; the others keep playing.
+        region.faulted = true;
+        this._reportTrap(region.lanes[c], region.transformIds, err);
+        for (let ch = 0; ch < output.length; ch++) output[ch].set(input?.[ch] ?? SILENCE);
+        return;
+      }
+    }
+  }
+
   // A WASM trap leaves the instance unusable (see the header comment), so the
-  // whole graph is dropped to dry pass-through until the next SET_GRAPH.
-  _retireGraph(lane, transformIds, err) {
-    this._faulted = true;
+  // graph is not run again until the next load.
+  _reportTrap(lane, transformIds, err) {
     const nodeIndex = lane ? lane.current : -1;
     this.port.postMessage({
       type: 'RUNTIME_ERROR',

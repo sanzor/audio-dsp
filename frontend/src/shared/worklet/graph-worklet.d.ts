@@ -16,7 +16,29 @@ export interface FailedNode {
   nodeIndex: number;
   transformId: number;
   error: string;
+  // Set for SET_REGION_GRAPHS loads: which entry the node belongs to.
+  regionIndex?: number;
 }
+
+// A region's graph, run over [start, end) seconds of the source media.
+export interface TimedGraph {
+  start: number;
+  end: number;
+  graph: CompiledGraph;
+}
+
+// The source media's position (seconds) at audio context time `contextTime`.
+export interface Transport {
+  position: number;
+  contextTime: number;
+  rate: number;
+  playing: boolean;
+}
+
+export const REGION_FADE_SECONDS: number;
+export function rangeGain(position: number, start: number, end: number): number;
+export function transportPosition(transport: Transport, contextTime: number): number;
+export function nextTransport(previous: Transport | null, report: Transport): Transport;
 
 export interface WasmLikeInstance {
   exports: {

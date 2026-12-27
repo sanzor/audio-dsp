@@ -42,7 +42,8 @@ export function WaveformPlayer() {
   const activeGraphId = useActiveGraphId();
   const effectsEnabled = useWorkletStore((s) => s.effectsEnabled);
   const setEffectsEnabled = useWorkletStore((s) => s.setEffectsEnabled);
-  const hasGraph = activeGraphId != null;
+  const regionGraphsActive = useWorkletStore((s) => s.regionGraphsActive);
+  const hasGraph = activeGraphId != null || regionGraphsActive;
   const isPlaying = playback.isPlaying;
   const bindPlaybackWaveform = playback.bindWaveform;
   const play = playback.play;

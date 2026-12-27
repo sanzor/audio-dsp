@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react'
 import type WaveSurfer from 'wavesurfer.js'
 import { useWorkletStore } from '@/editor/state/WorkletStore'
 import { useAudioEffectsStore } from '@/editor/state/AudioEffectsStore'
+import { attachTransportSync } from '@/editor/audio/transport/transportSync'
 import { GRAPH_WORKLET_NODE_OPTIONS } from '@/shared/worklet/graphWorkletNodeOptions'
 
 const GRAPH_WORKLET_URL = new URL('../../../shared/worklet/graph-worklet.js', import.meta.url).href
@@ -15,6 +16,7 @@ export function useWorkletSetup() {
     let audioCtx: AudioContext | null = null
     let source: MediaElementAudioSourceNode | null = null
     let workletNode: AudioWorkletNode | null = null
+    let stopTransportSync: (() => void) | null = null
 
     const setup = async () => {
       try {
@@ -42,6 +44,12 @@ export function useWorkletSetup() {
         source.connect(workletNode)
         workletNode.connect(audioCtx.destination)
         graphController.connectWorklet(workletNode.port)
+        const context = audioCtx
+        stopTransportSync = attachTransportSync(
+          mediaElement,
+          () => context.currentTime,
+          (transport) => graphController.syncTransport(transport),
+        )
         // A new worklet starts bypassed; it only goes live once there is a
         // graph for it to run, not merely because effects are switched on.
         const hasGraph = useAudioEffectsStore.getState().compiledGraph != null
@@ -57,6 +65,7 @@ export function useWorkletSetup() {
 
     return () => {
       disposed = true
+      stopTransportSync?.()
       graphController.disconnectWorklet()
       source?.disconnect()
       workletNode?.disconnect()

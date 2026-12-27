@@ -1,5 +1,5 @@
 import type { CompiledGraph } from '@/shared/worklet/compiledGraph';
-import type { FailedNode } from '@/shared/worklet/graph-worklet';
+import type { FailedNode, TimedGraph, Transport } from '@/shared/worklet/graph-worklet';
 
 // ─── Message types ────────────────────────────────────────────────────────────
 
@@ -11,7 +11,11 @@ export type WorkletInboundMessage =
   | { type: 'SET_GRAPH';     graph: CompiledGraph; binaries: Record<number, ArrayBuffer>; loadId?: number }
   | { type: 'CLEAR_GRAPH' }
   | { type: 'SET_BYPASS';    bypass: boolean }
-  | { type: 'UPDATE_PARAMS'; nodeIndex: number; params: number[] };
+  | { type: 'UPDATE_PARAMS'; nodeIndex: number; params: number[] }
+  // Editor only: each region's graph over its time range, and the media position
+  // that selects one.
+  | { type: 'SET_REGION_GRAPHS'; regionGraphs: TimedGraph[]; binaries: Record<number, ArrayBuffer>; loadId?: number }
+  | { type: 'SET_TRANSPORT'; transport: Transport };
 
 export type WorkletOutboundMessage =
   | { type: 'GRAPH_READY'; loadId?: number; failedNodes: FailedNode[] }
@@ -60,6 +64,22 @@ export class WorkletMessageSender {
 
   // Returns the loadId this load was tagged with.
   sendGraph(graph: CompiledGraph, binaries: Record<number, Uint8Array>): number {
+    return this.sendLoad({ type: 'SET_GRAPH', graph }, binaries);
+  }
+
+  sendRegionGraphs(regionGraphs: TimedGraph[], binaries: Record<number, Uint8Array>): number {
+    return this.sendLoad({ type: 'SET_REGION_GRAPHS', regionGraphs }, binaries);
+  }
+
+  sendTransport(transport: Transport): void {
+    const message: WorkletInboundMessage = { type: 'SET_TRANSPORT', transport };
+    this.port.postMessage(message);
+  }
+
+  private sendLoad(
+    body: { type: 'SET_GRAPH'; graph: CompiledGraph } | { type: 'SET_REGION_GRAPHS'; regionGraphs: TimedGraph[] },
+    binaries: Record<number, Uint8Array>,
+  ): number {
     const loadId = this.nextLoadId++;
     const transferableBinaries: Record<number, ArrayBuffer> = {};
     const transfers: ArrayBuffer[] = [];
@@ -71,8 +91,7 @@ export class WorkletMessageSender {
     }
 
     const message: WorkletInboundMessage = {
-      type: 'SET_GRAPH',
-      graph,
+      ...body,
       binaries: transferableBinaries,
       loadId,
     };

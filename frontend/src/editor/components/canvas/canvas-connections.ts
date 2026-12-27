@@ -2,7 +2,7 @@ import type { Connection, Edge, Node } from "reactflow";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import { inHandleId, outHandleId, parsePortHandle } from "@/editor/audio/pipeline/portHandles";
 
-type Definitions = Map<number, TransformDefinition>;
+type Definitions = ReadonlyMap<number, TransformDefinition>;
 
 function definitionOf(node: Node | undefined, definitions: Definitions): TransformDefinition | undefined {
   if (!node || node.data.nodeType !== "default") return undefined;
