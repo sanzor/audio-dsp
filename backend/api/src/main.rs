@@ -555,8 +555,8 @@ async fn start_server(app_config: api::config::AppConfig) -> std::io::Result<()>
                     .configure(controllers::user_controller::init),
             )
             .service(
+                // Sources are the user's own Creator test inputs (0017): no workspace.
                 web::scope("/sources")
-                    .wrap(membership_middleware.clone())
                     .wrap(jwt_middleware.clone())
                     .configure(controllers::sources_controller::init),
             )

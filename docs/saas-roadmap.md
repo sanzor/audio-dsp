@@ -78,7 +78,9 @@ Creator:
       downstream leaf is also sent to output.
 - [ ] C4 Composite node params aren't saved (graph schema has no params;
       composite publish writes empty params).
-- [ ] C5 Sources need a workspace (400 without one) — decision 0017.
+- [x] C5 (fixed 2026-12-27) Sources need a workspace (400 without one) — decision 0017.
+      Migration 0031: `sources.owner_user_id` replaces `workspace_id`
+      (backfilled from the workspace creator); `/sources` is JWT-only.
 - [ ] C6 Validation passes cycles, self-loops, dangling leaves, duplicate
       node ids. Decide: are cycles intended feedback (the compiler has
       feedback buffers)? Save also accepts invalid graphs; only publish
@@ -159,3 +161,4 @@ New, minor:
 - 2026-12-25: playground is a draft picked at creation; apply overwrites (0018).
 - 2026-12-25: browser walk-through: neither flow works end to end; E1–E6, C1–C7 logged.
 - 2026-12-27: E1, E2, C1–C3 fixed and browser-checked; C8, E7, E8 logged.
+- 2026-12-27: C5 sources are user-owned (migration 0031).

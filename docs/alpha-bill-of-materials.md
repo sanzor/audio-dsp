@@ -133,8 +133,8 @@ for file-level detail.
       `tracks.workspace_id` (`graphs → regions → region_sets → tracks`),
       using `WorkspaceContext` the same way the already-correct `tracks`
       provider did. The unscoped `get_region_sets()` is gone — it now takes
-      and filters by `workspace_id`. `sources` (which has `workspace_id`
-      directly) is scoped the same way. This holds even though S3 (the
+      and filters by `workspace_id`. `sources` was scoped the same way
+      until 0031 moved it to `owner_user_id` (user-owned, decision 0017). This holds even though S3 (the
       role-check's own workspace resolution) is still open — the scoping
       ties to the row's *real* owning workspace via JOIN, not to whatever
       workspace the role check resolved, so a wrong role-check can't turn

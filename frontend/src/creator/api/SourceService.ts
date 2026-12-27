@@ -1,6 +1,5 @@
 import { http, API_BASE_URL } from "@/shared/api/http";
 import { useAuthStore } from "@/shared/auth/stores/authStore";
-import { useProjectStore } from "@/shared/auth/stores/projectStore";
 
 // Creator-surface "signal sources" — real uploaded audio files selectable in
 // the shared "Try it" preview session, as an alternative to the synthetic
@@ -8,10 +7,8 @@ import { useProjectStore } from "@/shared/auth/stores/projectStore";
 // confused with the "source"/"sink" nodeType values inside Editor-side
 // graph_state JSONB — unrelated.
 //
-// Known backend gap (accepted, not fixed client-side): none of these
-// endpoints scope by project — list-sources returns sources from every
-// project, and the others don't verify the source belongs to the caller's
-// project.
+// Sources are the signed-in user's own Creator test inputs, not workspace
+// content (decision 0017): every endpoint is scoped by the user's JWT.
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 // Mirrors backend/domain/src/sources/source_info.rs.
@@ -59,7 +56,6 @@ export function apiListSources(): Promise<SourceMeta[]> {
 // source file's original format.
 export async function apiAddSourceMulti(params: AddSourceMultiParams): Promise<AddSourceResult> {
   const token = useAuthStore.getState().token;
-  const activeProjectId = useProjectStore.getState().activeProject?.project_id;
 
   const formData = new FormData();
   formData.append("name", params.name);
@@ -68,10 +64,7 @@ export async function apiAddSourceMulti(params: AddSourceMultiParams): Promise<A
 
   const res = await fetch(`${API_BASE_URL}/sources/add-source-multi`, {
     method: "POST",
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(activeProjectId != null ? { "X-Project-Id": String(activeProjectId) } : {}),
-    },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
   });
 
@@ -93,13 +86,9 @@ export async function apiDeleteSource(sourceId: number): Promise<void> {
 // session's input when a source is picked in place of the synthetic tone.
 export async function apiGetSourceAudio(sourceId: number): Promise<Blob> {
   const token = useAuthStore.getState().token;
-  const activeProjectId = useProjectStore.getState().activeProject?.project_id;
 
   const res = await fetch(`${API_BASE_URL}/sources/get-audio?source_id=${sourceId}`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(activeProjectId != null ? { "X-Project-Id": String(activeProjectId) } : {}),
-    },
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
 
   if (!res.ok) throw new Error(`Failed to fetch source audio: ${res.status} ${res.statusText}`);

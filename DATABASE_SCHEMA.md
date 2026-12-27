@@ -82,7 +82,7 @@ erDiagram
 
     sources {
         int source_id PK
-        int project_id FK
+        bigint owner_user_id FK
         text name
         text extension
         real length_seconds
@@ -244,7 +244,7 @@ erDiagram
     region_sets ||--o{ regions : has
     regions ||--o| graphs : owns
 
-    projects ||--o{ sources : contains
+    users ||--o{ sources : owns
     sources ||--|| source_storage : stores_audio_in
 
     transform ||--|| transform_draft : has_working_copy

@@ -1,14 +1,10 @@
-use crate::{
-    middlewares::membership::membership_context::{RoleContext, WorkspaceContext},
-    sources::sources_app_data::SourcesAppData,
-};
+use crate::{middlewares::jwt::jwt_context::JwtContext, sources::sources_app_data::SourcesAppData};
 use actix_multipart::Multipart;
 use actix_web::{
     delete, get, post,
     web::{self},
     HttpResponse,
 };
-use domain::workspace_permission::WorkspacePermission;
 use domain::{
     db::db_source::SourceId,
     sources::{raw_source::RawSource, source_info::SourceInfo as DomainSourceInfo},
@@ -54,17 +50,10 @@ pub struct AddSourceMultipartRequest {
 )]
 #[post("/add-source")]
 pub async fn add_source(
-    role: RoleContext,
-    workspace: WorkspaceContext,
+    auth: JwtContext,
     path: web::Json<serde_json::Value>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role
-        .permissions()
-        .contains(&WorkspacePermission::EditContent)
-    {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
     let request: AddSourceParams = match serde_json::from_value(path.into_inner()) {
         Ok(r) => r,
         Err(_) => return HttpResponse::BadRequest().body("Invalid payload"),
@@ -72,7 +61,7 @@ pub async fn add_source(
 
     match app_state
         .sources_service
-        .insert_source(request.source, workspace.0)
+        .insert_source(request.source, auth.user_id)
         .await
     {
         Ok(source) => HttpResponse::Ok().json(AddSourceResult {
@@ -99,18 +88,11 @@ pub async fn add_source(
 )]
 #[post("/add-source-multi")]
 pub async fn add_source_multi(
-    role: RoleContext,
-    workspace: WorkspaceContext,
+    auth: JwtContext,
     payload: Multipart,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
     info!("add-source-multi request received");
-    if !role
-        .permissions()
-        .contains(&WorkspacePermission::EditContent)
-    {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
     let raw_source = match app_state
         .multipart_parser
         .try_parse_multipart(payload)
@@ -125,7 +107,7 @@ pub async fn add_source_multi(
 
     match app_state
         .sources_service
-        .insert_source(raw_source, workspace.0)
+        .insert_source(raw_source, auth.user_id)
         .await
     {
         Ok(source) => {
@@ -152,17 +134,10 @@ pub async fn add_source_multi(
     )
 )]
 #[get("/list-sources")]
-pub async fn list_sources(
-    role: RoleContext,
-    workspace: WorkspaceContext,
-    app_state: web::Data<SourcesAppData>,
-) -> HttpResponse {
-    if !role.permissions().contains(&WorkspacePermission::View) {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
+pub async fn list_sources(auth: JwtContext, app_state: web::Data<SourcesAppData>) -> HttpResponse {
     match app_state
         .sources_service
-        .get_all_source_metas(workspace.0)
+        .get_all_source_metas(auth.user_id)
         .await
     {
         Ok(metas) => HttpResponse::Ok().json(metas),
@@ -188,23 +163,16 @@ pub struct RenameSourceParams {
 )]
 #[post("/rename-source")]
 pub async fn rename_source(
-    role: RoleContext,
-    workspace: WorkspaceContext,
+    auth: JwtContext,
     path: web::Json<RenameSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role
-        .permissions()
-        .contains(&WorkspacePermission::EditContent)
-    {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
     let request = path.into_inner();
     match app_state
         .sources_service
         .update_source_info(
             &request.source_id,
-            workspace.0,
+            auth.user_id,
             UpdateSourceInfoParams {
                 source_name: request.source_name,
             },
@@ -233,21 +201,14 @@ pub struct DeleteSourceParams {
 )]
 #[delete("/delete-source")]
 pub async fn delete_source(
-    role: RoleContext,
-    workspace: WorkspaceContext,
+    auth: JwtContext,
     path: web::Query<DeleteSourceParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role
-        .permissions()
-        .contains(&WorkspacePermission::EditContent)
-    {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
     let request = path.into_inner();
     match app_state
         .sources_service
-        .delete_source(&request.source_id, workspace.0)
+        .delete_source(&request.source_id, auth.user_id)
         .await
     {
         Ok(_) => HttpResponse::Ok().json("source removed"),
@@ -277,18 +238,14 @@ pub struct GetSourceAudioParams {
 )]
 #[get("/get-audio")]
 pub async fn get_source_audio(
-    role: RoleContext,
-    workspace: WorkspaceContext,
+    auth: JwtContext,
     query: web::Query<GetSourceAudioParams>,
     app_state: web::Data<SourcesAppData>,
 ) -> HttpResponse {
-    if !role.permissions().contains(&WorkspacePermission::View) {
-        return HttpResponse::Forbidden().body("Forbidden");
-    }
     let request = query.into_inner();
     let source = match app_state
         .sources_service
-        .get_source(&request.source_id, workspace.0)
+        .get_source(&request.source_id, auth.user_id)
         .await
     {
         Ok(s) => s,

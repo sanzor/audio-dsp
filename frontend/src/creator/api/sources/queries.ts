@@ -5,9 +5,8 @@ import { useSourceAudioCacheStore } from "@/creator/state/SourceAudioCacheStore"
 import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 
-// list-sources isn't project-scoped server-side (returns sources from every
-// project -- a known, accepted backend gap), so this only gates on being
-// authenticated, not on an active project.
+// Sources are per user, not per workspace, so this only needs an
+// authenticated user.
 export function useListSources() {
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
