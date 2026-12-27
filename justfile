@@ -27,6 +27,56 @@ all := db + " " + be + " " + fe + " " + mon
 default:
   @just --list --unsorted
 
+# ─── Project lifecycle ───────────────────────────────────────────────────────
+
+# Check the tools this project needs; prints how to install any that are missing
+[group('project')]
+doctor:
+  #!/usr/bin/env bash
+  set -uo pipefail
+  missing=0
+  need() { if command -v "$1" >/dev/null 2>&1; then echo "  ok       $1"; else echo "  MISSING  $1: $2"; missing=1; fi; }
+  want() { if command -v "$1" >/dev/null 2>&1; then echo "  ok       $1"; else echo "  optional $1: $2"; fi; }
+  need docker  "https://docs.docker.com/engine/install/"
+  need cargo   "https://rustup.rs (toolchain is pinned in backend/rust-toolchain.toml)"
+  need pnpm    "Node 20+, then: corepack enable"
+  need sqlx    "cargo install sqlx-cli --no-default-features --features postgres,rustls"
+  need python3 "your OS package manager (used by the seed scripts)"
+  want cargo-audit "cargo install cargo-audit (for just audit)"
+  want pre-commit  "pipx install pre-commit (git hooks)"
+  if command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then echo "  MISSING  docker daemon is not running"; missing=1; fi
+  exit $missing
+
+# First-time setup: tools check, deps, browsers, git hooks, database (migrated + seeded)
+[group('project')]
+setup: doctor
+  cd frontend && pnpm install --frozen-lockfile </dev/null
+  cd frontend && pnpm exec playwright install chromium
+  cd backend && rustup target add wasm32-unknown-unknown
+  if command -v pre-commit >/dev/null 2>&1; then pre-commit install; else echo "pre-commit not installed; skipping git hooks"; fi
+  just up-db migrate db-seed
+  @echo "Ready. Run: just dev  →  http://localhost:3000  (test@gmail.com / test)"
+
+# Run the Playwright E2E suite (needs `just dev` running)
+[group('project')]
+e2e *args:
+  cd frontend && pnpm exec playwright test --project=chromium {{args}}
+
+# Stop all containers, delete the database, clear build/test output (keeps node_modules + cargo cache)
+[group('project')]
+teardown: clean
+  rm -rf frontend/dist frontend/e2e/.results frontend/e2e/.auth frontend/playwright-report
+
+# teardown, plus remove node_modules and the cargo build cache (back to a fresh clone)
+[group('project')]
+teardown-all: teardown
+  rm -rf frontend/node_modules
+  cd backend && cargo clean
+
+# Start over: teardown, then setup (fresh database with seed data)
+[group('project')]
+reset: teardown setup
+
 # ─── Local dev (no containers except Postgres) ───────────────────────────────
 
 # Postgres in Docker + migrations, then backend (:3080) and frontend (:3000) as local processes; Ctrl-C stops both

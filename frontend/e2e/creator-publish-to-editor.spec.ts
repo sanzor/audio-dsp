@@ -157,10 +157,11 @@ test("owner publishes primitive + composite; both appear in the editor store", a
     // settle so the later drop coordinates map onto a stable viewport.
     await page.waitForTimeout(800);
     await dragPaletteItem(page, PRIMITIVE_NAME, canvas, 100, 130);
-    // STORE: first published primitive that isn't ours.
+    // STORE: a seeded single-input primitive. Picking "the first one" broke once
+    // other published transforms (e.g. the two-input Mixer) sorted ahead of it.
     const storeSection = page.locator("aside", { hasText: "COMPOSITE I/O" }).locator("> div").last();
-    const storeItem = storeSection.locator("[draggable=true]").filter({ hasNotText: /e2e-|gain/i }).first();
-    await expect(storeItem, "seed data should provide a published primitive").toBeVisible();
+    const storeItem = storeSection.locator("[draggable=true]", { hasText: /^Low-Pass Filter$/ }).first();
+    await expect(storeItem, "seed data should provide the Low-Pass Filter primitive").toBeVisible();
     const storeName = (await storeItem.innerText()).trim();
     await dragPaletteItem(page, storeName, canvas, 100, 620);
     await dragPaletteItem(page, "Output", canvas, 880, 150);

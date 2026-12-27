@@ -22,14 +22,19 @@ Currently supported operations:
 - High Pass Filter - applies high pass filter over a audio file
 - Stream audio tracks with supporting controls (play/pause/stop/seek)
 
-# First-time setup
-./backend/scripts/setup-dev.sh
-
-# Local dev
+# Setup and teardown
 Needs [just](https://github.com/casey/just) (`cargo install just`). `just` lists every recipe.
 
+- `just doctor`: checks the tools (docker, cargo, pnpm, sqlx-cli, python3) and says how to install what's missing
+- `just setup`: first-time setup: frontend deps, Playwright's Chromium, the wasm target, git hooks (if pre-commit is installed), Postgres migrated and seeded
+- `just teardown`: stops all containers, deletes the database, clears build and test output
+- `just teardown-all`: also removes `node_modules` and the cargo build cache
+- `just reset`: teardown, then setup (fresh seeded database)
+
+# Local dev
 - `just dev`: Postgres in Docker plus migrations, then backend and frontend as local processes (Ctrl-C stops both)
-- `just db-seed`: dev users and workspaces (logins `test@gmail.com` / `test`, `admin@gmail.com` / `admin`)
+- `just e2e`: Playwright E2E suite against the running `just dev` stack (extra args go to Playwright, e.g. `just e2e smoke`)
+- `just db-seed`: dev users, workspaces, transforms, tracks and sources (logins `test@gmail.com` / `test`, `admin@gmail.com` / `admin`)
 - `just up`: everything in Docker instead (slower; rebuild on each change)
 
 # URLs
