@@ -175,6 +175,8 @@ Editor transform nodes (`frontend/src/editor/components/canvas/transform-node.ts
 
 `buildRuntimeGraph` keeps the real port ids and turns Source-node edges into `ActiveGraph.rawInputEdges` (raw pipeline audio into the port the edge targets, program or sidechain). `GraphCompiler.compileActiveGraph` resolves port ids against the transform definitions: an unknown port fails the compile, an unwired `program` port fails with "<name>: main input not connected.", and an unwired `sidechain` port stays silent. `GraphInput` nodes without `inputPorts` / `rawInputPortIndexes` (the Creator composite preview) keep the legacy rules (no program-port check; raw audio on port 0 of nodes with no forward incoming edge).
 
+A composite has no WASM. `expandComposites` (run by `runPipeline` between `buildRuntimeGraph` and the compiler) replaces each composite node with the primitive leaves of its `graph_definition`, recursively and wired by port name; leaves run with their default params under node ids at or below -1,000,000,000. Leaves not on an Input-to-Output path are dropped, internal cycles become ordinary feedback edges, and only the composite's Output wiring decides which leaves are audible. A composite that contains itself, or wires an Input straight to an Output, fails the compile. Definitions are resolved down to the leaves and binaries are requested for primitives only (`useTransformDependencies`); an empty binary is a compile error. Leaves follow their latest publish (no version pinning yet).
+
 ## Runtime and audio layers
 
 Audio runtime concerns currently span:

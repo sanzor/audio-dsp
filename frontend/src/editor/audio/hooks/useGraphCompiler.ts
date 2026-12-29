@@ -1,6 +1,7 @@
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 import type { Edge as RFEdge, Node as RFNode } from "reactflow"
-import { useGraphBinaries } from "@/shared/catalog/queries"
+import { useTransformDependencies } from "@/editor/audio/hooks/useTransformDependencies"
+import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore"
 import { runPipeline, type CompileGraphResult } from "@/editor/audio/pipeline/runPipeline"
 import { useAudioEffectsStore, type RuntimeStatus } from "@/editor/state/AudioEffectsStore"
 import { useTransformStore } from "@/shared/catalog/TransformStore"
@@ -34,7 +35,12 @@ export function useGraphCompiler(
   nodes: RFNode[],
   edges: RFEdge[],
 ): { compileNow: (nodesOverride?: RFNode[]) => CompileGraphResult } {
-  const binaries = useGraphBinaries(nodes)
+  const transformIds = useMemo(
+    () => nodes.map((n) => n.data.transformId as number | null | undefined).filter((id): id is number => id != null),
+    [nodes],
+  )
+  useTransformDependencies(transformIds)
+  const binaries = useWasmBinaryStore((s) => s.binaries)
   const definitions = useTransformStore((s) => s.definitions)
 
   const compileNow = useCallback((nodesOverride?: RFNode[]): CompileGraphResult => {

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, type RefObject } from 'react'
 import type WaveSurfer from 'wavesurfer.js'
 import { useWorkletStore } from '@/editor/state/WorkletStore'
 import { useAudioEffectsStore } from '@/editor/state/AudioEffectsStore'
@@ -7,7 +7,10 @@ import { GRAPH_WORKLET_NODE_OPTIONS } from '@/shared/worklet/graphWorkletNodeOpt
 
 const GRAPH_WORKLET_URL = new URL('../../../shared/worklet/graph-worklet.js', import.meta.url).href
 
-export function useWorkletSetup() {
+// `outputProbeRef` is a hidden element that gets the measured RMS of the worklet
+// output as `data-rms`, for E2E assertions. Written to the DOM directly so the
+// meter doesn't re-render anything.
+export function useWorkletSetup(outputProbeRef?: RefObject<HTMLElement | null>) {
   const graphController = useWorkletStore(s => s.workletController)
   const audioCtxRef = useRef<AudioContext | null>(null)
 
@@ -17,6 +20,7 @@ export function useWorkletSetup() {
     let source: MediaElementAudioSourceNode | null = null
     let workletNode: AudioWorkletNode | null = null
     let stopTransportSync: (() => void) | null = null
+    let meterTimer: number | null = null
 
     const setup = async () => {
       try {
@@ -43,6 +47,15 @@ export function useWorkletSetup() {
 
         source.connect(workletNode)
         workletNode.connect(audioCtx.destination)
+        const analyser = audioCtx.createAnalyser()
+        workletNode.connect(analyser)
+        const samples = new Float32Array(analyser.fftSize)
+        meterTimer = window.setInterval(() => {
+          const probe = outputProbeRef?.current
+          if (!probe) return
+          analyser.getFloatTimeDomainData(samples)
+          probe.dataset.rms = String(Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length))
+        }, 100)
         graphController.connectWorklet(workletNode.port)
         const context = audioCtx
         stopTransportSync = attachTransportSync(
@@ -66,13 +79,14 @@ export function useWorkletSetup() {
     return () => {
       disposed = true
       stopTransportSync?.()
+      if (meterTimer != null) window.clearInterval(meterTimer)
       graphController.disconnectWorklet()
       source?.disconnect()
       workletNode?.disconnect()
       void audioCtx?.close()
       if (audioCtxRef.current === audioCtx) audioCtxRef.current = null
     }
-  }, [graphController])
+  }, [graphController, outputProbeRef])
 
   const setEffects = useCallback((enabled: boolean) => {
     graphController.setEffects(enabled)

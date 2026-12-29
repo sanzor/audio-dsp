@@ -1,19 +1,15 @@
 //! Everyone grants (decision 0014): one `can_use` rule on every read path,
 //! edits owner-only.
 
-use std::sync::Arc;
-
-use actix_web::dev::Service;
 use actix_web::http::StatusCode;
-use actix_web::{test, web, App, HttpMessage};
-use api::middlewares::jwt::jwt_context::JwtContext;
+use actix_web::test;
 use api::transforms::data_provider::transforms_data_provider::TransformsDataProvider;
 use api::transforms::data_provider::transforms_data_provider_service::PostgresTransformsDataProvider;
 use domain::domain_user::UserId;
 use sqlx::PgPool;
 
 use crate::fixtures::{
-    call, insert_users, publish_req, revoke_everyone_grant, saved_primitive_draft,
+    call, call_transforms, insert_users, publish_req, revoke_everyone_grant, saved_primitive_draft,
     saved_primitive_draft_named, OTHER, OWNER,
 };
 
@@ -135,72 +131,32 @@ async fn creator_list_shows_usable_drafts_and_editor_catalog_only_published(pool
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn editor_transform_reads_require_can_use(pool: PgPool) {
-    use api::controllers::transforms_controller;
-    use api::transforms::transforms_app_data::TransformsAppData;
-    use api::transforms::transforms_provider_service::TransformsProviderService;
-
     insert_users(&pool).await;
     let id = saved_primitive_draft(&pool).await;
     assert_eq!(call(&pool, OWNER, publish_req(id)).await, StatusCode::OK);
 
-    let app = test::init_service(
-        App::new()
-            .app_data(web::Data::new(TransformsAppData {
-                transforms_service: Arc::new(TransformsProviderService::new(Arc::new(
-                    PostgresTransformsDataProvider::new(pool.clone()),
-                ))),
-            }))
-            .wrap_fn(|req, srv| {
-                let user_id = req
-                    .headers()
-                    .get("x-test-user")
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|v| v.parse::<UserId>().ok());
-                if let Some(user_id) = user_id {
-                    req.extensions_mut().insert(JwtContext {
-                        user_id,
-                        is_admin: false,
-                    });
-                }
-                srv.call(req)
-            })
-            .service(web::scope("/transforms").configure(transforms_controller::init)),
-    )
-    .await;
     let get = |user: UserId| {
-        test::TestRequest::get()
-            .uri(&format!("/transforms/{}", id.0))
-            .insert_header(("x-test-user", user.to_string()))
-            .to_request()
+        let pool = pool.clone();
+        async move {
+            let req = test::TestRequest::get().uri(&format!("/transforms/{}", id.0));
+            call_transforms(&pool, user, req).await.0
+        }
     };
     let binaries = |user: UserId| {
-        test::TestRequest::post()
-            .uri("/transforms/binaries")
-            .insert_header(("x-test-user", user.to_string()))
-            .set_json(serde_json::json!({ "ids": [id.0] }))
-            .to_request()
+        let pool = pool.clone();
+        async move {
+            let req = test::TestRequest::post()
+                .uri("/transforms/binaries")
+                .set_json(serde_json::json!({ "ids": [id.0] }));
+            call_transforms(&pool, user, req).await.0
+        }
     };
 
-    assert_eq!(
-        test::call_service(&app, get(OTHER)).await.status(),
-        StatusCode::OK
-    );
-    assert_eq!(
-        test::call_service(&app, binaries(OTHER)).await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(get(OTHER).await, StatusCode::OK);
+    assert_eq!(binaries(OTHER).await, StatusCode::OK);
 
     revoke_everyone_grant(&pool, id).await;
-    assert_eq!(
-        test::call_service(&app, get(OTHER)).await.status(),
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        test::call_service(&app, binaries(OTHER)).await.status(),
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        test::call_service(&app, get(OWNER)).await.status(),
-        StatusCode::OK
-    );
+    assert_eq!(get(OTHER).await, StatusCode::FORBIDDEN);
+    assert_eq!(binaries(OTHER).await, StatusCode::FORBIDDEN);
+    assert_eq!(get(OWNER).await, StatusCode::OK);
 }

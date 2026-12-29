@@ -12,10 +12,9 @@ import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore";
 import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
-import type { Node as RFNode } from "reactflow";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 
-function useTransformBinaries(transformIds: number[]): Map<number, Uint8Array> {
+function useTransformBinaries(transformIds: number[]): void {
   const binaries = useWasmBinaryStore((s) => s.binaries)
 
   const missingIds = useMemo(
@@ -36,19 +35,6 @@ function useTransformBinaries(transformIds: number[]): Map<number, Uint8Array> {
       useWasmBinaryStore.getState().setBinary(id, binary)
     }
   }, [query.data])
-
-  return binaries
-}
-
-export function useGraphBinaries(nodes: RFNode[]): Map<number, Uint8Array> {
-  const transformIds = useMemo(
-    () => [...new Set(nodes.flatMap((n) => {
-      const id = n.data.transformId as number | null | undefined
-      return id != null ? [id] : []
-    }))],
-    [nodes],
-  )
-  return useTransformBinaries(transformIds)
 }
 
 export function usePreloadBinaries(transformIds: number[]): void {

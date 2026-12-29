@@ -38,7 +38,8 @@ export function WaveformPlayer() {
   const [createDraftBounds, setCreateDraftBounds] = useState<{ start: number; end: number } | null>(null);
   const waveRef = useRef<WaveSurfer | null>(null);
   const playback = useWaveSurferPlaybackControls(waveRef);
-  const { onWaveformBound, setEffects } = useWorkletSetup();
+  const outputProbeRef = useRef<HTMLSpanElement>(null);
+  const { onWaveformBound, setEffects } = useWorkletSetup(outputProbeRef);
   const activeGraphId = useActiveGraphId();
   const effectsEnabled = useWorkletStore((s) => s.effectsEnabled);
   const setEffectsEnabled = useWorkletStore((s) => s.setEffectsEnabled);
@@ -156,6 +157,7 @@ export function WaveformPlayer() {
       className="flex min-h-0 h-full flex-1 flex-col overflow-hidden rounded-lg border shadow-lg"
       style={{ backgroundColor: "var(--bg-darker)", borderColor: "rgba(255,255,255,0.08)" }}
     >
+      <span hidden data-testid="editor-output-level" ref={outputProbeRef} />
       <WaveformToolbar
         canCreate={regionSetId != null}
         selectedRegionId={regionId ?? undefined}

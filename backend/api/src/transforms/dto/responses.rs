@@ -81,15 +81,16 @@ pub struct TransformBinaryDto {
     pub wasm_base64: String,
 }
 
-impl From<DbTransform> for TransformBinaryDto {
-    fn from(value: DbTransform) -> Self {
-        Self {
+impl TransformBinaryDto {
+    /// `None` when the transform has nothing runnable: a composite (its body is
+    /// the graph in `metadata`) or a primitive without a build. Callers omit it
+    /// rather than send an empty binary the worklet can't load.
+    pub fn runnable(value: DbTransform) -> Option<Self> {
+        let wasm = value.wasm_bytecode.filter(|b| !b.is_empty())?;
+        Some(Self {
             transform_id: value.transform_id,
-            wasm_base64: value
-                .wasm_bytecode
-                .map(|b| BASE64_STANDARD.encode(b))
-                .unwrap_or_default(),
-        }
+            wasm_base64: BASE64_STANDARD.encode(wasm),
+        })
     }
 }
 

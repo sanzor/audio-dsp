@@ -7,7 +7,8 @@ export function resolveBinaries(params: ResolveBinariesParams): ResolveBinariesR
   for (const transformId of params.nodeTransformMap.values()) {
     if (transformId in binaries) continue
     const binary = params.binaryTransformsMap.get(transformId)
-    if (!binary) return null
+    // An empty array is truthy but is not a module.
+    if (!binary || binary.length === 0) return null
     binaries[transformId] = binary
   }
 

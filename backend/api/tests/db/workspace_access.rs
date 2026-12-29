@@ -10,12 +10,11 @@ use std::sync::Arc;
 
 use actix_web::dev::Service;
 use actix_web::http::StatusCode;
-use actix_web::{test, web, App, HttpMessage};
+use actix_web::{test, web, App};
 use api::controllers::{tracks_crud_controller, workspace_controller};
 use api::memberships::data_provider::memberships_data_provider_service::PostgresMembershipsDataProvider;
 use api::memberships::memberships_provider::MembershipsProvider;
 use api::memberships::memberships_provider_service::MembershipsProviderService;
-use api::middlewares::jwt::jwt_context::JwtContext;
 use api::middlewares::membership::MembershipMiddleware;
 use api::stored_tracks::data_provider::stored_tracks_data_provider_service::PostgresStoredTracksDataProvider;
 use api::tracks::data_provider::tracks_data_provider_service::PostgresTracksDataProvider;
@@ -29,7 +28,7 @@ use api::workspaces::workspaces_provider_service::WorkspacesProviderService;
 use domain::domain_user::UserId;
 use sqlx::PgPool;
 
-use super::fixtures::{insert_users, OTHER, OWNER};
+use super::fixtures::{as_test_user, insert_users, OTHER, OWNER};
 
 const BYSTANDER: UserId = 3;
 
@@ -117,17 +116,7 @@ async fn call(pool: &PgPool, user: UserId, req: test::TestRequest) -> StatusCode
                             .service(web::scope("/tracks").configure(tracks_crud_controller::init)),
                     )
                     .wrap_fn(|req, srv| {
-                        let user_id = req
-                            .headers()
-                            .get("x-test-user")
-                            .and_then(|v| v.to_str().ok())
-                            .and_then(|v| v.parse::<UserId>().ok());
-                        if let Some(user_id) = user_id {
-                            req.extensions_mut().insert(JwtContext {
-                                user_id,
-                                is_admin: false,
-                            });
-                        }
+                        as_test_user(&req);
                         srv.call(req)
                     }),
             ),

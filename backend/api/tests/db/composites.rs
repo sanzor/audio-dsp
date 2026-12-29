@@ -8,9 +8,9 @@ use api::transform_drafts::data_provider::transform_drafts_data_provider_service
 use sqlx::PgPool;
 
 use crate::fixtures::{
-    call, call_with_body, insert_users, publish_composite_req, publish_req, revoke_everyone_grant,
-    saved_composite_draft, saved_primitive_draft, saved_primitive_draft_for, validate_req, OTHER,
-    OWNER,
+    call, call_transforms, call_with_body, insert_users, publish_composite_req, publish_req,
+    revoke_everyone_grant, saved_composite_draft, saved_primitive_draft, saved_primitive_draft_for,
+    validate_req, OTHER, OWNER,
 };
 
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
@@ -94,4 +94,38 @@ async fn publish_composite_requires_published_leaves(pool: PgPool) {
     assert_eq!(call(&pool, OWNER, publish_req(leaf)).await, StatusCode::OK);
     let (status, body) = call_with_body(&pool, OWNER, publish_composite_req(composite)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test(migrations = "../../database/audio_db/migrations")]
+#[ignore = "needs DATABASE_URL; run via `just db-tests`"]
+async fn binaries_omit_composites(pool: PgPool) {
+    insert_users(&pool).await;
+    let leaf = saved_primitive_draft(&pool).await;
+    let composite = saved_composite_draft(&pool, leaf).await;
+    assert_eq!(call(&pool, OWNER, publish_req(leaf)).await, StatusCode::OK);
+    assert_eq!(
+        call(&pool, OWNER, publish_composite_req(composite)).await,
+        StatusCode::OK
+    );
+
+    let req = actix_web::test::TestRequest::post()
+        .uri("/transforms/binaries")
+        .set_json(serde_json::json!({ "ids": [leaf.0, composite.0] }));
+    let (status, body) = call_transforms(&pool, OWNER, req).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+
+    // A composite has no wasm of its own (the Editor expands its graph), so it
+    // is left out instead of being sent as an empty binary.
+    let ids: Vec<i64> = body["binaries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["transform_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![leaf.0]);
+    assert!(!body["binaries"][0]["wasm_base64"]
+        .as_str()
+        .unwrap()
+        .is_empty());
 }

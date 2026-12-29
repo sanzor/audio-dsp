@@ -9,9 +9,8 @@ use std::sync::Arc;
 
 use actix_web::dev::Service;
 use actix_web::http::StatusCode;
-use actix_web::{test, web, App, HttpMessage};
+use actix_web::{test, web, App};
 use api::controllers::sources_controller;
-use api::middlewares::jwt::jwt_context::JwtContext;
 use api::sources::data_provider::sources_data_provider_service::PostgresSourcesDataProvider;
 use api::sources::multipart_audio_parser::multipart_audio_parser_service::SourceMultipartAudioParserService;
 use api::sources::sources_app_data::SourcesAppData;
@@ -20,7 +19,7 @@ use api::sources::storage_provider::source_storage_provider_service::SourceStora
 use domain::domain_user::UserId;
 use sqlx::PgPool;
 
-use super::fixtures::{insert_users, OTHER, OWNER};
+use super::fixtures::{as_test_user, insert_users, OTHER, OWNER};
 
 async fn source(pool: &PgPool, owner: UserId, name: &str) -> i32 {
     let id: i32 = sqlx::query_scalar(
@@ -64,17 +63,7 @@ async fn call(pool: &PgPool, user: UserId, req: test::TestRequest) -> (StatusCod
             web::scope("/sources")
                 .configure(sources_controller::init)
                 .wrap_fn(|req, srv| {
-                    let user_id = req
-                        .headers()
-                        .get("x-test-user")
-                        .and_then(|v| v.to_str().ok())
-                        .and_then(|v| v.parse::<UserId>().ok());
-                    if let Some(user_id) = user_id {
-                        req.extensions_mut().insert(JwtContext {
-                            user_id,
-                            is_admin: false,
-                        });
-                    }
+                    as_test_user(&req);
                     srv.call(req)
                 }),
         ),

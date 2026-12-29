@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { test, expect, type Page, type Locator } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page, type Locator } from "@playwright/test";
 
 // Cross-surface scenario (agents/skills/publish-transform-and-use-in-editor):
 // a NON-admin owner (test@gmail.com) authors a primitive, chains it with a
@@ -15,6 +15,8 @@ const GAIN_SOURCE = readFileSync(
   new URL("../../database/seeds/transform_wasm/gain.rs", import.meta.url),
   "utf8",
 );
+
+type FormDataParts = NonNullable<Parameters<APIRequestContext["post"]>[1]>["multipart"];
 
 const stamp = Date.now();
 const PRIMITIVE_NAME = `e2e-gain-${stamp}`;
@@ -105,6 +107,105 @@ async function connect(page: Page, from: Locator, to: Locator) {
   await page.mouse.move((a!.x + b!.x) / 2, (a!.y + b!.y) / 2, { steps: 5 });
   await page.mouse.move(b!.x + b!.width / 2, b!.y + b!.height / 2, { steps: 5 });
   await page.mouse.up();
+}
+
+// The token and workspace the browser is signed in with, as saved by auth.setup.ts.
+function signedInWorkspace() {
+  const saved = JSON.parse(readFileSync(new URL("./.auth/user.json", import.meta.url), "utf8")) as {
+    origins: { localStorage: { name: string; value: string }[] }[];
+  };
+  const entries = saved.origins.flatMap((origin) => origin.localStorage);
+  const stored = (key: string) => JSON.parse(entries.find((entry) => entry.name === key)!.value).state;
+  return {
+    url: `/api/v1/workspaces/${stored("audio-dsp-project").activeProject.project_id}`,
+    headers: { Authorization: `Bearer ${stored("audio-dsp-auth").token}` },
+  };
+}
+
+// 220 Hz sine, mono 16-bit WAV.
+function sineWav(seconds: number): Buffer {
+  const rate = 44100;
+  const frames = rate * seconds;
+  const wav = Buffer.alloc(44 + frames * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + frames * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); // PCM
+  wav.writeUInt16LE(1, 22); // channels
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(frames * 2, 40);
+  for (let i = 0; i < frames; i++) {
+    wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / rate) * 8000), 44 + i * 2);
+  }
+  return wav;
+}
+
+// Removed by afterEach, which also runs when the test fails or times out.
+const createdTrackIds: number[] = [];
+
+test.afterEach(async ({ request }) => {
+  for (const trackId of createdTrackIds.splice(0)) {
+    const { url, headers } = signedInWorkspace();
+    const response = await request.delete(`${url}/tracks/remove?track_id=${trackId}`, { headers });
+    expect(response.ok(), `remove track ${trackId}: ${response.status()}`).toBeTruthy();
+  }
+});
+
+// A track with one full-length region and an empty graph, made through the API.
+async function createRegionGraph(request: APIRequestContext, trackName: string, regionName: string) {
+  const { url, headers } = signedInWorkspace();
+  const post = async (path: string, options: { data?: object; multipart?: FormDataParts }) => {
+    const response = await request.post(`${url}${path}`, { headers, ...options });
+    expect(response.ok(), `${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
+    return response.json();
+  };
+
+  const track = await post("/tracks/add-track-multi", {
+    multipart: {
+      name: trackName,
+      extension: "wav",
+      samples: { name: "samples.wav", mimeType: "audio/wav", buffer: sineWav(20) },
+    },
+  });
+  createdTrackIds.push(track.track_id);
+
+  const set = await post("/region-sets/create", { data: { name: `${regionName}-set`, trackId: track.track_id } });
+  const withRegion = await post("/regions/add", {
+    data: { regionSetId: set.id ?? set.regionSetId, startTime: 0, endTime: 20, name: regionName },
+  });
+  const region = withRegion.regions[0];
+  await post("/graphs/create", { data: { name: `${regionName}-graph`, region_id: region.regionId ?? region.region_id } });
+}
+
+async function dragPaletteStoreItem(page: Page, name: string, canvas: Locator) {
+  const item = page.locator("button.store-btn", { hasText: name });
+  await expect(item).toBeVisible({ timeout: 30_000 });
+  const box = await canvas.boundingBox();
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
+  await item.dispatchEvent("dragstart", { dataTransfer });
+  const pos = { clientX: box!.x + box!.width / 2 - 100, clientY: box!.y + 20 };
+  const pane = canvas.locator("xpath=..");
+  await pane.dispatchEvent("dragover", { dataTransfer, ...pos });
+  await pane.dispatchEvent("drop", { dataTransfer, ...pos });
+  await item.dispatchEvent("dragend", { dataTransfer });
+}
+
+// Plays the track and requires signal out of a graph the worklet reports ready.
+// (A failed module silences its node; a trap or no graph plays dry.)
+async function expectAudibleInEditor(page: Page) {
+  await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Play waveform" }).click();
+  await expect
+    .poll(async () => Number(await page.getByTestId("editor-output-level").getAttribute("data-rms")), { timeout: 15_000 })
+    .toBeGreaterThan(0.01);
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Playable: yes")).toBeVisible();
+  await page.getByRole("button", { name: "Stop playback" }).click();
 }
 
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -232,5 +333,60 @@ test("owner publishes primitive + composite; both appear in the editor store", a
     await page.waitForLoadState("networkidle");
     await expect(page.getByText(PRIMITIVE_NAME)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(COMPOSITE_NAME)).toBeVisible();
+  });
+
+  // 8. The published composite runs in an Editor region graph (E3).
+  await test.step("8. composite is audible in an editor region graph", async () => {
+    const trackName = `e2e-track-${stamp}`;
+    const regionName = `e2e-region-${stamp}`;
+    await createRegionGraph(page.request, trackName, regionName);
+    await page.reload();
+
+    const workletProblems: string[] = [];
+    page.on("console", (m) => {
+      if (/MODULE_ERROR|RUNTIME_ERROR|Failed to initialize/.test(m.text())) workletProblems.push(m.text());
+    });
+    const overlayProblem = page.getByText(/failed to load|crashed during playback|plays dry/);
+
+    // The first click on a sidebar row selects it and also collapses it.
+    const setRow = page.getByText(`${regionName}-set`);
+    await setRow.click();
+    await setRow.click();
+    await page.locator("span.truncate", { hasText: new RegExp(`^${regionName}$`) }).click();
+
+    const canvas = page.locator(".editor-flow-canvas");
+    const nodes = canvas.locator(".react-flow__node");
+    await expect(canvas).toBeVisible({ timeout: 30_000 });
+    // Source and Sink come with the graph.
+    await expect(nodes).toHaveCount(2, { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    await dragPaletteStoreItem(page, COMPOSITE_NAME, canvas);
+    await expect(nodes).toHaveCount(3);
+
+    const composite = nodes.filter({ hasText: COMPOSITE_NAME });
+    // Named port handles appear once the composite's definition is loaded.
+    await expect(composite.locator('[data-handleid^="in-"]')).toHaveCount(1, { timeout: 30_000 });
+    await connect(page, nodes.filter({ hasText: /^Input$/ }).locator(".source"), composite.locator(".target"));
+    await connect(page, composite.locator(".source"), nodes.filter({ hasText: /^Output$/ }).locator(".target"));
+    await expect(canvas.locator(".react-flow__edge")).toHaveCount(2);
+
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Compile", exact: true }).click();
+    await expect(page.getByText("Compiled: yes")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Effects On" }).first().click();
+    await expectAudibleInEditor(page);
+    await expect(overlayProblem).toHaveCount(0);
+
+    // Node details on a composite node opens without crashing.
+    await composite.dblclick();
+    await expect(page.getByRole("dialog")).toContainText(COMPOSITE_NAME);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
+
+    // The same graph scheduled over the track (region set selected).
+    await page.getByText(`${regionName}-set`).click();
+    await expectAudibleInEditor(page);
+    await expect(overlayProblem).toHaveCount(0);
+
+    expect(workletProblems).toEqual([]);
   });
 });

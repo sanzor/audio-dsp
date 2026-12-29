@@ -1,6 +1,6 @@
-//! Shared setup for the DB tests: seed users, drafts in known states, and an
-//! app that runs the real `/draft_transforms` handlers with a stand-in for
-//! JWT auth (the `x-test-user` header becomes the `JwtContext`).
+//! Shared setup for the DB tests: seed users, drafts in known states, and
+//! apps that run the real `/draft_transforms` and `/transforms` handlers with
+//! a stand-in for JWT auth (the `x-test-user` header becomes the `JwtContext`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::time::Duration;
 use actix_web::dev::Service;
 use actix_web::http::StatusCode;
 use actix_web::{test, web, App, HttpMessage};
-use api::controllers::transform_drafts_controller;
+use api::controllers::{transform_drafts_controller, transforms_controller};
 use api::middlewares::jwt::jwt_context::JwtContext;
 use api::transform_drafts::data_provider::transform_drafts_data_provider::{
     CompiledPrimitiveDraft, TransformDraftsDataProvider,
@@ -19,6 +19,9 @@ use api::transform_drafts::processor::build_job_config::BuildJobConfig;
 use api::transform_drafts::processor::processor::Processor;
 use api::transform_drafts::transform_drafts_app_data::TransformDraftsAppData;
 use api::transform_drafts::transform_drafts_provider_service::TransformDraftsProviderService;
+use api::transforms::data_provider::transforms_data_provider_service::PostgresTransformsDataProvider;
+use api::transforms::transforms_app_data::TransformsAppData;
+use api::transforms::transforms_provider_service::TransformsProviderService;
 use domain::db::db_transform_draft::TransformDraftId;
 use domain::domain_user::UserId;
 use sqlx::PgPool;
@@ -117,20 +120,56 @@ pub async fn call_with_body(
         App::new()
             .app_data(web::Data::new(drafts_app_data(pool)))
             .wrap_fn(|req, srv| {
-                let user_id = req
-                    .headers()
-                    .get("x-test-user")
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(|v| v.parse::<UserId>().ok());
-                if let Some(user_id) = user_id {
-                    req.extensions_mut().insert(JwtContext {
-                        user_id,
-                        is_admin: false,
-                    });
-                }
+                as_test_user(&req);
                 srv.call(req)
             })
             .service(web::scope("/draft_transforms").configure(transform_drafts_controller::init)),
+    )
+    .await;
+    let req = req
+        .insert_header(("x-test-user", user.to_string()))
+        .to_request();
+    let resp = test::call_service(&app, req).await;
+    let status = resp.status();
+    let body = test::read_body(resp).await;
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Stand-in for the JWT middleware: the `x-test-user` header becomes the
+/// `JwtContext` the real middleware would attach.
+pub fn as_test_user(req: &actix_web::dev::ServiceRequest) {
+    let user_id = req
+        .headers()
+        .get("x-test-user")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<UserId>().ok());
+    if let Some(user_id) = user_id {
+        req.extensions_mut().insert(JwtContext {
+            user_id,
+            is_admin: false,
+        });
+    }
+}
+
+/// Like `call_with_body`, against the published `/transforms` handlers.
+pub async fn call_transforms(
+    pool: &PgPool,
+    user: UserId,
+    req: test::TestRequest,
+) -> (StatusCode, String) {
+    let app_data = TransformsAppData {
+        transforms_service: Arc::new(TransformsProviderService::new(Arc::new(
+            PostgresTransformsDataProvider::new(pool.clone()),
+        ))),
+    };
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(app_data))
+            .wrap_fn(|req, srv| {
+                as_test_user(&req);
+                srv.call(req)
+            })
+            .service(web::scope("/transforms").configure(transforms_controller::init)),
     )
     .await;
     let req = req

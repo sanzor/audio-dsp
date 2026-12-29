@@ -109,7 +109,7 @@ pub async fn get_transforms(
 
 #[utoipa::path(post, path = "/transforms/binaries", tag = "transforms",
     request_body = TransformIdsRequest,
-    responses((status = 200, description = "Resolved transform binaries", body = serde_json::Value)))]
+    responses((status = 200, description = "Binaries of the requested transforms that have one; composites and unbuilt transforms are omitted", body = serde_json::Value)))]
 #[post("/binaries")]
 pub async fn get_transform_binaries(
     jwt: JwtContext,
@@ -126,7 +126,7 @@ pub async fn get_transform_binaries(
         Ok(transforms) => HttpResponse::Ok().json(TransformBinariesResponse {
             binaries: transforms
                 .into_iter()
-                .map(TransformBinaryDto::from)
+                .filter_map(TransformBinaryDto::runnable)
                 .collect(),
         }),
         Err(e) => map_service_error(e),

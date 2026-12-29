@@ -1,8 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { regionGraphs } from "@/editor/audio/regionGraphs"
 import { useActiveGraphId } from "@/editor/api/graphs/useActiveGraphId"
-import { usePreloadBinaries, useResolveTransformDefinitions } from "@/shared/catalog/queries"
-import { useTransformStore } from "@/shared/catalog/TransformStore"
+import { useTransformDependencies } from "@/editor/audio/hooks/useTransformDependencies"
 import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore"
 import { useUIStore } from "@/editor/state/UIStore"
 import { useTrackStore } from "@/editor/state/TrackStore"
@@ -28,7 +27,6 @@ export function usePlaybackGraphs(): void {
 
   const regions = useRegionStore((s) => s.regions)
   const graphs = useGraphStore((s) => s.graphs)
-  const definitions = useTransformStore((s) => s.definitions)
   const binaries = useWasmBinaryStore((s) => s.binaries)
   const workletController = useWorkletStore((s) => s.workletController)
   const workletConnected = useWorkletStore((s) => s.workletConnected)
@@ -48,8 +46,7 @@ export function usePlaybackGraphs(): void {
     return [...new Set(ids)]
   }, [timeline, graphs])
 
-  usePreloadBinaries(transformIds)
-  useResolveTransformDefinitions(transformIds.filter((id) => !definitions.has(id)))
+  const { missingDefinitionIds, primitiveIds } = useTransformDependencies(transformIds)
 
   // Stores are re-created by every workspace refetch; reload only on a change
   // the worklet would hear.
@@ -62,7 +59,8 @@ export function usePlaybackGraphs(): void {
         graph?.edges.map(({ fromNodeId, toNodeId, fromPortId, toPortId }) => [fromNodeId, toNodeId, fromPortId, toPortId]),
       ]
     }),
-    transformIds.map((id) => [id, definitions.has(id), binaries.has(id)]),
+    missingDefinitionIds,
+    primitiveIds.map((id) => [id, binaries.has(id)]),
   ])
 
   // Switching region or graph must stop the previous graph's effects at once:

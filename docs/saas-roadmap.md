@@ -19,27 +19,29 @@ graph that verifies as a composite transform.
 - [x] Canvas with MY DRAFTS + STORE palette, wiring, validate-graph,
       Try it, publish gate; covered by `e2e/creator-publish-to-editor.spec.ts`.
 - [x] Try it inputs: test tone, uploaded source, live microphone.
-- [ ] Sources owned by the user, not a workspace: `/sources/*` is
-      workspace-scoped by header today, so Try it with a file 400s when no
-      workspace is active.
+- [x] Sources owned by the user, not a workspace (C5, migration 0031,
+      2026-12-27).
 - [x] Playground = a draft: the create modal picks primitive or composite,
       then Create (already works; decision 0018). No scratch canvas.
 - [ ] Verify-on-save covers what "like a compile" needs: inputs/outputs
       present and port types match (check what validate-graph already
       enforces).
-- [ ] Walk it by hand and list what is still rough or missing.
+- [x] Walk it by hand and list what is still rough or missing (walk-throughs
+      2026-12-25 and 2026-12-27; findings below).
 - [ ] Later: record yourself into a source.
 
 **Editor** — the producer's flow:
-- [ ] Upload audio → a track in the workspace (many per workspace).
+- [x] Upload audio → a track in the workspace (many per workspace).
+      Browser-checked 2026-12-27 (B2).
       Exists: `tracks/add-track-multi`. Model already split: `tracks` is
       the container + metadata (region sets hang off it), `track_storage`
       holds its audio 1:1 (inline bytes now; `uri` ready for object
       storage). No rename needed.
-- [ ] Region sets, regions, graphs on it. Endpoints and UI exist; not yet
-      verified end to end.
-- [ ] Play it to test, over the audio. Worklet runtime exists; not yet
-      verified end to end.
+- [x] Region sets, regions, graphs on it. Browser-checked 2026-12-27 (B3);
+      copy-paste gaps remain (E5).
+- [x] Play it to test, over the audio: a selected region, or the selected
+      region set over the whole track (E4, decision 0019, 2026-12-28).
+      Published composites are expanded into their leaves (E3).
 - [ ] Save the whole thing non-destructively (graph `save-state` exists;
       the whole arrangement's save is unverified).
 - [ ] Apply destructively, whenever the user chooses: render the graphs
@@ -58,7 +60,7 @@ Editor:
 - [x] E2 (fixed 2026-12-27, browser-checked) Unsaved canvas wiped on the first drop of a not-yet-loaded
       transform and on opening node details (reset effect depends on
       `summaries`); Apply then saves the wiped graph.
-- [ ] E3 Published composites don't run and mute output: no composite
+- [x] E3 (fixed 2026-12-29; E2E browser check covers a simple chain composite) Published composites don't run and mute output: no composite
       expansion, `/transforms/binaries` gives empty bytes for them.
 - [x] E4 (fixed 2026-12-28, browser-checked) Only the selected region's graph plays; playing the track or a
       region set plays dry. No per-region scheduling over the track.
@@ -86,6 +88,8 @@ Creator:
       node ids. Decide: are cycles intended feedback (the compiler has
       feedback buffers)? Save also accepts invalid graphs; only publish
       rejects them.
+      2026-12-29: undecided; the user leans toward allowing cycles (complex
+      transforms will need feedback). Until decided, cycles keep working.
 - [ ] C7 Small: MY DRAFTS palette entries squash when the list is long;
       time readout lags.
 
@@ -137,6 +141,10 @@ New, minor:
 - [ ] Mount the Stripe webhook (code exists in `stripe/`, not routed).
 - [ ] Enforce tier limits (`tier_configs` is stored, never read).
 - [ ] Transform versioning, then leases (purchased/expiring grants).
+      Composite leaf versions (2026-12-29, undecided): today a composite
+      follows each leaf's latest publish, so republishing a leaf can break
+      the composite's contract. The user's intent is frozen leaves, pinned
+      at the composite's publish; needs versioning first.
 
 ## Group 4 — scale and cost
 
