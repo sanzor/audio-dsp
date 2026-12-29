@@ -57,7 +57,7 @@ export function CanvasToolbar({
   const btnDanger: React.CSSProperties = {
     ...btnBase,
     color: "#f87171",
-    borderColor: "rgba(248,113,113,0.3)",
+    border: "1px solid rgba(248,113,113,0.3)",
   };
 
   const btnDangerDisabled: React.CSSProperties = {
@@ -69,7 +69,7 @@ export function CanvasToolbar({
   const btnActive: React.CSSProperties = {
     ...btnBase,
     color: "#dcfce7",
-    borderColor: "rgba(34,197,94,0.5)",
+    border: "1px solid rgba(34,197,94,0.5)",
     background: "rgba(22,163,74,0.18)",
     boxShadow: "0 0 0 1px rgba(34,197,94,0.18) inset",
   };
@@ -87,14 +87,14 @@ export function CanvasToolbar({
   const statusOk: React.CSSProperties = {
     ...statusBase,
     color: "#dcfce7",
-    borderColor: "rgba(34,197,94,0.45)",
+    border: "1px solid rgba(34,197,94,0.45)",
     background: "rgba(22,163,74,0.18)",
   };
 
   const statusBad: React.CSSProperties = {
     ...statusBase,
     color: "#fecaca",
-    borderColor: "rgba(248,113,113,0.38)",
+    border: "1px solid rgba(248,113,113,0.38)",
     background: "rgba(185,28,28,0.18)",
   };
 

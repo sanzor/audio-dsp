@@ -41,24 +41,24 @@ export function CreateRegionSetModal({
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Create New Track</DialogTitle>
+          <DialogTitle>Create Region Set</DialogTitle>
           <DialogDescription>
-            Provide a name and preview the audio before saving.
+            Provide a name for the region set.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-4">
-          {/* Track Name */}
+          {/* Region Set Name */}
           <div className="grid grid-cols-4 items-center gap-4">
-            <label htmlFor="track-name" className="text-right text-sm font-medium">
+            <label htmlFor="region-set-name" className="text-right text-sm font-medium">
               Name
             </label>
             <Input
-              id="track-name"
+              id="region-set-name"
               className="col-span-3"
               value={regionSetName}
               onChange={(e) => setRegionSetName(e.target.value)}
-              placeholder="Enter track name"
+              placeholder="Enter region set name"
             />
           </div>
         </div>

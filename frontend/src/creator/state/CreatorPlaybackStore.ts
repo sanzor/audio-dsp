@@ -4,6 +4,7 @@ import type { CompiledGraph } from "@/shared/worklet/compiledGraph";
 import { apiGetSourceAudio } from "@/creator/api/SourceService";
 import { apiAddSourceMulti } from "@/creator/api/SourceService";
 import { encodeWav, interleave } from "@/shared/audio/utils";
+import { loopedPosition } from "@/creator/domain/playbackStripe";
 
 // Shared "Try it" live-audition session for the creator surface. Unpersisted
 // — mirrors WorkletStore.ts's shape (a module-scope class instance held
@@ -57,6 +58,12 @@ let inputBuffer: Float32Array | null = null;
 let outputBuffer: Float32Array | null = null;
 let rafHandle: number | null = null;
 let lastMeterUpdate = 0;
+// When the running source started, in AudioContext time, to derive the
+// playback position from. Null unless an uploaded source is feeding.
+let sourceClock: { startedAt: number; offset: number; duration: number } | null = null;
+// Which param layout each node of the loaded graph was built from, so a value
+// set for a newer layout is never pushed into an older build.
+let playingParamKeys: Record<number, string> = {};
 let unsubscribeCpuLoad: (() => void) | null = null;
 let unsubscribeRuntimeError: (() => void) | null = null;
 let mediaRecorder: MediaRecorder | null = null;
@@ -115,6 +122,8 @@ async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode)
   stopInputSource = null;
   inputSourceNode?.disconnect();
   inputSourceNode = null;
+  sourceClock = null;
+  useCreatorPlaybackStore.setState({ playbackPositionSeconds: null });
 
   const { playbackInputMode, playbackSourceId } = useCreatorPlaybackStore.getState();
 
@@ -139,6 +148,8 @@ async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode)
       bufferSource.loopStart = offset;
       bufferSource.connect(analyser);
       bufferSource.start(0, offset);
+      sourceClock = { startedAt: audioCtx.currentTime, offset, duration: buffer.duration };
+      useCreatorPlaybackStore.setState({ playbackPositionSeconds: offset });
       inputSourceNode = bufferSource;
       stopInputSource = () => {
         try { bufferSource.stop(); } catch { /* already stopped */ }
@@ -190,22 +201,14 @@ interface CreatorPlaybackState {
   status: PlaybackStatus;
   error: string | null;
   bypassed: boolean;
-  paramValues: number[];
-  // Which transform/param layout `paramValues` belongs to (primitiveParamKey);
-  // null when the session isn't a primitive's. Both survive stop(), so tweaked
-  // values are used again on the next Play.
-  paramKey: string | null;
+  // Param values set this session, positional in param_order, keyed by
+  // primitiveParamKey / compositeParamKey. Survive stop(), so they're used
+  // again on the next Play. Never saved.
+  paramOverrides: Record<string, number[]>;
   // The exact CompiledGraph currently loaded into the worklet — kept around
-  // (not just consumed and discarded at play() time) so composite-canvas.tsx
-  // can look up a node's live executionOrder index by node_id on demand, at
-  // the moment of each param edit. Null whenever nothing is playing back.
+  // so a param edit can look up its node's live executionOrder index. Null
+  // whenever nothing is playing back.
   playbackGraph: CompiledGraph | null;
-  // Per-node live param values for the currently loaded playback graph, keyed
-  // by node_id (== CompiledNode.nodeId — for the single-node primitive
-  // playback graph that's PRIMITIVE_PLAYBACK_NODE_ID). Separate from the flat
-  // `paramValues` above, which is the primitive "Try it" path's own
-  // single-transform param state and is left untouched by this addition.
-  nodeParamValues: Map<number, number[]>;
   inputLevel: LevelReading;
   outputLevel: LevelReading;
   cpuLoadPct: number | null;
@@ -221,6 +224,9 @@ interface CreatorPlaybackState {
   // "source" mode; ignored (and left as-is) in "tone" mode. Session-wide
   // like playbackInputMode/playbackSourceId above, not per-transform.
   playbackSourceOffsetSeconds: number;
+  // Where the looping source currently is, updated with the meters. Null when
+  // no uploaded source is playing.
+  playbackPositionSeconds: number | null;
   // Set when "source" mode is selected but fetching/decoding that source's
   // audio failed -- the session falls back to the test tone rather than
   // going silent, and this surfaces why for the input selector UI.
@@ -238,21 +244,23 @@ interface CreatorPlaybackState {
     resourceKey: string,
     graph: CompiledGraph,
     binaries: Record<number, Uint8Array>,
-    params: number[],
-    paramKey?: string
+    // node_id -> the param key its starting values came from
+    paramKeys?: Record<number, string>
   ) => Promise<void>;
   stop: () => void;
   setBypass: (bypass: boolean) => void;
-  updateParam: (index: number, value: number) => void;
-  // Ephemeral per-node param edit for the composite canvas's Details tab
-  // (agents/decisions/0005-composite-node-inspector.md, Phase 2). Resolves
-  // `nodeId` to its current executionOrder index against `playbackGraph`
-  // fresh on every call — deliberately not cached/memoized, since Phase 3's
-  // disabled-node filtering changes which nodes are even present in the
-  // compiled graph between compiles. No-ops if the node isn't in the
-  // currently loaded playback graph (not playing, or filtered out as
-  // disabled). Never written into editingGraph, never part of Save/Publish.
-  updateNodeParam: (nodeId: number, paramIndex: number, value: number) => void;
+  // Sets one param, playing or not. `values` is the node's full current set.
+  // Pushed to the worklet if that node is in the running graph (looked up
+  // fresh, as disabled composite nodes are compiled out); otherwise it applies
+  // on the next Play.
+  setParam: (edit: {
+    transformId: number;
+    nodeId: number;
+    paramKey: string;
+    values: number[];
+    index: number;
+    value: number;
+  }) => void;
 }
 
 function readLevel(analyser: AnalyserNode, buffer: Float32Array): LevelReading {
@@ -275,6 +283,8 @@ function teardownSession(): void {
     cancelAnimationFrame(rafHandle);
     rafHandle = null;
   }
+  sourceClock = null;
+  playingParamKeys = {};
   unsubscribeCpuLoad?.();
   unsubscribeCpuLoad = null;
   unsubscribeRuntimeError?.();
@@ -313,10 +323,8 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   status: "idle",
   error: null,
   bypassed: false,
-  paramValues: [],
-  paramKey: null,
+  paramOverrides: {},
   playbackGraph: null,
-  nodeParamValues: new Map(),
   inputLevel: SILENT_LEVEL,
   outputLevel: SILENT_LEVEL,
   cpuLoadPct: null,
@@ -324,6 +332,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   playbackInputMode: "tone",
   playbackSourceId: null,
   playbackSourceOffsetSeconds: 0,
+  playbackPositionSeconds: null,
   playbackInputError: null,
   recordingStatus: "idle",
   recordingError: null,
@@ -429,17 +438,16 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     }
   },
 
-  play: async (transformId, resourceKey, graph, binaries, params, paramKey) => {
+  play: async (transformId, resourceKey, graph, binaries, paramKeys = {}) => {
     teardownSession();
+    playingParamKeys = paramKeys;
     set({
       status: "loading",
       error: null,
       playbackTransformId: transformId,
       playbackResourceKey: resourceKey,
-      paramValues: params,
-      paramKey: paramKey ?? null,
       playbackGraph: graph,
-      nodeParamValues: new Map(graph.executionOrder.map((n) => [n.nodeId, [...n.params]])),
+      playbackPositionSeconds: null,
       bypassed: false,
       inputLevel: SILENT_LEVEL,
       outputLevel: SILENT_LEVEL,
@@ -460,6 +468,11 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
         set({ status: "error", error: `Transform crashed during playback: ${error}` });
       });
       await playback.load(graph, binaries);
+      // Values set while the worklet wasn't there yet to receive them.
+      graph.executionOrder.forEach((node, index) => {
+        const latest = get().paramOverrides[paramKeys[node.nodeId]];
+        if (latest) playback.updateParams(index, latest);
+      });
     } catch (err) {
       set({ status: "error", error: err instanceof Error ? err.message : String(err) });
       return;
@@ -508,6 +521,9 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
         lastMeterUpdate = time;
         if (inputAnalyser && inputBuffer && outputAnalyser && outputBuffer) {
           set({
+            playbackPositionSeconds: sourceClock
+              ? loopedPosition(audioCtx.currentTime - sourceClock.startedAt, sourceClock.offset, sourceClock.duration)
+              : null,
             inputLevel: readLevel(inputAnalyser, inputBuffer),
             outputLevel: readLevel(outputAnalyser, outputBuffer),
           });
@@ -526,7 +542,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
       playbackResourceKey: null,
       bypassed: false,
       playbackGraph: null,
-      nodeParamValues: new Map(),
+      playbackPositionSeconds: null,
       inputLevel: SILENT_LEVEL,
       outputLevel: SILENT_LEVEL,
       cpuLoadPct: null,
@@ -539,34 +555,16 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     set({ bypassed: bypass });
   },
 
-  updateParam: (index, value) => {
-    const current = get().paramValues;
-    // Seeded in full by play(); an out-of-range write would leave holes that
-    // reach the worklet as NaN.
-    if (index < 0 || index >= current.length) return;
-    const next = current.slice();
+  setParam: ({ transformId, nodeId, paramKey, values, index, value }) => {
+    // An out-of-range write would leave holes that reach the worklet as NaN.
+    if (index < 0 || index >= values.length) return;
+    const next = values.slice();
     next[index] = value;
-    // The primitive "Try it" playback graph is always the single-node
-    // buildPrimitivePlaybackGraph, always at executionOrder index 0.
-    playback.updateParams(0, next);
-    set({ paramValues: next });
-  },
+    set((state) => ({ paramOverrides: { ...state.paramOverrides, [paramKey]: next } }));
 
-  updateNodeParam: (nodeId, paramIndex, value) => {
-    const state = get();
-    const graph = state.playbackGraph;
-    if (!graph) return;
-    // Looked up fresh against the live graph every call — see the
-    // updateNodeParam doc comment on why this can't be cached.
-    const nodeIndex = graph.executionOrder.findIndex((n) => n.nodeId === nodeId);
-    if (nodeIndex === -1) return;
-    const current = state.nodeParamValues.get(nodeId);
-    if (!current) return;
-    const next = current.slice();
-    next[paramIndex] = value;
-    playback.updateParams(nodeIndex, next);
-    const nodeParamValues = new Map(state.nodeParamValues);
-    nodeParamValues.set(nodeId, next);
-    set({ nodeParamValues });
+    const { playbackTransformId, playbackGraph } = get();
+    if (playbackTransformId !== transformId || playingParamKeys[nodeId] !== paramKey) return;
+    const nodeIndex = playbackGraph?.executionOrder.findIndex((n) => n.nodeId === nodeId) ?? -1;
+    if (nodeIndex !== -1) playback.updateParams(nodeIndex, next);
   },
 }));

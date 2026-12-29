@@ -53,7 +53,8 @@ export function PlaybackControls({
           size="icon"
           variant="outline"
           onClick={onStop}
-          disabled={controlsDisabled || !isPlaying}
+          // Playback that reached a region end is paused there; Stop rewinds it.
+          disabled={controlsDisabled || (!isPlaying && currentTime <= 0)}
           aria-label="Stop playback"
           className="h-11 w-11 border-white/10 bg-white/5 text-white hover:bg-white/10 hover:text-white"
         >

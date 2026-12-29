@@ -50,7 +50,7 @@ export function WaveformToolbar({
   const btnDanger: React.CSSProperties = {
     ...btnBase,
     color: "#f87171",
-    borderColor: "rgba(248,113,113,0.3)",
+    border: "1px solid rgba(248,113,113,0.3)",
   };
 
   const btnDangerDisabled: React.CSSProperties = {

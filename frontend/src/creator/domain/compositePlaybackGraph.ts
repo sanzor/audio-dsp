@@ -7,6 +7,7 @@ import {
   type GraphInput,
   type TransformDefinitions,
 } from "@/shared/worklet/GraphCompiler";
+import { seedParamValues, sortedByParamOrder } from "./primitiveParams";
 
 export type CompositePlaybackNode =
   | { node_id: number; node_kind: "leaf"; transform_id: number }
@@ -18,11 +19,13 @@ export type CompositePlaybackNode =
  * audible only if it feeds an Output node and is itself reachable from an
  * Input. `nodes` are the enabled nodes; edges touching others are ignored.
  * (A direct Input -> Output wire has no leaf, so it can't be expressed.)
+ * `paramValues` holds per-node values in param_order that replace the defaults.
  */
 export function compileCompositePlaybackGraph(
   nodes: CompositePlaybackNode[],
   edges: CompositeEdge[],
   definitions: TransformDefinitions,
+  paramValues: ReadonlyMap<number, number[]> = new Map(),
 ): CompileResult {
   const leaves = new Map<number, number>(); // node_id -> transform_id
   const inputIds = new Set<number>();
@@ -59,9 +62,9 @@ export function compileCompositePlaybackGraph(
   const graphInput: GraphInput = {
     nodes: new Map(
       [...leaves].map(([nodeId, transformId]) => {
-        const params = Object.fromEntries(
-          (definitions.get(transformId)?.params ?? []).map((p) => [p.name, p.default_value]),
-        );
+        const defined = definitions.get(transformId)?.params ?? [];
+        const values = seedParamValues(defined, paramValues.get(nodeId));
+        const params = Object.fromEntries(sortedByParamOrder(defined).map((p, i) => [p.name, values[i]]));
         return [
           nodeId,
           {

@@ -77,4 +77,26 @@ describe("compileCompositePlaybackGraph", () => {
     const nodes = compile([input, leaf(2, GAIN), output], [edge(2, 9)]);
     expect(nodes.get(2)!.writesToOutput).toBe(false);
   });
+
+  it("starts a node from the values set for it, and others from the defaults", () => {
+    const withParam = new Map([
+      [
+        GAIN,
+        {
+          ...definition(GAIN, ["In"]),
+          params: [{ param_id: 1, name: "gain", param_order: 0, default_value: 1, min_value: 0, max_value: 2 }],
+        },
+      ],
+    ]);
+    const result = compileCompositePlaybackGraph(
+      [input, leaf(2, GAIN), leaf(3, GAIN), output],
+      [edge(1, 2), edge(2, 3), edge(3, 9)],
+      withParam,
+      new Map([[3, [0.25]]]),
+    );
+    if (!result.ok) throw new Error(result.reason);
+    expect(new Map(result.graph.executionOrder.map((n) => [n.nodeId, n.params]))).toEqual(
+      new Map([[2, [1]], [3, [0.25]]]),
+    );
+  });
 });

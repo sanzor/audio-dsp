@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
-import { primitiveParamKey, sortedByParamOrder } from "@/creator/domain/primitiveParams";
+import { primitiveParamKey, seedParamValues, sortedByParamOrder } from "@/creator/domain/primitiveParams";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
 import { useSelectedTransformDefinition } from "@/creator/api/transform-drafts/queries";
 import { useGetTransformDraft, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-template";
+import { PRIMITIVE_PLAYBACK_NODE_ID } from "../playback/creatorTransformPlayback";
 
 // Prop-driven (no store reads of its own) so it can be reused by any
-// consumer with its own notion of "current value" / "is this live" / "what
-// happens on edit" — the right-sidebar TransformPropertiesPanel below (bound
+// consumer with its own notion of "current value" / "what happens on edit" — the right-sidebar TransformPropertiesPanel below (bound
 // to useCreatorStore.selectedTransformId's single-transform playback) and the
 // composite canvas's per-node bottom-panel Details tab (bound to a specific
 // node_id within a composite playback graph — see composite-canvas.tsx and
@@ -18,7 +18,6 @@ import { PRIMITIVE_TRANSFORM_TEMPLATE_PORTS } from "./primitive-transform-templa
 export interface ParamRowProps {
   param: TransformParam;
   value: number;
-  liveEnabled: boolean;
   onChange: (value: number) => void;
 }
 
@@ -26,7 +25,7 @@ export interface ParamRowProps {
 // TransformParam; a future unit/step/curve enrichment would slot into this
 // same row (e.g. step={param.step ?? 1}, a unit-suffix label) without
 // restructuring anything else here.
-export function ParamRow({ param, value, liveEnabled, onChange }: ParamRowProps) {
+export function ParamRow({ param, value, onChange }: ParamRowProps) {
   const min = param.min_value ?? 0;
   const max = param.max_value ?? Math.max(param.default_value * 2, 1);
 
@@ -47,11 +46,8 @@ export function ParamRow({ param, value, liveEnabled, onChange }: ParamRowProps)
         max={max}
         step={(max - min) / 200 || 0.01}
         value={value}
-        disabled={!liveEnabled}
         onChange={(e) => onChange(Number(e.target.value))}
-        title={liveEnabled ? undefined : "Press Play to enable live parameter control"}
         className="w-full"
-        style={{ opacity: liveEnabled ? 1 : 0.5 }}
       />
     </div>
   );
@@ -244,9 +240,8 @@ export function TransformPropertiesPanel() {
   const { data: draftDefinition } = useGetTransformDraft(selectedId);
   const playbackStatus = useCreatorPlaybackStore((s) => s.status);
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);
-  const paramValues = useCreatorPlaybackStore((s) => s.paramValues);
-  const updateParam = useCreatorPlaybackStore((s) => s.updateParam);
-  const paramKey = useCreatorPlaybackStore((s) => s.paramKey);
+  const paramOverrides = useCreatorPlaybackStore((s) => s.paramOverrides);
+  const setParam = useCreatorPlaybackStore((s) => s.setParam);
   const canEdit = useTransformAccess(selectedId) === "owner";
 
   if (selectedId == null) {
@@ -271,11 +266,11 @@ export function TransformPropertiesPanel() {
   const outputs = ports.filter((port) => port.direction === "output");
 
   // Sorted by param_order — this index must match the wasm side's
-  // positional param index (see CreatorPlaybackStore.paramValues), which is
-  // keyed by declaration order, not param_id.
+  // positional param index, which is keyed by declaration order, not param_id.
   const sortedParams = sortedByParamOrder(definition?.params ?? []);
-  const valuesMatch = paramKey === primitiveParamKey(selectedId, sortedParams);
-  const liveEnabled = valuesMatch && playbackStatus === "playing" && playbackTransformId === selectedId;
+  const paramKey = primitiveParamKey(selectedId, sortedParams);
+  const values = seedParamValues(sortedParams, paramOverrides[paramKey]);
+  const isLive = playbackStatus === "playing" && playbackTransformId === selectedId;
 
   return (
     <aside
@@ -293,8 +288,8 @@ export function TransformPropertiesPanel() {
           PROPERTIES
         </span>
         <p className="mt-1 text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
-          Ports & params are generated from transform source.{canEdit ? " Name and description are editable." : ""} Params are
-          live-editable during playback.
+          Ports & params are generated from transform source.{canEdit ? " Name and description are editable." : ""} Params can be
+          set any time and are not saved.
         </p>
       </div>
 
@@ -331,9 +326,9 @@ export function TransformPropertiesPanel() {
               <h3 className="text-[9px] font-mono" style={{ color: "var(--text-muted)" }}>
                 PARAMS
               </h3>
-              {!liveEnabled && (
+              {!isLive && (
                 <span className="text-[9px] font-mono" style={{ color: "var(--text-muted)", opacity: 0.6 }}>
-                  press Play to edit live
+                  applied on Play
                 </span>
               )}
             </div>
@@ -342,9 +337,17 @@ export function TransformPropertiesPanel() {
                 <ParamRow
                   key={param.param_id}
                   param={param}
-                  liveEnabled={liveEnabled}
-                  value={valuesMatch && paramValues[index] != null ? paramValues[index] : param.default_value}
-                  onChange={(value) => updateParam(index, value)}
+                  value={values[index]}
+                  onChange={(value) =>
+                    setParam({
+                      transformId: selectedId,
+                      nodeId: PRIMITIVE_PLAYBACK_NODE_ID,
+                      paramKey,
+                      values,
+                      index,
+                      value,
+                    })
+                  }
                 />
               ))}
             </div>

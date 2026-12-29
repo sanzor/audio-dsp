@@ -15,6 +15,8 @@ import { useRegionSetStore } from "@/editor/state/RegionSetStore";
 import { useTrackStore } from "@/editor/state/TrackStore";
 
 import type { CreateRegionParams } from "@/editor/api/regions/RegionsService";
+import { useTrackDuration } from "@/editor/api/stored-tracks/useTrackDuration";
+import { clampRange } from "./clampRange";
 
 interface CreateRegionModalProps {
   regionSetId: number;
@@ -23,7 +25,6 @@ interface CreateRegionModalProps {
   endTime: number | null;
   onClose: () => void;
   onSubmit: (params: CreateRegionParams) => void;
-  duration?: number; // track duration
 }
 
 export function CreateRegionModal({
@@ -33,7 +34,6 @@ export function CreateRegionModal({
   endTime,
   onClose,
   onSubmit,
-  duration = 100,
 }: CreateRegionModalProps) {
   const [name, setName] = useState("");
 
@@ -52,14 +52,17 @@ export function CreateRegionModal({
     regionSet ? state.tracks.get(regionSet.trackId) : null
   );
 
+  // Null until the track's audio metadata is loaded; no saving before that.
+  const duration = useTrackDuration(regionSet?.trackId ?? null);
+  const [start, end] = duration != null ? clampRange(range, duration) : range;
+
   // Keep slider synced when modal reopens or start/end change
   useEffect(() => {
     setRange([startTime ?? 0, endTime ?? 5]);
   }, [startTime, endTime, open]);
 
   const handleSubmit = () => {
-    const [start, end] = range;
-    if (!name || start >= end || !regionSet) return;
+    if (!name || duration == null || start >= end || !regionSet) return;
 
     onSubmit({
       name,
@@ -99,14 +102,15 @@ export function CreateRegionModal({
             <span className="text-sm text-muted-foreground">Time Selection</span>
             <Slider
               min={0}
-              max={duration}
+              max={duration ?? end}
+              disabled={duration == null}
               step={0.01}
-              value={range}
+              value={[start, end]}
               onValueChange={(val) => setRange(val as [number, number])}
             />
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{range[0].toFixed(2)}s</span>
-              <span>{range[1].toFixed(2)}s</span>
+              <span>{start.toFixed(2)}s</span>
+              <span>{end.toFixed(2)}s</span>
             </div>
           </div>
 
@@ -125,7 +129,7 @@ export function CreateRegionModal({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!name || range[0] >= range[1]} onClick={handleSubmit}>
+          <Button disabled={!name || duration == null || start >= end} onClick={handleSubmit}>
             Save
           </Button>
         </DialogFooter>

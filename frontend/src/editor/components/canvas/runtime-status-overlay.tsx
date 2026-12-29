@@ -27,9 +27,9 @@ export function RuntimeStatusOverlay() {
     >
       <div className="font-medium">Runtime: {runtimeStatus}</div>
       <div>Worklet: {workletConnected ? "connected" : "disconnected"}</div>
-      <div>Effects: {effectsEnabled ? "enabled" : "bypassed"}</div>
+      <div>Effects: {effectsEnabled ? "on" : "off (playing dry)"}</div>
       <div>Compiled: {graphPlaybackState.compiled ? "yes" : "no"}</div>
-      <div>Playable: {isGraphPlayable() ? "yes" : "no"}</div>
+      <div>Playable: {graphPlaybackState.playable ? "yes" : "no"}</div>
       {runtimeMessage && <div>{runtimeMessage}</div>}
     </div>
   );

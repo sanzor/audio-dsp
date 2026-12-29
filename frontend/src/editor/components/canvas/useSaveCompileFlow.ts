@@ -6,18 +6,12 @@ import type { SaveCompileStatusState } from "./save-compile-status-overlay";
 
 const COMPILE_AFTER_SAVE_TIMEOUT_MS = 8000;
 
-export interface SaveOptions {
-  // false = persist only; the caller has already applied the change to the
-  // running graph (a params-only edit), so don't recompile after saving.
-  recompile?: boolean;
-}
-
 interface UseSaveCompileFlowParams {
   graphId: number | undefined;
   nodes: Node[];
   edges: Edge[];
   handleSaveGraph: (graphId: number, nodes: Node[], edges: Edge[]) => Promise<void>;
-  compileNow: (nodesOverride?: Node[]) => CompileGraphResult;
+  compileNow: () => CompileGraphResult;
   compiled: boolean;
 }
 
@@ -33,7 +27,7 @@ export function useSaveCompileFlow({
   saveProgress: number;
   saveCompileState: SaveCompileStatusState;
   saveCompileMessage: string | null;
-  handleSave: (nodesOverride?: Node[], options?: SaveOptions) => Promise<void>;
+  handleSave: () => Promise<void>;
 } {
   const [saveProgress, setSaveProgress] = useState(0);
   const [saveState, setSaveState] = useState<"hidden" | "saving" | "success" | "error">("hidden");
@@ -112,8 +106,7 @@ export function useSaveCompileFlow({
     saveCompileState,
   ]);
 
-  const handleSave = useCallback(async (nodesOverride?: Node[], options?: SaveOptions) => {
-    const recompile = options?.recompile ?? true;
+  const handleSave = useCallback(async () => {
     if (graphId == null || saveState === "saving") return;
 
     clearSaveTimers();
@@ -128,20 +121,18 @@ export function useSaveCompileFlow({
     }, 140);
 
     try {
-      await handleSaveGraph(graphId, nodesOverride ?? nodes, edges);
-      if (recompile) {
-        awaitingCompileAfterSaveRef.current = true;
-        clearCompileWaitTimer();
-        setSaveCompileState("waiting");
-        setSaveCompileMessage("Checking saved graph...");
-        compileNow(nodesOverride);
-        compileWaitTimerRef.current = window.setTimeout(() => {
-          if (!awaitingCompileAfterSaveRef.current) return;
-          awaitingCompileAfterSaveRef.current = false;
-          setSaveCompileState("error");
-          setSaveCompileMessage("Compile timed out while waiting for transform binaries.");
-        }, COMPILE_AFTER_SAVE_TIMEOUT_MS);
-      }
+      await handleSaveGraph(graphId, nodes, edges);
+      awaitingCompileAfterSaveRef.current = true;
+      clearCompileWaitTimer();
+      setSaveCompileState("waiting");
+      setSaveCompileMessage("Checking saved graph...");
+      compileNow();
+      compileWaitTimerRef.current = window.setTimeout(() => {
+        if (!awaitingCompileAfterSaveRef.current) return;
+        awaitingCompileAfterSaveRef.current = false;
+        setSaveCompileState("error");
+        setSaveCompileMessage("Compile timed out while waiting for transform binaries.");
+      }, COMPILE_AFTER_SAVE_TIMEOUT_MS);
       clearSaveTimers();
       setSaveState("success");
       setSaveProgress(100);

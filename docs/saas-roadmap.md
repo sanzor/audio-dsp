@@ -17,7 +17,7 @@ Nothing below matters until one person can do both flows end to end.
 transforms onto the canvas, wire a graph, pick a source, run it; save a
 graph that verifies as a composite transform.
 - [x] Canvas with MY DRAFTS + STORE palette, wiring, validate-graph,
-      Try it, publish gate; covered by `e2e/creator-publish-to-editor.spec.ts`.
+      Try it, publish gate; covered by `e2e/scenarios/creator-publish-to-editor.spec.ts`.
 - [x] Try it inputs: test tone, uploaded source, live microphone.
 - [x] Sources owned by the user, not a workspace (C5, migration 0031,
       2026-12-27).
@@ -68,7 +68,7 @@ Editor:
 - [ ] E5 Copy-paste gaps: no track paste; region / region-set copies drop
       graphs; pasting a region into its own set overlaps exactly; a second
       graph on a region is a raw 500 (`graphs_region_id_key`).
-- [ ] E6 Small: region slider max 100 s on a 10 s track; region set modal
+- [x] (fixed 2026-12-29, not yet browser-checked) E6 Small: region slider max 100 s on a 10 s track; region set modal
       titled "Create New Track".
 
 Creator:
@@ -88,21 +88,21 @@ Creator:
       node ids. Decide: are cycles intended feedback (the compiler has
       feedback buffers)? Save also accepts invalid graphs; only publish
       rejects them.
-      2026-12-29: undecided; the user leans toward allowing cycles (complex
-      transforms will need feedback). Until decided, cycles keep working.
-- [ ] C7 Small: MY DRAFTS palette entries squash when the list is long;
+      2026-12-29: cycles are allowed (decision 0020). Remaining: duplicate
+      node ids, dangling leaves, and save running the same checks as publish.
+- [x] C7 (fixed 2026-12-29, not yet browser-checked) Small: MY DRAFTS palette entries squash when the list is long;
       time readout lags.
 
 Re-walk 2026-12-27: E1, E2, C1–C3 pass; A1–A3, B2–B3 pass; B4 passes
 for a primitive chain on the selected region. E3–E6, C4–C7 still reproduce.
 New, minor:
-- [ ] C8 Param sliders are disabled while stopped (primitive panel and
+- [x] C8 (fixed 2026-12-29, not yet browser-checked) Param sliders are disabled while stopped (primitive panel and
       composite Details), so values can't be set before the first Play.
-- [ ] E7 Editor: Play is dry until "Effects On"; Activate alone reads
+- [x] (fixed 2026-12-29, not yet browser-checked) E7 Editor: Play is dry until "Effects On"; Activate alone reads
       "Effects: bypassed, Playable: no". Apply in node details also saves
       the graph. After the region ends, Stop is disabled; Compile gives
       no feedback.
-- [ ] E8 Editor: React warns about mixing `border` and `borderColor`
+- [x] (fixed 2026-12-29, not yet browser-checked) E8 Editor: React warns about mixing `border` and `borderColor`
       (likely `canvas-toolbar.tsx`).
 
 ## Group 1 — finish the alpha

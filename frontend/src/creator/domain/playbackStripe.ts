@@ -4,3 +4,13 @@ import type { PlaybackInputMode } from "@/creator/state/CreatorPlaybackStore";
 export function canShowPlaybackStripe(mode: PlaybackInputMode, sourceId: number | null): boolean {
   return mode !== "source" || sourceId != null;
 }
+
+/**
+ * Where a source looping over [offset, duration] is, `elapsed` seconds after
+ * it started at `offset`.
+ */
+export function loopedPosition(elapsed: number, offset: number, duration: number): number {
+  const span = duration - offset;
+  if (span <= 0) return offset;
+  return offset + (Math.max(0, elapsed) % span);
+}

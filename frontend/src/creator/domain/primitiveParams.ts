@@ -15,18 +15,22 @@ export function primitiveParamKey(transformId: number, params: TransformParam[])
   return `${transformId}:${JSON.stringify(layout)}`;
 }
 
-/**
- * Starting values for a playback load: the panel's current values when they
- * belong to this param layout, otherwise the defaults. Never sparse.
- */
-export function seedParamValues(
-  transformId: number,
+/** Same, for one leaf node of a composite (session-only, never saved). */
+export function compositeParamKey(
+  compositeId: number,
+  nodeId: number,
+  leafTransformId: number,
   params: TransformParam[],
-  current: number[],
-  currentKey: string | null,
-): number[] {
-  const useCurrent = currentKey === primitiveParamKey(transformId, params);
+): string {
+  return `composite:${compositeId}:${nodeId}:${primitiveParamKey(leafTransformId, params)}`;
+}
+
+/**
+ * Positional values for a param layout: the ones set this session when there
+ * are any, otherwise the defaults. Never sparse.
+ */
+export function seedParamValues(params: TransformParam[], current: number[] | undefined): number[] {
   return sortedByParamOrder(params).map((p, i) =>
-    useCurrent && Number.isFinite(current[i]) ? current[i] : p.default_value,
+    current != null && Number.isFinite(current[i]) ? current[i] : p.default_value,
   );
 }

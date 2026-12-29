@@ -12,7 +12,7 @@ import ReactFlow, {
   type Connection,
   type NodeChange,
 } from "reactflow";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "reactflow/dist/style.css";
 import { useUIStore } from "@/editor/state/UIStore";
 import { useGraphStore } from "@/editor/state/GraphStore";
@@ -32,7 +32,6 @@ import { useActiveGraphId } from "@/editor/api/graphs/useActiveGraphId";
 import { NodeDetailsModal } from "../modals/graph/node-details-modal";
 import { apiGetTransformDefinition } from "@/shared/catalog/TransformService";
 import { useGraphCompiler } from "@/editor/audio/hooks/useGraphCompiler";
-import { orderedParamsForTransform } from "@/shared/worklet/GraphCompiler";
 import { useWorklet as useWorklet } from "@/editor/audio/hooks/useWorklet";
 import { CompileOutputModal } from "./compile-output-modal";
 import { SaveCompileStatusOverlay } from "./save-compile-status-overlay";
@@ -40,6 +39,8 @@ import { useCanDropTransform } from "./useCanDropTransform";
 import { RuntimeStatusOverlay } from "./runtime-status-overlay";
 import { useSaveCompileFlow } from "./useSaveCompileFlow";
 import { useResetFromSavedGraph } from "./useResetFromSavedGraph";
+import { applyNodeParams } from "./applyNodeParams";
+import { compileNoticeFor, type CompileNotice } from "./compileNotice";
 
 
 const NODE_TYPES = { source: SourceNode, sink: SinkNode, transform: TransformNode };
@@ -258,6 +259,16 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   }, [nodes, edges, graphId, canvasGraphId, graph, definitions, compileNow]);
   const { uploadToWorklet, canUploadToWorklet} = useWorklet();
 
+  // Short feedback for the toolbar's Compile button.
+  const [compileNotice, setCompileNotice] = useState<CompileNotice | null>(null);
+  useEffect(() => setCompileNotice(null), [graphId]);
+  useEffect(() => {
+    if (!compileNotice) return;
+    const timer = window.setTimeout(() => setCompileNotice(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [compileNotice]);
+  const handleCompile = useCallback(() => setCompileNotice(compileNoticeFor(compileNow())), [compileNow]);
+
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({
     graphId,
     nodes,
@@ -330,7 +341,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         effectsEnabled={isGraphLive}
         graphPlaybackState={graphPlaybackState}
         canActivate={canUploadToWorklet}
-        onCompile={compileNow}
+        onCompile={handleCompile}
         onActivate={uploadToWorklet}
         onSave={handleSave}
         onToggleEffects={() => setEffectsEnabled(!effectsEnabled)}
@@ -365,6 +376,19 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           <Background variant={BackgroundVariant.Lines} gap={20} color="rgba(255,255,255,0.03)" />
         </ReactFlow>
         <RuntimeStatusOverlay />
+        {compileNotice && (
+          <div
+            role="status"
+            className="pointer-events-none absolute left-3 top-3 z-20 max-w-sm rounded-md border px-3 py-2 text-xs"
+            style={{
+              background: "rgba(15, 23, 42, 0.9)",
+              borderColor: compileNotice.ok ? "rgba(74, 222, 128, 0.45)" : "rgba(248, 113, 113, 0.45)",
+              color: "var(--text-main)",
+            }}
+          >
+            {compileNotice.message}
+          </div>
+        )}
         {saveState !== "hidden" && (
           <div className="graph-save-progress">
             <div className="graph-save-progress__meta">
@@ -398,24 +422,18 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           transformId={nodeDetailsModalState.transformId}
           open
           onClose={closeModal}
-          onSubmitParams={(nodeId, params) => {
-            const updatedNodes = nodes.map((node) =>
-              (node.data.nodeId as number | undefined) === nodeId
-                ? { ...node, data: { ...node.data, params } }
-                : node
-            );
-            setNodes(updatedNodes);
-            // A params-only change goes straight to the running graph (no
-            // reload, no dry gap, effect state kept) and is just persisted.
-            // Without a running graph that knows the node, compile as before.
-            const transformId = nodeDetailsTarget?.data.transformId as number | null | undefined;
-            const appliedLive =
-              transformId != null &&
-              definitions.has(transformId) &&
-              workletController.updateParams(nodeId, orderedParamsForTransform(definitions, transformId, params));
-            if (!appliedLive) compileNow(updatedNodes);
-            handleSave(updatedNodes, { recompile: false });
-          }}
+          // Apply changes the canvas and the running graph only; Save persists.
+          onSubmitParams={(nodeId, params) =>
+            applyNodeParams({
+              nodes,
+              nodeId,
+              params,
+              definitions,
+              setNodes,
+              updateRunningParams: (id, ordered) => workletController.updateParams(id, ordered),
+              compileNow,
+            })
+          }
         />
       )}
       <CompileOutputModal />

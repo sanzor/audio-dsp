@@ -5,6 +5,7 @@ import { splitBinarySources } from "@/creator/domain/leafDefinitions";
 import { useDraftLeafDefinitions, useLeafDefinitions } from "./useLeafDefinitions";
 import { apiGetTransformBinaries } from "@/shared/catalog/TransformService";
 import { compileCompositePlaybackGraph } from "@/creator/domain/compositePlaybackGraph";
+import { compositeParamKey } from "@/creator/domain/primitiveParams";
 
 // ─── Playback: compiles the in-progress graph and runs it through the same
 // playback session single-transform playback uses (CreatorPlaybackStore).
@@ -41,9 +42,6 @@ export function useCompositePlaybackControls(transformId: number) {
 
     // A leaf still loading has no known version to play yet.
     if (nodes.some((n) => !definitions.has(n.transform_id))) return;
-    const result = compileCompositePlaybackGraph(enabled, edges, definitions);
-    if (!result.ok) return;
-
     const distinctTransformIds = [...new Set(nodes.map((n) => n.transform_id))];
     // Never-published leaves come from the draft binary endpoint
     // (/transforms/binaries 404s for them); published ones never do.
@@ -56,12 +54,26 @@ export function useCompositePlaybackControls(transformId: number) {
     for (const [id, bytes] of binariesMap) binaries[id] = bytes;
     for (const [id, bytes] of draftBinaries) binaries[id] = bytes;
 
+    // Compiled after the fetch so a value tweaked meanwhile isn't lost.
+    const { paramOverrides } = useCreatorPlaybackStore.getState();
+    const paramKeys: Record<number, string> = {};
+    const nodeValues = new Map<number, number[]>();
+    for (const n of nodes) {
+      const params = definitions.get(n.transform_id)?.params ?? [];
+      const key = compositeParamKey(transformId, n.node_id, n.transform_id, params);
+      paramKeys[n.node_id] = key;
+      const values = paramOverrides[key];
+      if (values) nodeValues.set(n.node_id, values);
+    }
+    const result = compileCompositePlaybackGraph(enabled, edges, definitions, nodeValues);
+    if (!result.ok) return;
+
     const resourceKey = JSON.stringify({
       nodes: nodes.map((n) => [n.node_id, n.transform_id]),
       edges,
     });
 
-    void startPlayback(transformId, resourceKey, result.graph, binaries, []);
+    void startPlayback(transformId, resourceKey, result.graph, binaries, paramKeys);
   }
 
   return { isPlayingThis, isLoading, togglePlayback };

@@ -42,7 +42,8 @@ export const useWorkletStore = create<WorkletState>()((set, get) => ({
   workletStatus: 'idle',
   workletMessage: null,
   graphPlaybackState: DEFAULT_PLAYBACK_STATE,
-  effectsEnabled: false,
+  // On by default: a loaded graph is audible without an extra click.
+  effectsEnabled: true,
   regionGraphsActive: false,
   setRegionGraphsActive: (regionGraphsActive) => set({ regionGraphsActive }),
   setWorkletConnected: (workletConnected) => set({ workletConnected }),

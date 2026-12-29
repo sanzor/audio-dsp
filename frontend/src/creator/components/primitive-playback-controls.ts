@@ -37,17 +37,16 @@ export function usePrimitivePlaybackControls(transformId: number | null) {
     if (draft == null || !draft.has_binary) return;
     const wasm = await apiGetPrimitiveDraftBinary(transformId);
     // Read after the fetch so a value tweaked meanwhile isn't lost.
-    const { paramValues, paramKey } = useCreatorPlaybackStore.getState();
     const params = parseTransformMetadata(draft.metadata_json).params;
-    const values = seedParamValues(transformId, params, paramValues, paramKey);
+    const paramKey = primitiveParamKey(transformId, params);
+    const values = seedParamValues(params, useCreatorPlaybackStore.getState().paramOverrides[paramKey]);
     const graph = buildPrimitivePlaybackGraph(values);
     await useCreatorPlaybackStore.getState().play(
       transformId,
       draft.source_code ?? String(transformId),
       graph,
       { [PRIMITIVE_PLAYBACK_NODE_ID]: wasm },
-      values,
-      primitiveParamKey(transformId, params),
+      { [PRIMITIVE_PLAYBACK_NODE_ID]: paramKey },
     );
   }
 

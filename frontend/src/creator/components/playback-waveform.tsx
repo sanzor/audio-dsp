@@ -59,6 +59,7 @@ export function PlaybackWaveform({ isPlaying, playDisabled, playDisabledTitle, o
   const playbackSourceId = useCreatorPlaybackStore((s) => s.playbackSourceId);
   const playbackSourceOffsetSeconds = useCreatorPlaybackStore((s) => s.playbackSourceOffsetSeconds);
   const setPlaybackSourceOffset = useCreatorPlaybackStore((s) => s.setPlaybackSourceOffset);
+  const playbackPositionSeconds = useCreatorPlaybackStore((s) => s.playbackPositionSeconds);
 
   const { objectUrl, isLoading: isFetching } = useGetSourceAudio(playbackSourceId);
 
@@ -140,7 +141,7 @@ export function PlaybackWaveform({ isPlaying, playDisabled, playDisabledTitle, o
         hasWaveform={waveformPlayback.hasWaveform}
         isLoading={waveformPlayback.isLoading}
         isPlaying={isPlaying}
-        currentTime={playbackSourceOffsetSeconds}
+        currentTime={(isPlaying ? playbackPositionSeconds : null) ?? playbackSourceOffsetSeconds}
         duration={waveformPlayback.duration}
         onPlay={onPlay}
         onPause={onStop}

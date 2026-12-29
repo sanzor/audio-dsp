@@ -3,6 +3,7 @@ import Editor from "@monaco-editor/react";
 import { useLeafDefinition } from "./useLeafDefinitions";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { ParamRow, PortsList } from "../transform-properties-panel";
+import { compositeParamKey, seedParamValues, sortedByParamOrder } from "@/creator/domain/primitiveParams";
 
 // ─── Node inspector (bottom panel) ─────────────────────────────────────────────
 // Phase 1 + 2 of agents/decisions/0005-composite-node-inspector.md. Replaces
@@ -15,10 +16,10 @@ import { ParamRow, PortsList } from "../transform-properties-panel";
 //     new fetch.
 //   - Details: ports/params, via the same prop-driven PortsList/ParamRow
 //     transform-properties-panel.tsx exports, driven by this node instead of
-//     useCreatorStore.selectedTransformId. Params are ephemeral-live-editable
-//     while this composite is playing back and this node is present in the
-//     currently compiled playback graph (Phase 2) — never written into
-//     editingGraph, never part of Save/Publish.
+//     useCreatorStore.selectedTransformId. Params are editable at any time:
+//     live while this node is in the running playback graph, otherwise used
+//     on the next Play. Session-only — never written into editingGraph, never
+//     part of Save/Publish.
 
 type InspectorTab = "source" | "details";
 
@@ -36,8 +37,8 @@ export function NodeInspectorPanel({ nodeId, transformId, compositeTransformId, 
   const playbackStatus = useCreatorPlaybackStore((s) => s.status);
   const playbackTransformId = useCreatorPlaybackStore((s) => s.playbackTransformId);
   const playbackGraph = useCreatorPlaybackStore((s) => s.playbackGraph);
-  const nodeParamValues = useCreatorPlaybackStore((s) => s.nodeParamValues);
-  const updateNodeParam = useCreatorPlaybackStore((s) => s.updateNodeParam);
+  const paramOverrides = useCreatorPlaybackStore((s) => s.paramOverrides);
+  const setParam = useCreatorPlaybackStore((s) => s.setParam);
 
   // "Is this node actually present in the compiled graph currently loaded
   // into the worklet" — not just "is this composite playing back at all",
@@ -50,8 +51,9 @@ export function NodeInspectorPanel({ nodeId, transformId, compositeTransformId, 
 
   const inputs = definition?.ports.filter((p) => p.direction === "input") ?? [];
   const outputs = definition?.ports.filter((p) => p.direction === "output") ?? [];
-  const sortedParams = [...(definition?.params ?? [])].sort((a, b) => a.param_order - b.param_order);
-  const liveValues = nodeParamValues.get(nodeId);
+  const sortedParams = sortedByParamOrder(definition?.params ?? []);
+  const paramKey = compositeParamKey(compositeTransformId, nodeId, transformId, sortedParams);
+  const values = seedParamValues(sortedParams, paramOverrides[paramKey]);
 
   const tabs: { id: InspectorTab; label: string }[] = [
     { id: "source", label: "Source" },
@@ -130,7 +132,7 @@ export function NodeInspectorPanel({ nodeId, transformId, compositeTransformId, 
                   </h3>
                   {!isLive && (
                     <span className="text-[9px] font-mono" style={{ color: "var(--text-muted)", opacity: 0.6 }}>
-                      press Play to edit live
+                      applied on Play
                     </span>
                   )}
                 </div>
@@ -139,9 +141,10 @@ export function NodeInspectorPanel({ nodeId, transformId, compositeTransformId, 
                     <ParamRow
                       key={param.param_id}
                       param={param}
-                      liveEnabled={isLive}
-                      value={isLive && liveValues?.[index] != null ? liveValues[index] : param.default_value}
-                      onChange={(value) => updateNodeParam(nodeId, index, value)}
+                      value={values[index]}
+                      onChange={(value) =>
+                        setParam({ transformId: compositeTransformId, nodeId, paramKey, values, index, value })
+                      }
                     />
                   ))}
                 </div>

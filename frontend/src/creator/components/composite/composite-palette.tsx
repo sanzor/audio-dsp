@@ -49,7 +49,7 @@ export function CompositePalette() {
         draggable
         onDragStart={(e) => onTransformDragStart(e, t.transform_id, t.name)}
         title={title}
-        className="px-2 py-1.5 rounded text-xs cursor-grab truncate"
+        className="flex-shrink-0 px-2 py-1.5 rounded text-xs cursor-grab truncate"
         style={{ backgroundColor: "var(--bg-dark)", border: "1px solid rgba(255,255,255,0.08)", color: "var(--text-muted)" }}
       >
         {t.name}
@@ -59,7 +59,7 @@ export function CompositePalette() {
 
   return (
     <aside
-      className="flex flex-col w-36 flex-shrink-0 overflow-hidden"
+      className="flex flex-col w-36 flex-shrink-0 overflow-y-auto"
       style={{ backgroundColor: "var(--bg-darker)", borderRight: "1px solid rgba(255,255,255,0.06)" }}
     >
       <div className="px-3 py-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
@@ -91,7 +91,7 @@ export function CompositePalette() {
           MY DRAFTS
         </span>
       </div>
-      <div className="max-h-32 overflow-y-auto p-2 flex flex-col gap-1">
+      <div className="flex-shrink-0 max-h-32 overflow-y-auto p-2 flex flex-col gap-1">
         {myDrafts.length === 0 && (
           <span className="text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
             No saved primitives yet.
@@ -105,7 +105,7 @@ export function CompositePalette() {
           EVERYONE'S DRAFTS
         </span>
       </div>
-      <div className="max-h-32 overflow-y-auto p-2 flex flex-col gap-1">
+      <div className="flex-shrink-0 max-h-32 overflow-y-auto p-2 flex flex-col gap-1">
         {otherDrafts.length === 0 && (
           <span className="text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
             None.
@@ -119,7 +119,7 @@ export function CompositePalette() {
           STORE
         </span>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto p-2 flex flex-col gap-1">
+      <div className="flex-1 min-h-32 overflow-y-auto p-2 flex flex-col gap-1">
         {store.length === 0 && (
           <span className="text-[10px]" style={{ color: "var(--text-muted)", opacity: 0.7 }}>
             No published transforms yet.
