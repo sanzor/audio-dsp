@@ -1,6 +1,6 @@
 # Test strategy: tiers, layout, CI placement
 
-Status: proposal, 2026-12-29, branch `frontend/surface-layout`. Steps 1–9 of section 6 were implemented the same day (status per step below); sections 1–5 describe the state before that. Nothing here is decided until it is recorded in `agents/decisions/`. Sections marked **Fact** were checked against the repo, and the timings were measured on the dev machine with a warm cargo cache. Sections marked **Recommendation** are opinion.
+Status: proposal, 2026-12-29, branch `frontend/surface-layout`. Steps 1–9 of section 6 were implemented the same day (status per step below); sections 1–5 describe the state before that. The rules in force are in `agents/testing-matrix.md`; this file is the reasoning. Remaining: scenarios on `main` (KAN-16). Sections marked **Fact** were checked against the repo, and the timings were measured on the dev machine with a warm cargo cache. Sections marked **Recommendation** are opinion.
 
 ## 1. Inventory (Fact)
 
@@ -199,7 +199,7 @@ Flakiness:
    - Add `tests/db/support{,/app,/seed}.rs` with `test_app`, `bearer` and the seed helpers.
    - Migrate one file at a time (start with `workspace_access.rs`, the S3 case), deleting each `x-test-user` stand-in.
    - Fold `fixtures.rs` into `support/` last. This waits until the current edits to `fixtures.rs`, `composites.rs` and `grants.rs` have landed.
-6. **E2E smoke in CI.** **Done, not yet run on Actions.** `.github/workflows/e2e-ci.yml` + `just e2e-ci` (fresh `audio_dsp_e2e` database each run); actionlint clean; `just e2e-ci smoke scenarios` passes locally, also with a cold transform target dir.
+6. **E2E smoke in CI.** **Done, green on Actions since 2026-12-29.** `.github/workflows/e2e-ci.yml` + `just e2e-ci` (fresh `audio_dsp_e2e` database each run); actionlint clean; `just e2e-ci smoke scenarios` passes locally, also with a cold transform target dir.
    - Add an `e2e-ci.yml` reusable workflow (Postgres service, migrate, seed, native backend, Playwright smoke, artifact upload) and call it from `ci.yml`.
    - Add a `just e2e-ci` recipe so local and CI run the same thing.
    - Add it to the `quality` job's `needs`.

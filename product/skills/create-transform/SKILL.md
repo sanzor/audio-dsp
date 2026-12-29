@@ -22,7 +22,7 @@ Use this workflow when adding a new transform to the creator surface or revising
    - sample-rate behavior
    - expected ordering constraints if used in a chain
 2. Create or update source and metadata in the creator flow.
-3. Ensure the output is suitable for the normal compile-ticket pipeline.
+3. Ensure the output is suitable for the normal save (compile) pipeline.
 4. Update any catalog-facing metadata needed by the editor.
 5. Add deterministic verification for the transform behavior.
 

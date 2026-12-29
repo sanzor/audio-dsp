@@ -31,7 +31,7 @@ Planned extension:
 
 - a chat interface may help the user generate or edit transform source files directly in the UI
 - the AI may scaffold metadata, parameters, and source structure
-- generated source still goes through the same compile-ticket and publish flow as manually written source
+- generated source still goes through the same save (compile) and publish flow as manually written source
 
 ## Surface 2: Editor
 
@@ -122,33 +122,30 @@ This is primarily represented today by:
 
 ### Compilation workflow
 
-Transform creation is not an immediate inline operation. The backend compiles transforms through a poll-based ticket system.
+Compilation runs synchronously inside Save (decision 0010); there is no ticket queue or worker.
 
-The expected flow is:
+The flow is:
 
-1. creator submits transform source and metadata
-2. backend creates a compile ticket
-3. worker or compiler process picks up the ticket
-4. creator frontend polls ticket status
-5. backend stores build result, errors, and produced artifact metadata as a compile resource (not yet live)
-6. the creator explicitly saves and then publishes before a transform becomes available to the editor surface — a successful compile ticket alone does not do this
+1. the creator saves a draft with its source
+2. the backend compiles it to WASM and introspects its metadata within that request, under the limits in the `transforms` config section
+3. source, binary and metadata are stored together on the draft, or nothing is stored and the compiler errors are returned
+4. the creator explicitly publishes before the transform becomes available to the editor surface — a successful save alone does not do this
 
 This compile pipeline should be treated as a product subsystem, not as a side detail of the editor.
 
-WASM compilation is a backend concern. The creator frontend submits source and polls status, but it does not compile transforms locally.
+WASM compilation is a backend concern. The creator frontend submits source, but it does not compile transforms locally.
 
 That remains true even when source is AI-generated inside the creator UI. AI-assisted authoring changes how source is produced, not how compilation works.
 
-After a transform is successfully compiled and published by its owner, it
-becomes part of the global editor-side transform catalog. Every authenticated
-user may discover, resolve, download, and use that published artifact in both
-Creator and Editor. Drafts remain private to their creator; grants, leases,
-and paid entitlements are deliberately deferred.
+After its owner publishes a transform, anyone holding a grant may discover,
+download and use it in both Creator and Editor. A new draft gets an `everyone`
+grant, so today that means every signed-in user (decision 0014). Drafts remain
+private to their creator; leases and paid entitlements are deferred (KAN-29).
 The editor may fetch those published binaries and cache them locally for runtime use, but it does not submit compile jobs or trigger backend compilation.
 
 Creator source compiles against `backend/transform-sdk` — see `agents/transforms.md` for the full ABI, compilation pipeline, and metadata-validation details.
 
-A transform's in-progress state is split into three independently-writable buckets — compile (check), save, and publish — with an explicit action required to move between them. A successful compile ticket never auto-publishes; see `agents/transforms.md` for the full model.
+A transform has two independently-writable buckets — save (which compiles) and publish — with an explicit action required to move between them. A successful save never auto-publishes; see `agents/transforms.md` for the full model.
 
 ## Editor graph execution planning
 
@@ -255,7 +252,7 @@ Shared platform capabilities include:
 - project/workspace ownership
 - storage and persistence
 - transform catalog/discovery
-- ticket status and artifact retrieval APIs
+- artifact retrieval APIs
 - chat/session plumbing for AI-assisted creator and editor experiences
 
 ## Decision rule for future changes

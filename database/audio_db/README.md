@@ -1,28 +1,9 @@
 # audio_db
 
-This folder contains database assets for the Audio DSP backend.
+sqlx migrations live in `migrations/` as `NNNN_name.up.sql` / `NNNN_name.down.sql`. The current schema is described in `DATABASE_SCHEMA.md` at the repo root.
 
-## Migrations
+- `just migrate`: apply pending migrations
+- `just migrate-info`, `just migrate-down`: inspect, revert the last one
+- `just db-seed`: development data
 
-Migrations live in `database/audio_db/migrations/`.
-
-- `0001_init/` creates tables for domain models:
-  - tracks
-  - region_sets
-  - regions
-  - graphs
-  - graph_nodes
-  - graph_edges
-
-### Apply manually (psql)
-
-```bash
-psql "$DATABASE_URL" -f database/audio_db/migrations/0001_init/up.sql
-```
-
-### Roll back manually (psql)
-
-```bash
-psql "$DATABASE_URL" -f database/audio_db/migrations/0001_init/down.sql
-```
-
+The API can also apply them at startup with `RUN_MIGRATIONS=true`.

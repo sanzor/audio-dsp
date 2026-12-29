@@ -6,21 +6,13 @@ Digital Audio Workstation (DAW) SaaS platform with Rust (Kameo actors, Tokio, Ac
 Architecture at a glance:
 
 - transform creators author transform code in the creator surface
-- the backend compiles transforms through a poll-based ticket workflow
-- compiled transforms are saved/published by the platform
+- the backend compiles a transform to WASM when its draft is saved
+- the creator publishes a saved draft to make it usable in the editor
 - the editor may fetch and cache published transform binaries for local runtime use
 - artists use the editor surface to compose region-level transform graphs
 - published transform chains execute on the frontend through an audio worklet pipeline
 
-Currently supported operations:
-- Load audio track
-- Upload processed audio to disk
-- Copy audio file
-- Gain
-- Normalize
-- Low Pass Filter - applies low pass filter over a audio file
-- High Pass Filter - applies high pass filter over a audio file
-- Stream audio tracks with supporting controls (play/pause/stop/seek)
+Open work and its order: [`docs/saas-roadmap.md`](docs/saas-roadmap.md).
 
 # Setup and teardown
 Needs [just](https://github.com/casey/just) (`cargo install just`). `just` lists every recipe.

@@ -34,7 +34,7 @@ This is the single place to look for what a transform is allowed to do, how it g
 - `WebAssembly.instantiate(binary)` is called with **no import object**. A transform that declares any import fails to instantiate in the browser; this is intentionally mirrored server-side (below), so a module that passes backend introspection is guaranteed loadable in the editor too.
 - The editor never compiles transforms. It only fetches and caches already-published binaries (`apiGetTransformBinary`/`apiGetTransformBinaries`) and hands them to the worklet via the `SET_GRAPH` message.
 
-## Three buckets: compile+save, publish
+## Two buckets: save (compiles), publish
 
 A transform's in-progress state used to be split into three buckets — an
 async Compile ticket, Save, and Publish. As of

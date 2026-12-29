@@ -27,7 +27,7 @@ Use this workflow for the highest-value cross-surface path: creator produces a t
 ## Repo touchpoints
 
 - creator frontend and APIs
-- compile-ticket workflow
+- draft save (compiles inline) and publish
 - transform catalog
 - editor graph flows
 - runtime/worklet execution path

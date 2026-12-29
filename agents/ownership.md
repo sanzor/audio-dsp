@@ -27,7 +27,6 @@ Important: `creator-ai-agent`/`editor-ai-agent` below are **planned in-product f
 
 - `frontend-graph-agent`
   - `frontend/src` (technical-layer view; directory ownership by surface is in "Frontend directory ownership" below)
-  - `frontend/docs/orchestrators.md`
   - React Flow nodes, graph interactions, Wavesurfer integration
   - Zustand normalization and React Query orchestration
 

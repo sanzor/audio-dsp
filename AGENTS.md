@@ -138,8 +138,8 @@ The current intended model is hybrid:
 
 - transforms are authored in the creator surface
 - creator AI may assist with source generation and editing in the UI
-- WASM compilation happens on the backend through the ticket pipeline (a check only — see `agents/transforms.md`'s three-bucket model)
-- transforms move from compile → save → publish as three independent, explicit steps; a successful compile never auto-publishes
+- WASM compilation happens on the backend, synchronously inside draft save (see `agents/transforms.md`)
+- transforms move from save (compiles) → publish as two independent, explicit steps; a successful save never auto-publishes
 - editor AI may assist with graph composition using the published transform store
 - the editor may fetch and cache published transform binaries on the frontend
 - the editor builds region-level graphs on the frontend
