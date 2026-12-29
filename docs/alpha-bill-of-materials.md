@@ -242,7 +242,8 @@ landed in commit `cf83032`.
       own drafts have resolved.
 - [ ] In CI since 2026-12-29 (`.github/workflows/e2e-ci.yml`, `just e2e-ci`:
       smoke on every push, scenarios on main/nightly), not yet seen green on
-      Actions. Locally: `just e2e`; the flow is now split into
+      Actions. Non-blocking since 2026-12-30: not part of `quality`, doesn't
+      gate publishing images. Locally: `just e2e`; the flow is now split into
       `e2e/scenarios/*.spec.ts`.
       Known softness: composite canvas re-fits on first drop, so the spec
       waits for a stable viewport and spreads drop positions; `PAGEERROR: Canceled` (likely a

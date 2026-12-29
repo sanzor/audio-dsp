@@ -2,7 +2,7 @@
 
 Use the smallest test slice that covers the changed risk surface.
 
-CI (`.github/workflows/`) runs the same `just` recipes as local. Every push and PR: `just frontend-check`, `just backend-check`, `just audit`, `just db-tests` (against a Postgres service container), `just integration`, and `just e2e-ci` (Playwright `smoke` against a disposable stack). Pushes to `main`, manual runs and the nightly schedule run `just e2e-ci smoke scenarios`, and images are published only after that passes. Tiers and the reasoning are in `docs/test-strategy.md`.
+CI (`.github/workflows/`) runs the same `just` recipes as local. Every push and PR: `just frontend-check`, `just backend-check`, `just audit`, `just db-tests` (against a Postgres service container), `just integration`, and `just e2e-ci` (Playwright `smoke` against a disposable stack). Pushes to `main`, manual runs and the nightly schedule run `just e2e-ci smoke scenarios`. E2E is informational for now (2026-12-30): it reports pass/fail but is not part of the `quality` gate and doesn't gate publishing images. Tiers and the reasoning are in `docs/test-strategy.md`.
 
 ## Frontend graph and state changes
 

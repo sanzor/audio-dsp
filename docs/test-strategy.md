@@ -206,6 +206,7 @@ Flakiness:
 7. **Scenarios on main + pre-deploy gate.** **Done, not yet run on Actions.** `ci.yml` passes `projects: smoke scenarios` on main, `workflow_dispatch` and schedule; transform target dir cached with `actions/cache`.
    - Same workflow with an input `project: scenarios`, run when `github.ref == 'refs/heads/main'` and on `workflow_dispatch`.
    - Change `publish-images` to `needs: [quality, e2e]`.
+   - 2026-12-30: reverted to non-blocking at Adrian's request: `e2e` runs on every push but is not in `quality`'s needs nor `publish-images`'. Re-add both to make it a gate.
    - Cache the transform target dir.
 8. **Nightly.** **Done, not yet run on Actions.** `schedule:` in `ci.yml` (03:00 UTC) runs the whole pipeline, `just audit` and scenarios included; the concurrency group includes the event so it can't cancel a push run. `schedule:` cron in `ci.yml` (or a small `nightly.yml`) running `just audit` and E2E scenarios on `main`.
 9. **Determinism fixes, as touched:** **Done.** `actors` tests on paused time (~10 s to ~0.01 s); no `waitForTimeout` left in `frontend/e2e/`; `graph_validator/validator_tests.rs`, `actors/src/audio_player_actor_tests.rs` + `actors/src/test_support/`. paused tokio time in `actors`, remove `waitForTimeout`, rename `graph_validator/tests.rs` and `actors/src/tests/` to the `*_tests.rs` convention.
