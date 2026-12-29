@@ -4,9 +4,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  # Nightly on the default branch: advisories (`just audit` in backend-ci)
+  # appear without code changes, and the full E2E scenarios run again.
+  schedule:
+    - cron: "0 3 * * *"
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # event_name keeps the nightly run and a push to main from cancelling each other.
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -17,17 +22,27 @@ jobs:
     uses: ./.github/workflows/frontend-ci.yml
   backend:
     uses: ./.github/workflows/backend-ci.yml
+  # Playwright against a disposable stack. Every push/PR runs the read-only
+  # smoke specs; main, manual and nightly runs add the scenarios (real wasm
+  # compiles, slower), which gate publishing images.
+  e2e:
+    uses: ./.github/workflows/e2e-ci.yml
+    with:
+      projects: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 'smoke scenarios' || 'smoke' }}
   quality:
-    needs: [frontend, backend]
+    needs: [frontend, backend, e2e]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.frontend.result }}" = success
       - run: test "${{ needs.backend.result }}" = success
+      - run: test "${{ needs.e2e.result }}" = success
 
   # A push to main is the release event: images are published only after
-  # every gate above has passed. Branch pushes stop at `quality`.
+  # every gate above, the full E2E scenarios included, has passed. Branch
+  # pushes stop at `quality`.
   publish-images:
-    needs: quality
+    needs: [quality, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

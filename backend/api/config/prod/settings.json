@@ -2,5 +2,13 @@
   "upload_limit_mb": 250,
   "database": {
     "url": ""
+  },
+  "transforms": {
+    "limits": {
+      "compile_timeout_secs": 60,
+      "max_concurrent_compiles": 4,
+      "max_wasm_bytes": 5242880,
+      "metadata_fuel_limit": 10000000
+    }
   }
 }

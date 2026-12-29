@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3000;
 const baseURL = `http://localhost:${PORT}`;
+const authed = { ...devices["Desktop Chrome"], storageState: "./e2e/.auth/user.json" };
 
 export default defineConfig({
   testDir: "./e2e",
@@ -29,9 +30,25 @@ export default defineConfig({
       name: "setup",
       testMatch: /.*\.setup\.ts/,
     },
+    // Fast, read-only checks. Must pass against any environment.
     {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"], storageState: "./e2e/.auth/user.json" },
+      name: "smoke",
+      testMatch: /smoke\/.*\.spec\.ts/,
+      use: authed,
+      dependencies: ["setup"],
+    },
+    // Full flows that write data (e2e-* rows); never against a shared environment.
+    {
+      name: "scenarios",
+      testMatch: /scenarios\/.*\.spec\.ts/,
+      use: authed,
+      dependencies: ["setup"],
+    },
+    // A tool, not a test: rewrites e2e/screenshots/. Run only via `pnpm screenshots`.
+    {
+      name: "screenshots",
+      testMatch: /tools\/.*\.spec\.ts/,
+      use: authed,
       dependencies: ["setup"],
     },
   ],

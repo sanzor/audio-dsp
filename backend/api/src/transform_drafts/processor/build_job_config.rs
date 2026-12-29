@@ -15,7 +15,9 @@ pub struct BuildJobConfig {
     pub cargo_target_dir: PathBuf,
     /// Shared, pre-warmed CARGO_HOME so `--offline` never needs network.
     pub cargo_home: PathBuf,
+    /// Wall-clock limit on one cargo invocation.
     pub compile_timeout: Duration,
+    /// Largest compiled `.wasm` accepted, in bytes.
     pub max_wasm_bytes: u64,
     /// The unprivileged user cargo runs as. Creator source is
     /// attacker-controlled and rustc reads files at compile time, so a
@@ -32,35 +34,10 @@ pub struct BuildJobConfig {
     pub compile_semaphore: Arc<Semaphore>,
 }
 
+/// Built from the `transforms.compile_user` config section
+/// (`CompileUserConfig`).
 #[derive(Clone, Copy, Debug)]
 pub struct CompileUser {
     pub uid: u32,
     pub gid: u32,
-}
-
-impl CompileUser {
-    /// Reads `TRANSFORM_COMPILE_UID` / `TRANSFORM_COMPILE_GID` (GID defaults
-    /// to the UID). Unset means `None`; a value that's set but unparseable is
-    /// a startup error rather than a silent fallback to compiling as the API
-    /// user.
-    pub fn from_env() -> std::io::Result<Option<Self>> {
-        let uid = match parse_id_var("TRANSFORM_COMPILE_UID")? {
-            Some(uid) => uid,
-            None => return Ok(None),
-        };
-        let gid = parse_id_var("TRANSFORM_COMPILE_GID")?.unwrap_or(uid);
-        Ok(Some(Self { uid, gid }))
-    }
-}
-
-fn parse_id_var(name: &str) -> std::io::Result<Option<u32>> {
-    match std::env::var(name) {
-        Ok(value) => value.trim().parse().map(Some).map_err(|e| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("{name}={value:?} is not a valid numeric id: {e}"),
-            )
-        }),
-        Err(_) => Ok(None),
-    }
 }

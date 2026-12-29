@@ -57,10 +57,46 @@ setup: doctor
   just up-db migrate db-seed
   @echo "Ready. Run: just dev  →  http://localhost:3000  (test@gmail.com / test)"
 
-# Run the Playwright E2E suite (needs `just dev` running)
+# Run the Playwright E2E suite: smoke + scenarios, not screenshots (needs `just dev` running)
 [group('project')]
 e2e *args:
-  cd frontend && pnpm exec playwright test --project=chromium {{args}}
+  cd frontend && pnpm exec playwright test --project=smoke --project=scenarios {{args}}
+
+# Only the fast, read-only Playwright smoke specs (needs `just dev` running)
+[group('project')]
+e2e-smoke *args:
+  cd frontend && pnpm exec playwright test --project=smoke {{args}}
+
+# Playwright as CI runs it: fresh throwaway DB audio_dsp_e2e, seeded, own backend + Vite (`just e2e-ci smoke scenarios`; :3080/:3000 must be free)
+[group('project')]
+e2e-ci *projects="smoke":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  export PG_DB="${E2E_PG_DB:-audio_dsp_e2e}"
+  if [ "$PG_DB" = "{{pg_db}}" ]; then echo "E2E_PG_DB must not be the dev database ({{pg_db}})" >&2; exit 1; fi
+  export DATABASE_URL="postgres://{{pg_user}}:{{pg_pass}}@{{pg_host}}:{{pg_port}}/$PG_DB"
+  for port in 3080 3000; do
+    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo ":$port is in use; stop \`just dev\` first" >&2; exit 1; fi
+  done
+  sqlx database drop -y --database-url "$DATABASE_URL"
+  sqlx database create --database-url "$DATABASE_URL"
+  just migrate db-seed
+  # --offline transform compiles need every workspace dependency in the cargo cache.
+  (cd backend && cargo fetch && cargo build -p api)
+  log="$PWD/backend/target/e2e-api.log"
+  # config/ is found relative to the working directory.
+  (cd backend/api && exec ../target/debug/api) >"$log" 2>&1 &
+  api_pid=$!
+  # The API stops on Ctrl-C (SIGINT); SIGTERM would close the port but leave it running.
+  trap 'kill -INT "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+  for _ in $(seq 1 60); do
+    if (exec 3<>/dev/tcp/127.0.0.1/3080) 2>/dev/null; then break; fi
+    if ! kill -0 "$api_pid" 2>/dev/null; then echo "backend exited; see $log" >&2; tail -20 "$log" >&2; exit 1; fi
+    sleep 1
+  done
+  args=()
+  for p in {{projects}}; do args+=("--project=$p"); done
+  cd frontend && CI=1 pnpm exec playwright test "${args[@]}"
 
 # Stop all containers, delete the database, clear build/test output (keeps node_modules + cargo cache)
 [group('project')]
@@ -221,6 +257,11 @@ db-seed:
 [group('db')]
 db-clean-users:
   bash ./scripts/db_psql.sh -v ON_ERROR_STOP=1 -f - < {{seeds_dir}}/clean_users.sql
+
+# Delete the tracks and transforms E2E runs leave behind (names starting e2e-, walk-, walkN-); keeps seed data
+[group('db')]
+db-clean-e2e:
+  bash ./scripts/db_psql.sh -v ON_ERROR_STOP=1 -f - < {{seeds_dir}}/clean_e2e.sql
 
 # Drop the database volume, start fresh, migrate + seed
 [group('db')]

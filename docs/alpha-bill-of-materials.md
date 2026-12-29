@@ -111,7 +111,7 @@ for file-level detail.
       artifact lands at a unique filename in the shared `CARGO_TARGET_DIR`
       instead of the fixed `transform_build.wasm` — two concurrent saves
       can no longer read back each other's binary. The artifact is cleaned
-      up after read. A `tokio::Semaphore` (`TRANSFORM_MAX_CONCURRENT_COMPILES`,
+      up after read. A `tokio::Semaphore` (`transforms.limits.max_concurrent_compiles`,
       default 4) caps concurrent `cargo build`/`check` children. Covered by
       a new regression test, `concurrent_compiles_do_not_cross_contaminate_binaries`
       in `backend/api/tests/transform_compile_pipeline.rs`, run against a
@@ -228,7 +228,8 @@ landed in commit `cf83032`.
 
 **Before alpha**
 - [x] **E2E proof of the Creator → Editor flow** — passing 2026-12-19
-      (`frontend/e2e/creator-publish-to-editor.spec.ts`, 2/2 consecutive
+      (`frontend/e2e/creator-publish-to-editor.spec.ts`, since split into
+      `frontend/e2e/scenarios/`, 2/2 consecutive
       runs): create + save primitive, Try It, composite with a MY DRAFTS
       leaf + a STORE leaf, publish blocked by unpublished leaf, owner
       publishes primitive then composite, both listed in Editor store and
@@ -239,13 +240,17 @@ landed in commit `cf83032`.
       the draft is now the Creator's source of truth.
 - [x] Palette edge case: STORE now hides own published primitives only once
       own drafts have resolved.
-- [ ] Not in CI yet: the E2E needs the full stack; run locally
-      (`pnpm exec playwright test e2e/creator-publish-to-editor.spec.ts`).
+- [ ] In CI since 2026-12-29 (`.github/workflows/e2e-ci.yml`, `just e2e-ci`:
+      smoke on every push, scenarios on main/nightly), not yet seen green on
+      Actions. Locally: `just e2e`; the flow is now split into
+      `e2e/scenarios/*.spec.ts`.
       Known softness: composite canvas re-fits on first drop, so the spec
-      waits and spreads drop positions; `PAGEERROR: Canceled` (likely a
+      waits for a stable viewport and spreads drop positions; `PAGEERROR: Canceled` (likely a
       benign Monaco cancellation) is logged but unconfirmed.
 - [ ] Dev DB residue from E2E runs: `e2e-*` transforms accumulate and
-      published ones can't be deleted (no cleanup path yet).
+      published ones can't be deleted through the API. `just db-clean-e2e`
+      (`database/seeds/clean_e2e.sql`) removes them with SQL; `just e2e-ci`
+      avoids it by using a throwaway database.
 - [ ] DB-backed tests for the Editor's workspace-scoped queries
       (tracks/regions/region sets/graphs). The membership boundary itself
       is now covered (`workspace_access::*`); the child queries' own

@@ -16,8 +16,8 @@ use player::sink::AudioSink;
 use player::AudioFrame;
 use tokio::sync::Mutex;
 
-use crate::user_actor_test::utils::create_user_actor_with_track;
-use crate::user_actor_test::utils::get_player_actor_state;
+use crate::test_support::utils::create_user_actor_with_track;
+use crate::test_support::utils::get_player_actor_state;
 struct TestSink {
     pub written: Arc<Mutex<Vec<AudioFrame>>>,
 }
@@ -63,7 +63,7 @@ fn make_track_from_samples(samples: Vec<f32>, channels: Channels) -> RawTrack {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_can_write() -> Result<(), String> {
     let track = make_track_from_samples(vec![1_f32; 500], Channels::Mono);
     let written = Arc::new(Mutex::new(vec![]));
@@ -81,7 +81,7 @@ async fn test_can_write() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_can_pause() -> Result<(), String> {
     let track = make_track_from_samples(vec![1_f32; 500], Channels::Mono);
     let written = Arc::new(Mutex::new(vec![]));
@@ -105,7 +105,7 @@ async fn test_can_pause() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_can_pause_and_resume() -> Result<(), String> {
     let track = make_track_from_samples(vec![1_f32; 500], Channels::Mono);
     let written = Arc::new(Mutex::new(vec![]));
@@ -137,7 +137,7 @@ async fn test_can_pause_and_resume() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_cursor_still_moves_after_pause() -> Result<(), String> {
     let sample_len = 500;
     let track = make_track_from_samples(vec![1_f32; sample_len], Channels::Mono);
@@ -164,7 +164,7 @@ async fn test_cursor_still_moves_after_pause() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_state_is_paused_at_end() -> Result<(), String> {
     let sample_count = 2;
     let track = make_track_from_samples(vec![1_f32; sample_count], Channels::Mono);
@@ -191,7 +191,7 @@ async fn test_state_is_paused_at_end() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_can_seek_while_paused() -> Result<(), String> {
     let sample_count = 100;
     let seek_position = sample_count / 2;
@@ -216,7 +216,7 @@ async fn test_can_seek_while_paused() -> Result<(), String> {
     Ok(())
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn test_pauses_when_seek() -> Result<(), String> {
     let sample_count = 100;
     let seek_position = sample_count / 2;

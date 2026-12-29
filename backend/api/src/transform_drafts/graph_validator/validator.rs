@@ -411,5 +411,5 @@ fn derive_io_ports(
 }
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "validator_tests.rs"]
 mod tests;

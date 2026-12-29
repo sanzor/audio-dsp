@@ -208,9 +208,13 @@ Every feature that touches transforms or playback must state:
 Today the repository is organized roughly like this:
 
 - `frontend/`: React application, graph UI, state orchestration, playback-facing UX
-- `backend/api`: HTTP/API layer, auth, worker integration, app services
+- `backend/api`: HTTP/API layer, auth, worker integration, app services. The service graph and the whole route tree, auth/membership middleware included, are built in `api::app` (`AppDeps::build`, `configure`); `main.rs` adds only the `HttpServer`, CORS and request tracing, and the DB tests mount the same `configure`
 - `backend/audiolib` and `backend/player`: audio utilities, playback primitives, tests
 - `database/`: migrations, stored procedures, seed data, transform assets and metadata support
+
+### Backend configuration
+
+`api::config` (`backend/api/src/config.rs` and `config/`) loads `backend/api/config/<APP_ENV>/settings.json`, then the optional `config/local`, then `APP__*` env vars (`__` separates nesting levels), plus the plain `DATABASE_URL` / `CORS_ALLOWED_ORIGINS` overrides. Each concern gets its own typed section; the `transforms` section (`config/transforms_config.rs`) holds everything about compiling creator source: `build` (sdk path, scratch/target dirs, CARGO_HOME), `limits` (compile timeout, max concurrent compiles, max wasm bytes, metadata fuel) and `compile_user` (uid/gid). Its defaults live once, in its `Default` impls; `config/transforms_config_validation.rs` checks it at load and startup fails with every problem listed. Env names are the section path, e.g. `APP__TRANSFORMS__LIMITS__COMPILE_TIMEOUT_SECS`; the old `TRANSFORM_*` names are rejected at startup with their replacement named. Unknown keys inside `transforms` are an error. Code invariants (compiler-output truncation, the 1 MiB metadata cap, the inherited env allowlist) stay as constants next to the code that relies on them, not config.
 
 The root `justfile` is the single operational entrypoint: project setup and teardown (`just setup`, `just teardown`), local dev (`just dev`, `just e2e`), the Docker stack, migrations/seeds, and the quality gates CI runs (`just --list`).
 

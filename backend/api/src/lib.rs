@@ -2,6 +2,7 @@
 // like `processor.rs` declare a child `processor` module; that's intended.
 #![allow(clippy::module_inception)]
 
+pub mod app;
 pub mod app_data;
 pub mod auth;
 pub mod config;

@@ -1,37 +1,38 @@
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
-      # 🧹 Auto-format (fix silently, never block)
+      # Same checks as `just backend-check` (minus tests), so a commit that
+      # passes here also passes CI's static stage. Run `cd backend && cargo fmt`
+      # to fix a formatting failure.
       - id: rust-fmt
-        name: Rust Format
-        entry: bash -c "cd backend && cargo fmt || (echo 'format failed but continuing')"
+        name: Rust Format (check)
+        entry: bash -c "cd backend && cargo fmt --check"
+        language: system
+        pass_filenames: false
+        files: ^backend/
+
+      - id: rust-clippy
+        name: Rust Clippy (-D warnings)
+        entry: bash -c "cd backend && cargo clippy --workspace --all-targets -- -D warnings"
+        language: system
+        pass_filenames: false
+        files: ^backend/
+
+      # Same as `pnpm lint` in `just frontend-check`.
+      - id: frontend-lint
+        name: Frontend ESLint
+        entry: bash -c "cd frontend && pnpm lint"
+        language: system
+        pass_filenames: false
+        files: ^frontend/
+
+      # Tests don't run here: they belong in pre-push (opt-in) or CI.
+      # Opt in with `pre-commit install --hook-type pre-push`.
+      - id: unit-tests
+        name: Unit tests (cargo test + vitest)
+        entry: bash -c "cd backend && cargo test --workspace && cd ../frontend && pnpm test"
         language: system
         pass_filenames: false
         always_run: true
-        verbose: true
-        fail_fast: false
-
-      # 🧩 Clippy - block commit on error
-      - id: rust-lint
-        name: Rust Clippy
-        entry: bash -c "cd backend && cargo clippy --workspace --all-targets"
-        language: system
-        args: []
-        pass_filenames: false
-
-      # 🧪 Compile - block
-      - id: rust-check
-        name: Rust Check
-        entry: bash -c "cd backend && cargo check --workspace --all-targets"
-        args: []
-        language: system
-        pass_filenames: false
-
-      # 🧷 Unit tests - warn only (don’t block)
-      # - id: cargo-test
-      #   name: Run Unit Tests
-      #   entry: bash -c "cargo test --quiet || (echo '⚠️ Tests failed, but continuing...')"
-      #   language: system
-      #   pass_filenames: false
-      #   always_run: true
-      #   verbose: true
+        stages: [pre-push]

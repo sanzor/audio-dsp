@@ -7,10 +7,10 @@ use api::transform_drafts::data_provider::transform_drafts_data_provider::{
 use api::transform_drafts::data_provider::transform_drafts_data_provider_service::PostgresTransformDraftsDataProvider;
 use sqlx::PgPool;
 
-use crate::fixtures::{
-    call, call_transforms, call_with_body, insert_users, publish_composite_req, publish_req,
-    revoke_everyone_grant, saved_composite_draft, saved_primitive_draft, saved_primitive_draft_for,
-    validate_req, OTHER, OWNER,
+use crate::support::{
+    call, call_with_body, insert_users, publish_composite_req, publish_req, revoke_everyone_grant,
+    saved_composite_draft, saved_primitive_draft, saved_primitive_draft_for, validate_req, OTHER,
+    OWNER,
 };
 
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
@@ -111,7 +111,7 @@ async fn binaries_omit_composites(pool: PgPool) {
     let req = actix_web::test::TestRequest::post()
         .uri("/transforms/binaries")
         .set_json(serde_json::json!({ "ids": [leaf.0, composite.0] }));
-    let (status, body) = call_transforms(&pool, OWNER, req).await;
+    let (status, body) = call_with_body(&pool, OWNER, req).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let body: serde_json::Value = serde_json::from_str(&body).unwrap();
 

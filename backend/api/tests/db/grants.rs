@@ -8,8 +8,8 @@ use api::transforms::data_provider::transforms_data_provider_service::PostgresTr
 use domain::domain_user::UserId;
 use sqlx::PgPool;
 
-use crate::fixtures::{
-    call, call_transforms, insert_users, publish_req, revoke_everyone_grant, saved_primitive_draft,
+use crate::support::{
+    call, call_with_body, insert_users, publish_req, revoke_everyone_grant, saved_primitive_draft,
     saved_primitive_draft_named, OTHER, OWNER,
 };
 
@@ -139,7 +139,7 @@ async fn editor_transform_reads_require_can_use(pool: PgPool) {
         let pool = pool.clone();
         async move {
             let req = test::TestRequest::get().uri(&format!("/transforms/{}", id.0));
-            call_transforms(&pool, user, req).await.0
+            call_with_body(&pool, user, req).await.0
         }
     };
     let binaries = |user: UserId| {
@@ -148,7 +148,7 @@ async fn editor_transform_reads_require_can_use(pool: PgPool) {
             let req = test::TestRequest::post()
                 .uri("/transforms/binaries")
                 .set_json(serde_json::json!({ "ids": [id.0] }));
-            call_transforms(&pool, user, req).await.0
+            call_with_body(&pool, user, req).await.0
         }
     };
 

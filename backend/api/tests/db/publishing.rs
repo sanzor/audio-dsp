@@ -5,7 +5,7 @@ use api::transforms::data_provider::transforms_data_provider::TransformsDataProv
 use api::transforms::data_provider::transforms_data_provider_service::PostgresTransformsDataProvider;
 use sqlx::PgPool;
 
-use crate::fixtures::{call, insert_users, publish_req, saved_primitive_draft, OTHER, OWNER};
+use crate::support::{call, insert_users, publish_req, saved_primitive_draft, OTHER, OWNER};
 
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]

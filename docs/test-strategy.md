@@ -1,6 +1,6 @@
 # Test strategy: tiers, layout, CI placement
 
-Status: proposal, 2026-12-29, branch `frontend/surface-layout`. Nothing here is decided until it is recorded in `agents/decisions/`. Sections marked **Fact** were checked against the repo, and the timings were measured on the dev machine with a warm cargo cache. Sections marked **Recommendation** are opinion.
+Status: proposal, 2026-12-29, branch `frontend/surface-layout`. Steps 1–9 of section 6 were implemented the same day (status per step below); sections 1–5 describe the state before that. Nothing here is decided until it is recorded in `agents/decisions/`. Sections marked **Fact** were checked against the repo, and the timings were measured on the dev machine with a warm cargo cache. Sections marked **Recommendation** are opinion.
 
 ## 1. Inventory (Fact)
 
@@ -162,10 +162,10 @@ Sized for one developer: few required checks, fast feedback on push, heavy work 
 E2E job shape (GitHub Actions):
 - `services: postgres:16`, as in `backend-ci.yml`.
 - Then `just migrate db-seed`.
-- Build and start the backend natively in the background: `cargo build -p api` then run `target/debug/api` with `DATABASE_URL`, `JWT_SECRET` and the `TRANSFORM_*` env vars. Wait on `:3080`.
+- Build and start the backend natively in the background: `cargo build -p api` then run `target/debug/api` with `DATABASE_URL`, `JWT_SECRET` and the `APP__TRANSFORMS__*` env vars (the `transforms` config section). Wait on `:3080`.
 - Install the pnpm deps and `playwright install --with-deps chromium` (cache `~/.cache/ms-playwright`).
 - Run `pnpm exec playwright test --project=smoke`. CI sets `reuseExistingServer: false`, so Playwright starts Vite itself.
-- Reuse `Swatinem/rust-cache`. Also cache the transform compile target dir (`TRANSFORM_CARGO_TARGET_DIR`), otherwise every scenario run compiles transform-sdk from scratch.
+- Reuse `Swatinem/rust-cache`. Also cache the transform compile target dir (`APP__TRANSFORMS__BUILD__CARGO_TARGET_DIR`), otherwise every scenario run compiles transform-sdk from scratch.
 - On failure, upload `frontend/playwright-report` and `frontend/e2e/.results` (traces) as artifacts.
 - The alternative is to run the just-built API image instead of the native binary. It is closer to production because it carries the toolchain and the compile user, but it is slower. Use it for the `main` scenarios job if image-only bugs show up.
 
@@ -185,28 +185,28 @@ Flakiness:
 
 ## 6. Migration plan (ordered, small steps)
 
-1. **Playwright projects + folders.**
+1. **Playwright projects + folders.** **Done.** `smoke`/`scenarios`/`screenshots` projects; the old single scenario is split into three self-contained specs (`creator-primitive`, `creator-composite-publish`, `editor-runs-published-composite`) with the plumbing in `e2e/support/`. Also fixed `db_seed_transforms.py`: on a database seeded after migration 0030 the catalog had no `everyone` grant, so the STORE was empty on any fresh DB (CI included).
    - Move the specs into `e2e/smoke/`, `e2e/scenarios/` and `e2e/tools/`, and add the `smoke`, `scenarios` and `screenshots` projects.
    - justfile: `e2e` runs smoke + scenarios, add `e2e-smoke`. package.json: `test:e2e` runs `--project=smoke`, `screenshots` runs `--project=screenshots`.
    - Update `agents/testing-matrix.md`.
-2. **pre-commit alignment.** Clippy gets `-D warnings`, fmt becomes `--check`, remove the `cargo check` hook, add a `pnpm lint` hook scoped to `frontend/`. No CI change.
-3. **Local E2E data cleanup.** Add `database/seeds/clean_e2e.sql` and a `just db-clean-e2e` recipe. No CI change.
-4. **`api::app` builder.**
+2. **pre-commit alignment.** **Done.** Plus an opt-in pre-push hook (`cargo test --workspace` + `pnpm test`); config validated with `pre-commit validate-config`. Clippy gets `-D warnings`, fmt becomes `--check`, remove the `cargo check` hook, add a `pnpm lint` hook scoped to `frontend/`. No CI change.
+3. **Local E2E data cleanup.** **Done.** Deletes `e2e-*`/`walk-*`/`walkN-*` tracks and transforms, keeping any transform a remaining graph or composite still uses. Tried on a throwaway database only, not on the dev DB. Add `database/seeds/clean_e2e.sql` and a `just db-clean-e2e` recipe. No CI change.
+4. **`api::app` builder.** **Done.** `api/src/app.rs` (+ `app/app_deps.rs`, `app/app_settings.rs`, `app/routes.rs`); env parsing in `config::load_app_settings`, read at the same point of startup as before.
    - Extract `AppDeps`, `AppSettings` and `configure` from `main.rs`, and move env parsing into `config.rs`.
    - `main.rs` uses them.
    - No test or CI change yet; `just backend-check` and `just db-tests` must stay green.
-5. **Shared test app.**
+5. **Shared test app.** **Done.** `tests/db/support.rs` + `support/{app,requests,seed}.rs`; every DB test goes through the real route tree with real tokens, no `x-test-user` left. `auth.rs` uses `GET /v1/me/bootstrap` instead of a stand-in `/protected` route.
    - Add `tests/db/support{,/app,/seed}.rs` with `test_app`, `bearer` and the seed helpers.
    - Migrate one file at a time (start with `workspace_access.rs`, the S3 case), deleting each `x-test-user` stand-in.
    - Fold `fixtures.rs` into `support/` last. This waits until the current edits to `fixtures.rs`, `composites.rs` and `grants.rs` have landed.
-6. **E2E smoke in CI.**
+6. **E2E smoke in CI.** **Done, not yet run on Actions.** `.github/workflows/e2e-ci.yml` + `just e2e-ci` (fresh `audio_dsp_e2e` database each run); actionlint clean; `just e2e-ci smoke scenarios` passes locally, also with a cold transform target dir.
    - Add an `e2e-ci.yml` reusable workflow (Postgres service, migrate, seed, native backend, Playwright smoke, artifact upload) and call it from `ci.yml`.
    - Add a `just e2e-ci` recipe so local and CI run the same thing.
    - Add it to the `quality` job's `needs`.
-7. **Scenarios on main + pre-deploy gate.**
+7. **Scenarios on main + pre-deploy gate.** **Done, not yet run on Actions.** `ci.yml` passes `projects: smoke scenarios` on main, `workflow_dispatch` and schedule; transform target dir cached with `actions/cache`.
    - Same workflow with an input `project: scenarios`, run when `github.ref == 'refs/heads/main'` and on `workflow_dispatch`.
    - Change `publish-images` to `needs: [quality, e2e]`.
    - Cache the transform target dir.
-8. **Nightly.** `schedule:` cron in `ci.yml` (or a small `nightly.yml`) running `just audit` and E2E scenarios on `main`.
-9. **Determinism fixes, as touched:** paused tokio time in `actors`, remove `waitForTimeout`, rename `graph_validator/tests.rs` and `actors/src/tests/` to the `*_tests.rs` convention.
-10. **Optional: nextest.** Add `.config/nextest.toml` with a `ci` profile and switch `db-tests`/`integration` to `cargo nextest run`, only once the suite is slow or flaky enough to need it.
+8. **Nightly.** **Done, not yet run on Actions.** `schedule:` in `ci.yml` (03:00 UTC) runs the whole pipeline, `just audit` and scenarios included; the concurrency group includes the event so it can't cancel a push run. `schedule:` cron in `ci.yml` (or a small `nightly.yml`) running `just audit` and E2E scenarios on `main`.
+9. **Determinism fixes, as touched:** **Done.** `actors` tests on paused time (~10 s to ~0.01 s); no `waitForTimeout` left in `frontend/e2e/`; `graph_validator/validator_tests.rs`, `actors/src/audio_player_actor_tests.rs` + `actors/src/test_support/`. paused tokio time in `actors`, remove `waitForTimeout`, rename `graph_validator/tests.rs` and `actors/src/tests/` to the `*_tests.rs` convention.
+10. **Optional: nextest.** **Not done** (skipped on purpose). Add `.config/nextest.toml` with a `ci` profile and switch `db-tests`/`integration` to `cargo nextest run`, only once the suite is slow or flaky enough to need it.

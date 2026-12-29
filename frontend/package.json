@@ -12,9 +12,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check:jsx-runtime": "node ./scripts/check-jsx-runtime.mjs",
-    "test:e2e": "playwright test smoke.spec.ts",
+    "test:e2e": "playwright test --project=smoke",
     "test:e2e:ui": "playwright test --ui",
-    "screenshots": "playwright test screenshots.spec.ts"
+    "screenshots": "playwright test --project=screenshots"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

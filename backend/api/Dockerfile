@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates build-essential && rm -rf /var/lib/apt/lists/*
 
 # The API process compiles creator-submitted Rust source to wasm32-unknown-unknown
-# in-process (see backend/api/src/worker/processor/build_job.rs). This reuses the
+# in-process (see backend/api/src/transform_drafts/processor/build_job.rs). This reuses the
 # builder stage's already-installed pinned toolchain instead of re-downloading it.
 # v1 tradeoff: compiles run in the same container as the API (no separate
 # resource-capped/network-isolated compiler service yet) — see agents/architecture.md.
@@ -55,12 +55,14 @@ RUN rustup target add wasm32-unknown-unknown
 # job already hits a warm shared target dir. Builder's `cargo build -p api`
 # above already pulled serde/serde_json/once_cell into CARGO_HOME's registry
 # cache (transform-sdk's deps mirror api's), so this needs no network.
+# These set the `transforms` config section (backend/api/src/config/transforms_config.rs)
+# to this image's layout; `__` separates nesting levels.
 COPY --from=builder /app/transform-sdk /opt/transform-sdk
-ENV TRANSFORM_SDK_PATH=/opt/transform-sdk
-ENV TRANSFORM_CARGO_TARGET_DIR=/opt/transform-sdk/target
+ENV APP__TRANSFORMS__BUILD__SDK_PATH=/opt/transform-sdk
+ENV APP__TRANSFORMS__BUILD__CARGO_TARGET_DIR=/opt/transform-sdk/target
 RUN cd /opt/transform-sdk && \
     CARGO_TARGET_DIR=/opt/transform-sdk/target cargo build --release --target wasm32-unknown-unknown --offline
-ENV TRANSFORM_BUILD_WORKDIR=/tmp/audio-dsp-builds
+ENV APP__TRANSFORMS__BUILD__BUILD_WORKDIR=/tmp/audio-dsp-builds
 
 # Creator source is attacker-controlled and rustc reads files at compile
 # time, so cargo runs as its own unprivileged user (see build_job_config.rs).
@@ -78,9 +80,9 @@ RUN groupadd --system --gid ${TRANSFORM_COMPILE_UID} transform-builder && \
     mkdir -p /opt/transform-cargo-home && \
     cp -r /usr/local/cargo/registry /opt/transform-cargo-home/registry && \
     chown -R transform-builder:transform-builder /opt/transform-cargo-home /opt/transform-sdk/target
-ENV TRANSFORM_CARGO_HOME=/opt/transform-cargo-home
-ENV TRANSFORM_COMPILE_UID=${TRANSFORM_COMPILE_UID}
-ENV TRANSFORM_COMPILE_GID=${TRANSFORM_COMPILE_UID}
+ENV APP__TRANSFORMS__BUILD__CARGO_HOME=/opt/transform-cargo-home
+ENV APP__TRANSFORMS__COMPILE_USER__UID=${TRANSFORM_COMPILE_UID}
+ENV APP__TRANSFORMS__COMPILE_USER__GID=${TRANSFORM_COMPILE_UID}
 
 WORKDIR /app
 COPY --from=builder /app/target/release/api /usr/local/bin/app

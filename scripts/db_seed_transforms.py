@@ -148,6 +148,13 @@ BEGIN
         metadata = EXCLUDED.metadata
     RETURNING transform_id INTO t_id;
 
+    -- Seeded catalog transforms are usable by everyone (decision 0014). The
+    -- grants migration backfills only rows that existed when it ran, so a
+    -- database seeded after it needs the grant written here.
+    INSERT INTO transform_grants (transform_id, grantee_kind, granted_by)
+    SELECT t_id, 'everyone', owner_user_id FROM transform WHERE transform_id = t_id
+    ON CONFLICT DO NOTHING;
+
     DELETE FROM transform_port WHERE transform_id = t_id;
     INSERT INTO transform_port (transform_id, name, direction, port_order, description, kind, cardinality)
     VALUES {", ".join(port_rows)};
@@ -369,6 +376,13 @@ BEGIN
         is_default = true,
         metadata = EXCLUDED.metadata
     RETURNING transform_id INTO t_id;
+
+    -- Seeded catalog transforms are usable by everyone (decision 0014). The
+    -- grants migration backfills only rows that existed when it ran, so a
+    -- database seeded after it needs the grant written here.
+    INSERT INTO transform_grants (transform_id, grantee_kind, granted_by)
+    SELECT t_id, 'everyone', owner_user_id FROM transform WHERE transform_id = t_id
+    ON CONFLICT DO NOTHING;
 
     INSERT INTO transform_draft (transform_id, name, description, kind, metadata)
     VALUES (

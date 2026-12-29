@@ -6,14 +6,13 @@
 //! and drops one database per test). Ignored by plain `cargo test`; run with
 //! `just db-tests`.
 //!
-//! One file per area under `tests/db/`; this file only declares them.
+//! One file per area under `tests/db/`, plus the shared `support` (real
+//! route tree, real JWT tokens, seed helpers); this file only declares them.
 
 #[path = "db/auth.rs"]
 mod auth;
 #[path = "db/composites.rs"]
 mod composites;
-#[path = "db/fixtures.rs"]
-mod fixtures;
 #[path = "db/grants.rs"]
 mod grants;
 #[path = "db/migrations.rs"]
@@ -22,5 +21,7 @@ mod migrations;
 mod publishing;
 #[path = "db/sources.rs"]
 mod sources;
+#[path = "db/support.rs"]
+mod support;
 #[path = "db/workspace_access.rs"]
 mod workspace_access;

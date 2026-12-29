@@ -13,7 +13,7 @@ Before starting work, read:
 
 ## Scope
 
-- `frontend/e2e/` — Playwright specs, the shared `auth.setup.ts` (logs in as the `test@gmail.com` dev seed user from `database/seeds/users.sql`, which already owns projects so login lands on `/dashboard` without hitting onboarding), and `frontend/e2e/screenshots/` output.
+- `frontend/e2e/` — Playwright specs, split by Playwright project: `smoke/` (fast, read-only, safe against any environment), `scenarios/` (full flows that write `e2e-*` data), `tools/` (screenshot capture, never part of a test run); the shared `auth.setup.ts` (logs in as the `test@gmail.com` dev seed user from `database/seeds/users.sql`, which already owns projects so login lands on `/dashboard` without hitting onboarding), and `frontend/e2e/screenshots/` output.
 - `frontend/playwright.config.ts` — browser/project config, `webServer` wiring to `pnpm dev`.
 - Two kinds of work:
   1. **E2E tests** — scenario coverage for flows that cross `editor-agent`/`creator-agent` ownership (creator publish → editor consume → runtime execute), plus smoke coverage per surface. Narrower single-surface behavior is still that surface agent's own test responsibility per `agents/testing-matrix.md` — don't duplicate unit-level coverage here.

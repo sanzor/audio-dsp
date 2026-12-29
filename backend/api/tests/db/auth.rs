@@ -1,69 +1,21 @@
 //! Auth: password login (S1) and token purposes (S8)
 //!
-//! Real `/auth` handlers, `AuthProviderService`, user providers and Postgres.
-//! A `/protected` scope behind the real `JwtAuthMiddleware` stands in for any
-//! authenticated API route.
-
-use std::sync::Arc;
+//! The real route tree: `/auth` handlers, `AuthProviderService`, user
+//! providers and Postgres. `GET /v1/me/bootstrap` stands in for any route
+//! behind `JwtAuthMiddleware`.
 
 use actix_web::cookie::Cookie;
 use actix_web::http::StatusCode;
-use actix_web::{test, web, App, HttpResponse};
-use api::auth::auth_app_data::AuthAppData;
-use api::auth::auth_provider_service::AuthProviderService;
+use actix_web::test;
 use api::auth::jwt_provider::JwtProvider;
 use api::auth::jwt_provider_service::JwtProviderService;
-use api::auth::mock_email_sender::MockEmailSender;
-use api::controllers::auth_controller;
-use api::memberships::data_provider::memberships_data_provider_service::PostgresMembershipsDataProvider;
-use api::memberships::memberships_provider_service::MembershipsProviderService;
-use api::middlewares::jwt::JwtAuthMiddleware;
-use api::users::data_provider::user_data_provider_service::UserDataProviderService;
-use api::users::user_provider_service::UserProviderService;
 use serde_json::json;
 use sqlx::PgPool;
 
+use crate::support::{bearer, ensure_jwt_secret, test_app};
+
 const EMAIL: &str = "alice@test";
 const PASSWORD: &str = "correct horse battery staple";
-
-fn auth_app_data(pool: &PgPool) -> AuthAppData {
-    // Token signing reads JWT_SECRET from the environment.
-    std::env::set_var("JWT_SECRET", "db-tests-secret");
-    let jwt_provider: Arc<dyn JwtProvider> = Arc::new(JwtProviderService);
-    AuthAppData {
-        auth_provider: Arc::new(AuthProviderService::new(
-            Arc::new(UserProviderService::new(Arc::new(
-                UserDataProviderService::new(pool.clone()),
-            ))),
-            Arc::new(MembershipsProviderService::new(Arc::new(
-                PostgresMembershipsDataProvider::new(pool.clone()),
-            ))),
-            Arc::clone(&jwt_provider),
-            Arc::new(MockEmailSender),
-        )),
-        jwt_provider,
-    }
-}
-
-async fn protected() -> HttpResponse {
-    HttpResponse::Ok().finish()
-}
-
-macro_rules! app {
-    ($pool:expr) => {
-        test::init_service(
-            App::new()
-                .app_data(web::Data::new(auth_app_data($pool)))
-                .service(web::scope("/auth").configure(auth_controller::init))
-                .service(
-                    web::scope("/protected")
-                        .wrap(JwtAuthMiddleware)
-                        .route("", web::get().to(protected)),
-                ),
-        )
-        .await
-    };
-}
 
 fn register_req() -> test::TestRequest {
     test::TestRequest::post()
@@ -77,7 +29,7 @@ fn login_req(email: &str, password: &str) -> test::TestRequest {
         .set_json(json!({ "email": email, "password": password }))
 }
 
-fn cookie(resp: &actix_web::dev::ServiceResponse, name: &str) -> String {
+fn cookie<B>(resp: &actix_web::dev::ServiceResponse<B>, name: &str) -> String {
     resp.response()
         .cookies()
         .find(|c| c.name() == name)
@@ -88,7 +40,7 @@ fn cookie(resp: &actix_web::dev::ServiceResponse, name: &str) -> String {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn register_stores_a_hash_not_the_password(pool: PgPool) {
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
     let resp = test::call_service(&app, register_req().to_request()).await;
     assert_eq!(resp.status(), StatusCode::CREATED);
 
@@ -104,7 +56,7 @@ async fn register_stores_a_hash_not_the_password(pool: PgPool) {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn login_requires_the_right_password(pool: PgPool) {
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
     test::call_service(&app, register_req().to_request()).await;
 
     let ok = test::call_service(&app, login_req(EMAIL, PASSWORD).to_request()).await;
@@ -120,7 +72,7 @@ async fn login_requires_the_right_password(pool: PgPool) {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn inactive_user_cannot_log_in(pool: PgPool) {
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
     test::call_service(&app, register_req().to_request()).await;
     sqlx::query("UPDATE users SET is_active = false WHERE email = $1")
         .bind(EMAIL)
@@ -140,7 +92,7 @@ async fn legacy_plaintext_password_row_cannot_log_in(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
 
     let resp = test::call_service(&app, login_req("legacy@test", "test").to_request()).await;
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
@@ -149,16 +101,17 @@ async fn legacy_plaintext_password_row_cannot_log_in(pool: PgPool) {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn only_access_tokens_authenticate(pool: PgPool) {
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
     test::call_service(&app, register_req().to_request()).await;
     let login = test::call_service(&app, login_req(EMAIL, PASSWORD).to_request()).await;
     let access = cookie(&login, "auth_token");
     let refresh = cookie(&login, "refresh_token");
+    ensure_jwt_secret();
     let verification = JwtProviderService.issue_verification_token(1).unwrap();
 
     let with_bearer = |token: &str| {
         test::TestRequest::get()
-            .uri("/protected")
+            .uri("/v1/me/bootstrap")
             .insert_header(("Authorization", format!("Bearer {token}")))
             .to_request()
     };
@@ -185,7 +138,7 @@ async fn only_access_tokens_authenticate(pool: PgPool) {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn refresh_rereads_the_user(pool: PgPool) {
-    let app = app!(&pool);
+    let app = test_app(&pool).await;
     test::call_service(&app, register_req().to_request()).await;
     let login = test::call_service(&app, login_req(EMAIL, PASSWORD).to_request()).await;
     let refresh = cookie(&login, "refresh_token");
@@ -213,42 +166,17 @@ async fn refresh_rereads_the_user(pool: PgPool) {
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
 #[ignore = "needs DATABASE_URL; run via `just db-tests`"]
 async fn users_api_is_super_admin_only(pool: PgPool) {
-    use api::controllers::user_controller;
-    use api::middlewares::permissions_context::permissions_context_middleware::PermissionsContextMiddleware;
-    use api::users::users_app_data::UsersAppData;
-
-    std::env::set_var("JWT_SECRET", "db-tests-secret");
-    let app = test::init_service(
-        App::new()
-            .app_data(web::Data::new(UsersAppData {
-                user_provider: Arc::new(UserProviderService::new(Arc::new(
-                    UserDataProviderService::new(pool.clone()),
-                ))),
-            }))
-            .service(
-                web::scope("/users")
-                    .wrap(PermissionsContextMiddleware::super_admin_users())
-                    .wrap(JwtAuthMiddleware)
-                    .configure(user_controller::init),
-            ),
-    )
-    .await;
+    let app = test_app(&pool).await;
 
     let list = |token: Option<String>| {
         let req = test::TestRequest::get().uri("/users");
         match token {
-            Some(t) => req
-                .insert_header(("Authorization", format!("Bearer {t}")))
-                .to_request(),
+            Some(t) => req.insert_header(("Authorization", t)).to_request(),
             None => req.to_request(),
         }
     };
-    let user_token = JwtProviderService
-        .issue_user_token(1, Some("u"), Some("u@test"), false)
-        .unwrap();
-    let admin_token = JwtProviderService
-        .issue_user_token(2, Some("a"), Some("a@test"), true)
-        .unwrap();
+    let user_token = bearer(1, false);
+    let admin_token = bearer(2, true);
 
     assert_eq!(
         test::call_service(&app, list(None)).await.status(),
@@ -270,7 +198,7 @@ async fn users_api_is_super_admin_only(pool: PgPool) {
     // A normal user can't reset someone else's password either.
     let reset = test::TestRequest::put()
         .uri("/users/2")
-        .insert_header(("Authorization", format!("Bearer {user_token}")))
+        .insert_header(("Authorization", user_token))
         .set_json(json!({ "password": "pwned" }))
         .to_request();
     assert_eq!(

@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use api::config::TransformLimitsConfig;
 use api::transform_drafts::processor::build_job::compile_transform_source;
 use api::transform_drafts::processor::build_job_config::BuildJobConfig;
 use api::transform_drafts::processor::wasm::wasm_parser::{parse_wasm, WasmInput};
@@ -103,7 +104,7 @@ fn test_config() -> BuildJobConfig {
         cargo_target_dir: std::env::temp_dir().join("audio-dsp-test-cargo-target"),
         cargo_home,
         compile_timeout: Duration::from_secs(120),
-        max_wasm_bytes: 5 * 1024 * 1024,
+        max_wasm_bytes: TransformLimitsConfig::default().max_wasm_bytes,
         compile_user: None,
         compile_semaphore: std::sync::Arc::new(tokio::sync::Semaphore::new(4)),
     }
@@ -119,7 +120,7 @@ async fn known_good_source_compiles_and_exposes_declared_metadata() {
 
     let parsed = parse_wasm(WasmInput {
         wasm_bytes: &bytes,
-        fuel_limit: 10_000_000,
+        fuel_limit: TransformLimitsConfig::default().metadata_fuel_limit,
     })
     .expect("metadata should introspect cleanly");
 
@@ -146,12 +147,12 @@ async fn concurrent_compiles_do_not_cross_contaminate_binaries() {
 
     let first_parsed = parse_wasm(WasmInput {
         wasm_bytes: &first.expect("first concurrent compile should succeed"),
-        fuel_limit: 10_000_000,
+        fuel_limit: TransformLimitsConfig::default().metadata_fuel_limit,
     })
     .expect("first binary should introspect cleanly");
     let second_parsed = parse_wasm(WasmInput {
         wasm_bytes: &second.expect("second concurrent compile should succeed"),
-        fuel_limit: 10_000_000,
+        fuel_limit: TransformLimitsConfig::default().metadata_fuel_limit,
     })
     .expect("second binary should introspect cleanly");
 
@@ -179,7 +180,7 @@ async fn valid_rust_missing_export_macro_fails_introspection_not_silently() {
 
     let result = parse_wasm(WasmInput {
         wasm_bytes: &bytes,
-        fuel_limit: 10_000_000,
+        fuel_limit: TransformLimitsConfig::default().metadata_fuel_limit,
     });
     let err = result.expect_err(
         "compiled module without export_transform! must fail introspection, not silently succeed",
@@ -231,7 +232,7 @@ async fn server_env_is_not_visible_to_option_env_in_compiled_source() {
 
     let parsed = parse_wasm(WasmInput {
         wasm_bytes: &bytes,
-        fuel_limit: 10_000_000,
+        fuel_limit: TransformLimitsConfig::default().metadata_fuel_limit,
     })
     .expect("metadata should introspect cleanly");
 
