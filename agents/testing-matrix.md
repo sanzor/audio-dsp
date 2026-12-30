@@ -2,7 +2,7 @@
 
 Use the smallest test slice that covers the changed risk surface.
 
-CI (`.github/workflows/`) runs the same `just` recipes as local. Every push and PR: `just frontend-check`, `just backend-check`, `just audit`, `just db-tests` (against a Postgres service container), `just integration`, and `just e2e-ci` (Playwright `smoke` against a disposable stack). Pushes to `main`, manual runs and the nightly schedule run `just e2e-ci smoke scenarios`. E2E is informational for now (2026-12-30): it reports pass/fail but is not part of the `quality` gate and doesn't gate publishing images. Tiers and the reasoning are in `docs/test-strategy.md`.
+CI (`.github/workflows/`) runs the same `just` recipes as local. Every push: `just frontend-check`, `just backend-check`, `just audit`, `just db-tests` (against a Postgres service container), `just integration`, and `just leaks`. Pushes to `main`, manual runs and the nightly schedule then run `just images`, `just e2e-ci smoke` and `just e2e-ci scenarios` (Playwright against those images). Smoke is part of the `quality` gate; the scenarios are informational until they are green on `main` (KAN-16). A push to `main` pushes the tested images to GHCR. `just deploy` runs those images on the local PC; there is no hosted environment or CD workflow yet (KAN-22). Tiers and the reasoning are in `docs/test-strategy.md`.
 
 ## Frontend graph and state changes
 
@@ -48,7 +48,7 @@ Playwright specs are split by project (`frontend/playwright.config.ts`): `e2e/sm
 
 - `just e2e-smoke` — smoke only (also `cd frontend && pnpm test:e2e`)
 - `just e2e` — smoke + scenarios against the running `just dev` stack. Run it for any Creator draft/composite/publish change or Editor graph/playback change: `scenarios/creator-primitive.spec.ts` (save compiles, Try It), `scenarios/creator-composite-publish.spec.ts` (composite with a draft + store leaf, publish gate, publish, Editor store), `scenarios/editor-runs-published-composite.spec.ts` (E3: published composite audible in a region graph). Leaves `e2e-*` transforms in the dev DB; `just db-clean-e2e` removes them.
-- `just e2e-ci [smoke scenarios]` — what CI runs: a fresh `audio_dsp_e2e` database on the same Postgres, migrated and seeded, its own backend on `:3080` and Vite on `:3000` (stop `just dev` first). Doesn't touch the dev database.
+- `just e2e-ci [smoke scenarios]` — what CI runs: a fresh `audio_dsp_e2e` database on the same Postgres, migrated and seeded, with the images from `just images` serving on `:3000` (run that first, stop `just dev`). Doesn't touch the dev database.
 - `cd frontend && pnpm screenshots` — automated capture into `frontend/e2e/screenshots/` for design review (see `agents/skills/capture-ui-screenshots/SKILL.md`); never take screenshots by hand
 - `just e2e`/`pnpm screenshots` require the real stack: `just dev` (or `just up-db migrate db-seed up-backend`), frontend dev server on `:3000` (Playwright's `webServer` starts it if not already running)
 - No fixed `waitForTimeout` in specs: wait for a state (`expect.poll`, a locator, `support/canvas.ts` `waitForStableViewport`, `support/levels.ts` `expectSustainedOutput`).

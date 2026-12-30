@@ -6,6 +6,7 @@
 /node_modules
 *.wav
 .env
+.env.deploy
 .gitignore
 .VSCodeCounter
 frt/*

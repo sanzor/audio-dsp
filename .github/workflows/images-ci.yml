@@ -1,0 +1,101 @@
+name: Images CI
+
+# Builds the API and web images once, runs Playwright against those images,
+# and pushes the same images to GHCR. Nothing is rebuilt between the test and
+# the push, and `just deploy` runs what this pushed.
+
+on:
+  workflow_call:
+    inputs:
+      scenarios:
+        description: Also run the scenarios (real wasm compiles, slower)
+        type: boolean
+        default: false
+      push:
+        description: Push the tested images to GHCR, tagged with the commit SHA and `main`
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # The justfile builds the E2E database URL from these.
+      PG_HOST: localhost
+      PG_PORT: "5432"
+      PG_USER: postgres
+      PG_PASS: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with: { tool: "just,sqlx-cli" }
+      - run: just images
+
+      # The seed scripts call psql.
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      # Version comes from package.json's packageManager field.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: cd frontend && pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+      - run: cd frontend && pnpm exec playwright install --with-deps chromium
+
+      # A smoke failure stops the push.
+      - run: just e2e-ci smoke
+      # Informational until they have been green on main (KAN-16): remove
+      # continue-on-error to make them block the push too.
+      - id: scenarios
+        if: inputs.scenarios
+        continue-on-error: true
+        run: just e2e-ci scenarios
+      - if: failure() || steps.scenarios.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ github.run_attempt }}
+          path: |
+            frontend/playwright-report
+            frontend/e2e/.results
+            backend/target/e2e-*.log
+          retention-days: 7
+
+      - if: inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: inputs.push
+        run: |
+          push() {
+            for tag in "$GITHUB_SHA" main; do
+              docker tag "$1" "$2:$tag"
+              docker push "$2:$tag"
+            done
+          }
+          push audio-dsp-api:local "ghcr.io/${GITHUB_REPOSITORY}"
+          push audio-dsp-web:local "ghcr.io/${GITHUB_REPOSITORY}-frontend"

@@ -39,9 +39,3 @@ jobs:
       - run: just audit
       - run: just db-tests
       - run: just integration
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: backend/api/Dockerfile
-          push: false
-          tags: audio-dsp-api:ci

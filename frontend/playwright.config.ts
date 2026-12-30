@@ -18,7 +18,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
 
-  webServer: {
+  // `just e2e-ci` serves the built web image on this port instead of Vite.
+  webServer: process.env.E2E_EXTERNAL_STACK ? undefined : {
     command: "pnpm dev",
     url: baseURL,
     reuseExistingServer: !process.env.CI,

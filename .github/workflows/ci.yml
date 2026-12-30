@@ -1,8 +1,8 @@
 name: CI
 
 on:
+  # No pull_request trigger: it would run everything twice for a branch with a PR.
   push:
-  pull_request:
   workflow_dispatch:
   # Nightly on the default branch: advisories (`just audit` in backend-ci)
   # appear without code changes, and the full E2E scenarios run again.
@@ -38,51 +38,27 @@ jobs:
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c
           sudo tar xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
       - run: just leaks
-  # Playwright against a disposable stack. Every push/PR runs the read-only
-  # smoke specs; main, manual and nightly runs add the scenarios (real wasm
-  # compiles, slower). Informational for now: it reports pass/fail but is not
-  # part of `quality` and doesn't gate publishing. To make it blocking, add
-  # `e2e` to `quality`'s needs (plus a result check) and to publish-images.
-  e2e:
-    uses: ./.github/workflows/e2e-ci.yml
-    with:
-      projects: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 'smoke scenarios' || 'smoke' }}
-  quality:
+  # Not on branch pushes, to keep those quick (start CI by hand to include it).
+  # Builds the images once the cheaper checks pass, runs all E2E against them,
+  # and on a push to main (the release event) pushes them to GHCR. Deploying is
+  # `just deploy`, on the machine that hosts the app.
+  images:
     needs: [frontend, backend, leaks]
+    if: github.ref == 'refs/heads/main' || github.event_name != 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images-ci.yml
+    with:
+      scenarios: true
+      push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  quality:
+    needs: [frontend, backend, leaks, images]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.frontend.result }}" = success
       - run: test "${{ needs.backend.result }}" = success
       - run: test "${{ needs.leaks.result }}" = success
-
-  # A push to main is the release event: images are published only after
-  # `quality` (frontend + backend + leaks) has passed. Branch pushes stop at `quality`.
-  publish-images:
-    needs: [quality]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      API_IMAGE: ghcr.io/${{ github.repository }}
-      WEB_IMAGE: ghcr.io/${{ github.repository }}-frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: backend/api/Dockerfile
-          push: true
-          tags: ${{ env.API_IMAGE }}:${{ github.sha }},${{ env.API_IMAGE }}:main
-      - uses: docker/build-push-action@v6
-        with:
-          context: frontend
-          push: true
-          tags: ${{ env.WEB_IMAGE }}:${{ github.sha }},${{ env.WEB_IMAGE }}:main
+      # Skipped on branch pushes.
+      - run: test "${{ needs.images.result }}" = success || test "${{ needs.images.result }}" = skipped

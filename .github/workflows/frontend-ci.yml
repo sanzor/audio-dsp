@@ -22,8 +22,3 @@ jobs:
         with: { tool: just }
       # Same recipe as local: CI and `just` can't drift.
       - run: just frontend-check
-      - uses: docker/build-push-action@v6
-        with:
-          context: frontend
-          push: false
-          tags: audio-dsp-web:ci

@@ -1,0 +1,46 @@
+# The app on this PC from the images CI published (`just deploy`). Separate
+# from the dev stack: own project name, database volume and secrets.
+# DEPLOY_* come from .env.deploy, which `just deploy` creates.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${DEPLOY_PG_PASS:?run just deploy}
+      POSTGRES_DB: audio_dsp
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d audio_dsp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    image: ghcr.io/sanzor/audio-dsp:${DEPLOY_TAG:?run just deploy}
+    restart: unless-stopped
+    # The API shuts down on SIGINT, not SIGTERM (KAN-41).
+    stop_signal: SIGINT
+    environment:
+      APP_ENV: prod
+      RUN_MIGRATIONS: "true"
+      # No email provider yet: verification and invite links go to the log.
+      RUST_LOG: info,api::auth::mock_email_sender=debug
+      JWT_SECRET: ${DEPLOY_JWT_SECRET:?run just deploy}
+      FRONTEND_URL: http://localhost:${DEPLOY_PORT:-8080}
+      DATABASE_URL: postgres://postgres:${DEPLOY_PG_PASS}@postgres:5432/audio_dsp
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/sanzor/audio-dsp-frontend:${DEPLOY_TAG}
+    restart: unless-stopped
+    ports:
+      # This PC only: not reachable from the network.
+      - "127.0.0.1:${DEPLOY_PORT:-8080}:8080"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

@@ -10,6 +10,12 @@ PG_HOST="${PG_HOST:-127.0.0.1}"
 PG_PORT="${PG_PORT:-5433}"
 PG_DB="${PG_DB:-audio_dsp}"
 
+# An explicit container always wins, so a caller that names one (`just
+# deploy-seed`) can never fall through to the dev database below.
+if [[ -n "${PSQL_CONTAINER:-}" ]]; then
+  exec docker exec -i "${PSQL_CONTAINER}" psql -U "${PG_USER}" -d "${PG_DB}" "$@"
+fi
+
 if command -v psql >/dev/null 2>&1; then
   export PGPASSWORD="${PG_PASS}"
   exec psql -h "${PG_HOST}" -p "${PG_PORT}" -U "${PG_USER}" -d "${PG_DB}" "$@"

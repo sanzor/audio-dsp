@@ -49,11 +49,12 @@ Quirks (Fact):
 - `just audit` and `just images` exist as recipes.
 - `quality-fast` runs frontend + backend checks. `quality` runs everything above.
 - `just e2e` assumes `just dev` is already running.
-- CI (`.github/workflows/ci.yml`) runs on every push, every PR and `workflow_dispatch`, and calls two workflows:
-  - `frontend-ci.yml`: `just frontend-check` and a web image build (no push).
-  - `backend-ci.yml`: one job with a `services: postgres:16` container that runs `backend-check`, `audit`, `db-tests`, `integration` and an API image build (no push). Caches with `Swatinem/rust-cache`.
-- A `quality` job gates on both. `publish-images` pushes to GHCR only on push to `main`.
-- So db-tests and the compile integration are already in CI. **Playwright E2E is not in CI.**
+- CI (`.github/workflows/ci.yml`) runs on every push, nightly and on `workflow_dispatch`, and calls:
+  - `frontend-ci.yml`: `just frontend-check`.
+  - `backend-ci.yml`: one job with a `services: postgres:16` container that runs `backend-check`, `audit`, `db-tests`, `integration`. Caches with `Swatinem/rust-cache`.
+  - `images-ci.yml`, after those pass, not on branch pushes: builds both images once, runs Playwright against them, and on a push to `main` pushes the same images to GHCR.
+- A `quality` job gates on all of them. E2E `smoke` blocks the push; `scenarios` are informational (KAN-16).
+- Deploying is separate and never builds: `just deploy` runs the images CI pushed on the local PC. No hosted environment or CD workflow yet (KAN-22).
 - `.pre-commit-config.yaml` runs `cargo fmt` (auto-fix, never blocks), `cargo clippy --workspace --all-targets` (no `-D warnings`, so warnings never block), and `cargo check` (redundant after clippy). It runs no frontend hooks and no tests.
 
 ## 2. Tiers (Recommendation)
@@ -155,7 +156,7 @@ Sized for one developer: few required checks, fast feedback on push, heavy work 
 | pre-push (local, optional) | `cargo test --workspace` (unit) + `pnpm test` | <40 s | Opt-in via `pre-commit install --hook-type pre-push`. |
 | every push / PR (CI, required) | Static + Unit + Integration API+DB + Integration toolchain + image builds: what CI does today | ~10 to 15 min cold, less warm | Keep. The backend job is serial on purpose: one compile is shared by clippy, the tests and db-tests. |
 | every push / PR (CI, required) | **New:** E2E `smoke` against a disposable stack | +5 to 8 min | See the job shape below. Smoke is cheap and catches "app does not boot / login broken". |
-| push to `main` (CI) | everything above + E2E `scenarios` | +10 min (real wasm compile) | Make `publish-images` `needs: [quality, e2e]`: the full E2E is the pre-deploy gate. |
+| push to `main` (CI) | everything above + E2E `scenarios` | +10 min (real wasm compile) | Remove `continue-on-error` from the scenarios step in `images-ci.yml`: the full E2E is then the pre-deploy gate. |
 | nightly `schedule` + `workflow_dispatch` | `just audit`, E2E `scenarios`, full `quality` on `main` | n/a | Advisories appear without code changes, so audit belongs on a schedule. Keep it on PRs only if `Cargo.lock` changed (`paths:` filter, or keep it as is; it is cheap). |
 | after deploy (when Helm/staging exists) | E2E `smoke` with `BASE_URL=<staging>` | <2 min | Read-only specs only. Never run `scenarios` against shared environments. |
 
@@ -167,7 +168,7 @@ E2E job shape (GitHub Actions):
 - Run `pnpm exec playwright test --project=smoke`. CI sets `reuseExistingServer: false`, so Playwright starts Vite itself.
 - Reuse `Swatinem/rust-cache`. Also cache the transform compile target dir (`APP__TRANSFORMS__BUILD__CARGO_TARGET_DIR`), otherwise every scenario run compiles transform-sdk from scratch.
 - On failure, upload `frontend/playwright-report` and `frontend/e2e/.results` (traces) as artifacts.
-- The alternative is to run the just-built API image instead of the native binary. It is closer to production because it carries the toolchain and the compile user, but it is slower. Use it for the `main` scenarios job if image-only bugs show up.
+- Superseded 2026-12-30: CI runs the built API and web images instead of a native backend and Vite (`images-ci.yml`), so what is tested is what is pushed.
 
 Test data:
 - CI: the Postgres service is disposable, so nothing accumulates.
@@ -205,8 +206,7 @@ Flakiness:
    - Add it to the `quality` job's `needs`.
 7. **Scenarios on main + pre-deploy gate.** **Done, not yet run on Actions.** `ci.yml` passes `projects: smoke scenarios` on main, `workflow_dispatch` and schedule; transform target dir cached with `actions/cache`.
    - Same workflow with an input `project: scenarios`, run when `github.ref == 'refs/heads/main'` and on `workflow_dispatch`.
-   - Change `publish-images` to `needs: [quality, e2e]`.
-   - 2026-12-30: reverted to non-blocking at Adrian's request: `e2e` runs on every push but is not in `quality`'s needs nor `publish-images`'. Re-add both to make it a gate.
+   - 2026-12-30: E2E now runs against the built images (`images-ci.yml`, was `e2e-ci.yml`). `smoke` blocks the push to GHCR, `scenarios` don't yet.
    - Cache the transform target dir.
 8. **Nightly.** **Done, not yet run on Actions.** `schedule:` in `ci.yml` (03:00 UTC) runs the whole pipeline, `just audit` and scenarios included; the concurrency group includes the event so it can't cancel a push run. `schedule:` cron in `ci.yml` (or a small `nightly.yml`) running `just audit` and E2E scenarios on `main`.
 9. **Determinism fixes, as touched:** **Done.** `actors` tests on paused time (~10 s to ~0.01 s); no `waitForTimeout` left in `frontend/e2e/`; `graph_validator/validator_tests.rs`, `actors/src/audio_player_actor_tests.rs` + `actors/src/test_support/`. paused tokio time in `actors`, remove `waitForTimeout`, rename `graph_validator/tests.rs` and `actors/src/tests/` to the `*_tests.rs` convention.

@@ -68,7 +68,7 @@ e2e *args:
 e2e-smoke *args:
   cd frontend && pnpm exec playwright test --project=smoke {{args}}
 
-# Playwright as CI runs it: fresh throwaway DB audio_dsp_e2e, seeded, own backend + Vite (`just e2e-ci smoke scenarios`; :3080/:3000 must be free)
+# Playwright as CI runs it: the images from `just images` on a fresh, seeded throwaway DB audio_dsp_e2e (`just e2e-ci smoke scenarios`; :3000 must be free)
 [group('project')]
 e2e-ci *projects="smoke":
   #!/usr/bin/env bash
@@ -76,28 +76,40 @@ e2e-ci *projects="smoke":
   export PG_DB="${E2E_PG_DB:-audio_dsp_e2e}"
   if [ "$PG_DB" = "{{pg_db}}" ]; then echo "E2E_PG_DB must not be the dev database ({{pg_db}})" >&2; exit 1; fi
   export DATABASE_URL="postgres://{{pg_user}}:{{pg_pass}}@{{pg_host}}:{{pg_port}}/$PG_DB"
-  for port in 3080 3000; do
-    if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then echo ":$port is in use; stop \`just dev\` first" >&2; exit 1; fi
-  done
+  if (exec 3<>"/dev/tcp/127.0.0.1/3000") 2>/dev/null; then echo ":3000 is in use; stop \`just dev\` first" >&2; exit 1; fi
+  docker image inspect audio-dsp-api:local audio-dsp-web:local >/dev/null || { echo "run \`just images\` first" >&2; exit 1; }
+  net=audio-dsp-e2e; api=audio-dsp-e2e-api; web=audio-dsp-e2e-web
+  cleanup() {
+    mkdir -p backend/target
+    for c in $api $web; do docker logs $c >"backend/target/e2e-${c##*-}.log" 2>&1 || true; done
+    docker rm -f $api $web >/dev/null 2>&1 || true
+    docker network rm $net >/dev/null 2>&1 || true
+  }
+  docker rm -f $api $web >/dev/null 2>&1 || true
+  docker network rm $net >/dev/null 2>&1 || true
   sqlx database drop -y --database-url "$DATABASE_URL"
   sqlx database create --database-url "$DATABASE_URL"
-  just migrate db-seed
-  # --offline transform compiles need every workspace dependency in the cargo cache.
-  (cd backend && cargo fetch && cargo build -p api)
-  log="$PWD/backend/target/e2e-api.log"
-  # config/ is found relative to the working directory.
-  (cd backend/api && exec ../target/debug/api) >"$log" 2>&1 &
-  api_pid=$!
-  # The API stops on Ctrl-C (SIGINT); SIGTERM would close the port but leave it running.
-  trap 'kill -INT "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+  trap cleanup EXIT
+  docker network create $net >/dev/null
+  # The API applies its embedded migrations; Postgres is reached through the host.
+  docker run -d --name $api --network $net --network-alias backend \
+    --add-host host.docker.internal:host-gateway \
+    --env-file backend/api/dev.env -e RUN_MIGRATIONS=true \
+    -e DATABASE_URL="postgres://{{pg_user}}:{{pg_pass}}@host.docker.internal:{{pg_port}}/$PG_DB" \
+    audio-dsp-api:local >/dev/null
+  docker run -d --name $web --network $net -p 3000:8080 audio-dsp-web:local >/dev/null
+  # nginx answers 502 until the API is listening; any other answer means it is up.
+  up=
   for _ in $(seq 1 60); do
-    if (exec 3<>/dev/tcp/127.0.0.1/3080) 2>/dev/null; then break; fi
-    if ! kill -0 "$api_pid" 2>/dev/null; then echo "backend exited; see $log" >&2; tail -20 "$log" >&2; exit 1; fi
+    code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/ || true)"
+    if [ "$code" != 000 ] && [ "$code" != 502 ]; then up=1; break; fi
     sleep 1
   done
+  if [ -z "$up" ]; then echo "the images did not start" >&2; docker logs --tail 20 $api >&2; docker logs --tail 20 $web >&2; exit 1; fi
+  just db-seed
   args=()
   for p in {{projects}}; do args+=("--project=$p"); done
-  cd frontend && CI=1 pnpm exec playwright test "${args[@]}"
+  (cd frontend && CI=1 E2E_EXTERNAL_STACK=1 pnpm exec playwright test "${args[@]}")
 
 # Stop all containers, delete the database, clear build/test output (keeps node_modules + cargo cache)
 [group('project')]
@@ -224,6 +236,50 @@ sh-backend:
 [group('stack')]
 sh-frontend:
   {{compose}} {{fe}} exec frontend sh
+
+# ─── Deploy on this PC (images published by CI) ──────────────────────────────
+
+deploy_compose := "docker compose --project-name audio-dsp-deploy --env-file .env.deploy -f yml/deploy.yml"
+
+# Download and run the published images on http://localhost:8080; run again to update (`just deploy <commit SHA>` for one version)
+[group('deploy')]
+deploy tag="main":
+  #!/usr/bin/env bash
+  set -euo pipefail
+  if [ ! -f .env.deploy ]; then
+    (umask 077; printf 'DEPLOY_PG_PASS=%s\nDEPLOY_JWT_SECRET=%s\nDEPLOY_PORT=8080\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" >.env.deploy)
+    echo "Created .env.deploy (keep it: it holds the database password)"
+  fi
+  # The images are public. An empty Docker config avoids a broken credential helper (seen on WSL).
+  anon="$(mktemp -d)"; trap 'rm -rf "$anon"' EXIT
+  for image in audio-dsp audio-dsp-frontend; do DOCKER_CONFIG="$anon" docker pull -q "ghcr.io/sanzor/$image:{{tag}}"; done
+  sed -i '/^DEPLOY_TAG=/d' .env.deploy
+  echo "DEPLOY_TAG={{tag}}" >>.env.deploy
+  {{deploy_compose}} up -d
+  url="http://localhost:$(sed -n 's/^DEPLOY_PORT=//p' .env.deploy)"
+  # nginx answers 502 until the API is listening.
+  for _ in $(seq 1 60); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' "$url/api/" || true)"
+    if [ "$code" != 000 ] && [ "$code" != 502 ]; then echo "Running {{tag}} at $url"; exit 0; fi
+    sleep 1
+  done
+  {{deploy_compose}} logs --tail 20 backend web >&2
+  echo "the app did not start" >&2
+  exit 1
+
+# Dev users, transforms and tracks for the deployed database
+[group('deploy')]
+deploy-seed:
+  PSQL_CONTAINER=audio-dsp-deploy-postgres-1 PG_USER=postgres PG_DB=audio_dsp bash ./scripts/db_seed.sh
+
+[group('deploy')]
+deploy-logs:
+  {{deploy_compose}} logs -f --tail=200
+
+# Stop it; the data is kept
+[group('deploy')]
+deploy-stop:
+  {{deploy_compose}} down
 
 # ─── Database ────────────────────────────────────────────────────────────────
 

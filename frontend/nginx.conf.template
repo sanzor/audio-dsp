@@ -4,6 +4,10 @@ server {
   root /usr/share/nginx/html;
   index index.html;
 
+  # nginx defaults to 1 MB, which rejects audio uploads. Matches the API's
+  # upload_limit_mb (backend/api/config/*/settings.json).
+  client_max_body_size 250m;
+
   # The app is built with VITE_API_BASE_URL=/api, but the backend serves its
   # routes at the root (/auth, /v1/...). The trailing slash on proxy_pass
   # strips the /api prefix.
