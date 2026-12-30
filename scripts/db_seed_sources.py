@@ -15,6 +15,7 @@ from db_seed_tracks import (
     scalar,
     sql_literal,
 )
+from sample_audio import stem_wav, wav_seconds
 
 
 SOURCE_SEEDS = [
@@ -31,7 +32,27 @@ SOURCE_SEEDS = [
         "duration_seconds": 0.30,
         "frequency_hz": 1000.0,
     },
-    # test user
+    # test user: loops to try transforms on, then plain tones
+    {
+        "owner_email": "test@gmail.com",
+        "name": "Drum Loop",
+        "stem": ("night-drive", "drums"),
+    },
+    {
+        "owner_email": "test@gmail.com",
+        "name": "Bass Loop",
+        "stem": ("night-drive", "bass"),
+    },
+    {
+        "owner_email": "test@gmail.com",
+        "name": "Chord Loop",
+        "stem": ("slow-tide", "chords"),
+    },
+    {
+        "owner_email": "test@gmail.com",
+        "name": "Lead Loop",
+        "stem": ("slow-tide", "lead"),
+    },
     {
         "owner_email": "test@gmail.com",
         "name": "A440 Source",
@@ -80,8 +101,12 @@ def user_id_for(email: str) -> int:
 
 def upsert_source(seed: dict[str, object]) -> None:
     owner_user_id = user_id_for(str(seed["owner_email"]))
-    duration_seconds = float(seed["duration_seconds"])
-    audio_bytes = generate_wav_bytes(float(seed["frequency_hz"]), duration_seconds)
+    if "stem" in seed:
+        audio_bytes = stem_wav(*seed["stem"])
+        duration_seconds = wav_seconds(audio_bytes)
+    else:
+        duration_seconds = float(seed["duration_seconds"])
+        audio_bytes = generate_wav_bytes(float(seed["frequency_hz"]), duration_seconds)
     audio_hex = audio_bytes.hex()
     source_name_sql = sql_literal(str(seed["name"]))
     extension_sql = sql_literal("wav")

@@ -9,8 +9,6 @@ system works and who owns what is in `agents/`.
   audit and walk-through ID: closed, or which ticket.
 - [`test-strategy.md`](test-strategy.md) — why the test tiers look the way
   they do. The current rules are in `agents/testing-matrix.md`.
-- `AUDIT_AND_ACTION_PLAN.md` (repo root) — the November audit, frozen. It
-  defines the IDs; its statuses and line numbers are out of date.
 
 ## Updating
 

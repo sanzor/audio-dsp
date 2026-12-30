@@ -130,7 +130,7 @@ async fn known_good_source_compiles_and_exposes_declared_metadata() {
     assert_eq!(parsed.metadata.params[0].name, "window");
 }
 
-/// Regression test for the S5 finding in AUDIT_AND_ACTION_PLAN.md: two
+/// Regression test for audit finding S5: two
 /// concurrent compiles used to share one output path
 /// (`transform_build.wasm`) in the shared CARGO_TARGET_DIR, so one job
 /// could read back the other's binary. Each job's package name (and so its

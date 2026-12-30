@@ -43,6 +43,7 @@ doctor:
   need sqlx    "cargo install sqlx-cli --no-default-features --features postgres,rustls"
   need python3 "your OS package manager (used by the seed scripts)"
   want cargo-audit "cargo install cargo-audit (for just audit)"
+  want gitleaks    "https://github.com/gitleaks/gitleaks/releases (for just leaks and the pre-commit hook)"
   want pre-commit  "pipx install pre-commit (git hooks)"
   if command -v docker >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then echo "  MISSING  docker daemon is not running"; missing=1; fi
   exit $missing
@@ -254,6 +255,11 @@ db-cli:
 db-seed:
   bash ./scripts/db_seed.sh
 
+# Write the generated sample music to samples/ as WAV files, to try uploads (the seeds don't need it)
+[group('db')]
+samples:
+  python3 scripts/sample_audio.py
+
 [group('db')]
 db-clean-users:
   bash ./scripts/db_psql.sh -v ON_ERROR_STOP=1 -f - < {{seeds_dir}}/clean_users.sql
@@ -316,6 +322,12 @@ audit:
   cd backend && cargo audit \
     --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0620 \
     --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0594
+
+# Secrets in the tree and history, plus tracked audio (needs gitleaks on PATH)
+[group('check')]
+leaks:
+  gitleaks git . --redact --no-banner
+  ! git ls-files | grep -iE '\.(wav|mp3|flac|ogg|m4a|aiff?)$'
 
 [group('check')]
 images:

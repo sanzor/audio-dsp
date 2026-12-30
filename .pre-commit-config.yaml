@@ -27,6 +27,15 @@ repos:
         pass_filenames: false
         files: ^frontend/
 
+      # Blocks a commit that adds a credential. Needs gitleaks on PATH
+      # (`just doctor`); without it the check is left to CI (`just leaks`).
+      - id: gitleaks
+        name: Secrets (gitleaks)
+        entry: bash -c "if command -v gitleaks >/dev/null; then gitleaks git --pre-commit --staged --redact --no-banner; else echo 'gitleaks not installed, skipped'; fi"
+        language: system
+        pass_filenames: false
+        always_run: true
+
       # Tests don't run here: they belong in pre-push (opt-in) or CI.
       # Opt in with `pre-commit install --hook-type pre-push`.
       - id: unit-tests

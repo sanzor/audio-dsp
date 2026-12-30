@@ -22,6 +22,22 @@ jobs:
     uses: ./.github/workflows/frontend-ci.yml
   backend:
     uses: ./.github/workflows/backend-ci.yml
+  leaks:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.24.3
+      GITLEAKS_SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+    steps:
+      # Full history: a secret removed in a later commit is still public.
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: just }
+      - run: |
+          curl -sSfLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c
+          sudo tar xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
+      - run: just leaks
   # Playwright against a disposable stack. Every push/PR runs the read-only
   # smoke specs; main, manual and nightly runs add the scenarios (real wasm
   # compiles, slower). Informational for now: it reports pass/fail but is not
@@ -32,15 +48,16 @@ jobs:
     with:
       projects: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 'smoke scenarios' || 'smoke' }}
   quality:
-    needs: [frontend, backend]
+    needs: [frontend, backend, leaks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - run: test "${{ needs.frontend.result }}" = success
       - run: test "${{ needs.backend.result }}" = success
+      - run: test "${{ needs.leaks.result }}" = success
 
   # A push to main is the release event: images are published only after
-  # `quality` (frontend + backend) has passed. Branch pushes stop at `quality`.
+  # `quality` (frontend + backend + leaks) has passed. Branch pushes stop at `quality`.
   publish-images:
     needs: [quality]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

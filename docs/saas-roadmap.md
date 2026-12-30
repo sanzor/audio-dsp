@@ -1,7 +1,7 @@
 # SaaS roadmap — from alpha to paying users
 
 The open work, in order. Rewritten 2026-12-30 after re-checking every open
-item against the code (commit `b834627`).
+item against the code.
 
 - **Jira project KAN** holds the detail and status of each item.
 - **This file** holds the order and the open decisions.
@@ -18,9 +18,7 @@ owned by the user (decision 0017).
 
 ## Do first
 
-1. KAN-37 Repo history and credentials clean-up.
-2. KAN-42 Merge `frontend/surface-layout` into `main` (fast-forward). Images,
-   nightly runs and E2E scenarios only start working there.
+- KAN-37 Finish the repo clean-up (what is left is on the GitHub side).
 
 ## MVP — finish both flows (epic KAN-4)
 
@@ -79,7 +77,7 @@ Both flows work end to end for the main path. What is left:
 
 ## Housekeeping (epic KAN-5)
 
-- KAN-16 E2E scenarios green on `main`, then make E2E blocking (after KAN-42).
+- KAN-16 E2E scenarios green on `main`, then make E2E blocking.
 - KAN-43 Delete the unused server-side player.
 - KAN-17 Rust toolchain 1.90 → current (unblocks newer wasmtime and sqlx).
 - KAN-18 DB tests for the Editor's workspace-scoped queries.
@@ -105,3 +103,6 @@ Both flows work end to end for the main path. What is left:
 - 2026-12-30: open work filed in Jira. Later the same day: re-checked against
   the code, KAN-36 to KAN-51 added, KAN-15 closed (recording into a source
   already exists), KAN-20 folded into KAN-19.
+- 2026-12-30: branch merged into `main` (KAN-42). Leftover project copy, audio
+  files and audit text removed from the tree and the history, so commit IDs
+  from before this date no longer resolve. Seeds use generated music.

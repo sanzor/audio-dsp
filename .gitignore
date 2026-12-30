@@ -12,8 +12,8 @@ frt/*
 frontend/node_modules/*
 /temp/
 
-# Local-only audio. Never commit copyrighted music; db_seed_tracks.py skips
-# any samples/ file that isn't present.
+# Local-only audio; `just samples` writes generated music here. Never commit
+# copyrighted music.
 /samples/
 __pycache__/
 *.pyc

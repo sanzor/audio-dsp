@@ -29,7 +29,8 @@ Needs [just](https://github.com/casey/just) (`cargo install just`). `just` lists
 - `just e2e-smoke`: only the fast, read-only smoke specs
 - `just e2e-ci`: E2E the way CI runs it, on a fresh throwaway `audio_dsp_e2e` database with its own backend and Vite (`just e2e-ci smoke scenarios` for the full set; stop `just dev` first)
 - `just db-clean-e2e`: deletes the `e2e-*`/`walk-*` tracks and transforms E2E runs leave in the dev database (seed data is kept)
-- `just db-seed`: dev users, workspaces, transforms, tracks and sources (logins `test@gmail.com` / `test`, `admin@gmail.com` / `admin`)
+- `just samples`: writes generated, copyright-free music to `samples/` for trying uploads
+- `just db-seed`: dev users, workspaces, transforms, tracks and sources, including three generated songs and four loops (logins `test@gmail.com` / `test`, `admin@gmail.com` / `admin`)
 - `just up`: everything in Docker instead (slower; rebuild on each change)
 
 # URLs

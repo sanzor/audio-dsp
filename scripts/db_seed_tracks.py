@@ -7,6 +7,8 @@ import subprocess
 import wave
 from pathlib import Path
 
+from sample_audio import song_wav, wav_seconds
+
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DB_PSQL = ROOT_DIR / "scripts" / "db_psql.sh"
@@ -48,30 +50,30 @@ TRACK_SEEDS = [
     },
     {
         "project_name": "Canonical Audio Lab",
-        "name": "Taylor Swift",
-        "duration_seconds": 180.0,
-        "source_path": "samples/Taylor Swift - The Fate of Ophelia (Official Music Video).mp3",
+        "name": "Night Drive",
+        "song": "night-drive",
         "seed_region_hierarchy": True,
-        "region_set_name": "Taylor Swift Region Set",
-        "region_name": "Taylor Swift Region",
+        "region_set_name": "Night Drive Region Set",
+        "region_name": "Night Drive Region",
+        "region_end_seconds": 8.0,
     },
     {
         "project_name": "Canonical Audio Lab",
-        "name": "Leave No Man Behind",
-        "duration_seconds": 180.0,
-        "source_path": "samples/Black Hawk Down Soundtrack - Leave No Man Behind by Hans Zimmer.mp3",
+        "name": "Slow Tide",
+        "song": "slow-tide",
         "seed_region_hierarchy": True,
-        "region_set_name": "Leave No Man Behind Region Set",
-        "region_name": "Leave No Man Behind Region",
+        "region_set_name": "Slow Tide Region Set",
+        "region_name": "Slow Tide Region",
+        "region_end_seconds": 8.0,
     },
     {
         "project_name": "Canonical Audio Lab",
-        "name": "Steel for Humans",
-        "duration_seconds": 180.0,
-        "source_path": "samples/The Witcher 3 Wild Hunt OST -Steel For Humans HQ Extended Lyrics.mp3",
+        "name": "Broken Clock",
+        "song": "broken-clock",
         "seed_region_hierarchy": True,
-        "region_set_name": "Steel for Humans Region Set",
-        "region_name": "Steel for Humans Region",
+        "region_set_name": "Broken Clock Region Set",
+        "region_name": "Broken Clock Region",
+        "region_end_seconds": 8.0,
     },
     # Mix Review Sandbox (test user)
     {
@@ -310,6 +312,7 @@ def ensure_region_hierarchy_for_track(
     track_id: int,
     region_set_name: str = "Seed Region Set",
     region_name: str = "Seed Region",
+    region_end_seconds: float = 0.25,
 ) -> None:
     region_set_name_sql = sql_literal(region_set_name)
     region_name_sql = sql_literal(region_name)
@@ -350,8 +353,8 @@ SELECT
   {region_name_sql},
   0.00,
   LEAST(
-    COALESCE((SELECT track_length_seconds FROM region_sets WHERE region_set_id = {region_set_id}), 0.25),
-    0.25
+    COALESCE((SELECT track_length_seconds FROM region_sets WHERE region_set_id = {region_set_id}), {region_end_seconds}),
+    {region_end_seconds}
   )
 WHERE NOT EXISTS (
   SELECT 1
@@ -376,48 +379,21 @@ LIMIT 1;
         ensure_default_graph_for_region(int(region_id))
 
 
-def seed_is_available(seed: dict[str, object]) -> bool:
-    # samples/ is untracked (local-only audio), so a fresh clone has none of
-    # these files. Those seeds are skipped rather than failing the run.
-    source_path = seed.get("source_path")
-    if not source_path:
-        return True
-    if (ROOT_DIR / str(source_path)).is_file():
-        return True
-    print(f"Skipping seed '{seed['name']}': local sample not found at {source_path}")
-    return False
+def track_payload_for_seed(seed: dict[str, object]) -> tuple[bytes, float]:
+    if "song" in seed:
+        audio_bytes = song_wav(str(seed["song"]))
+        return audio_bytes, wav_seconds(audio_bytes)
 
-
-def track_payload_for_seed(seed: dict[str, object]) -> tuple[bytes, str, float]:
     duration_seconds = float(seed["duration_seconds"])
-    source_path = seed.get("source_path")
-    if source_path:
-        audio_path = ROOT_DIR / str(source_path)
-        if not audio_path.is_file():
-            raise RuntimeError(f"Seed audio file was not found: {audio_path}")
-
-        extension = audio_path.suffix.lstrip(".").lower()
-        if not extension:
-            raise RuntimeError(f"Seed audio file has no extension: {audio_path}")
-
-        return audio_path.read_bytes(), extension, duration_seconds
-
-    return (
-        generate_wav_bytes(
-            float(seed["frequency_hz"]),
-            duration_seconds,
-        ),
-        "wav",
-        duration_seconds,
-    )
+    return generate_wav_bytes(float(seed["frequency_hz"]), duration_seconds), duration_seconds
 
 
 def upsert_track(seed: dict[str, object], use_track_storage: bool) -> None:
     workspace_id = workspace_id_for(str(seed["project_name"]))
-    audio_bytes, extension, duration_seconds = track_payload_for_seed(seed)
+    audio_bytes, duration_seconds = track_payload_for_seed(seed)
     audio_hex = audio_bytes.hex()
     track_name_sql = sql_literal(str(seed["name"]))
-    extension_sql = sql_literal(extension)
+    extension_sql = sql_literal("wav")
 
     if use_track_storage:
         track_insert_sql = f"""
@@ -474,16 +450,16 @@ WHERE NOT EXISTS (
             int(track_id),
             str(seed.get("region_set_name", "Seed Region Set")),
             str(seed.get("region_name", "Seed Region")),
+            float(seed.get("region_end_seconds", 0.25)),
         )
 
 
 def main() -> None:
     ensure_seed_users_exist()
     use_track_storage = has_track_storage_table()
-    seeds = [seed for seed in TRACK_SEEDS if seed_is_available(seed)]
-    for track_seed in seeds:
+    for track_seed in TRACK_SEEDS:
         upsert_track(track_seed, use_track_storage)
-    print(f"Seeded {len(seeds)} canonical tracks across all seed workspaces.")
+    print(f"Seeded {len(TRACK_SEEDS)} canonical tracks across all seed workspaces.")
 
 
 if __name__ == "__main__":

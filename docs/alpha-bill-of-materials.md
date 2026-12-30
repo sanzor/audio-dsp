@@ -3,10 +3,12 @@
 What happened to every finding, so an ID in a commit, test or ticket can be
 looked up. Open work and its order live in [`saas-roadmap.md`](saas-roadmap.md).
 
-- S, D, F, A: defined in `AUDIT_AND_ACTION_PLAN.md` (2026-11-06).
+- S (security), D (deploy), F (frontend audio), A (backend audio): an internal
+  audit from 2026-11-06. Its text is not in the repo; each open ID's ticket
+  describes it.
 - B: found while preparing the alpha. E, C: browser walk-throughs, 2026-12-25
   and 2026-12-27.
-- Open rows were re-checked by reading the code on 2026-12-30 (`b834627`).
+- Open rows were re-checked by reading the code on 2026-12-30.
   Closed rows carry the date they were fixed. The evidence written at the time
   is in this file's git history before 2026-12-30.
 
@@ -35,7 +37,7 @@ looked up. Open work and its order live in [`saas-roadmap.md`](saas-roadmap.md).
 
 | ID | Ticket |
 |---|---|
-| S10, S11 | KAN-23; websocket part goes away with KAN-43; history KAN-37 |
+| S10, S11 | KAN-23; websocket part goes away with KAN-43 |
 | D8 | KAN-41 |
 | D11 | KAN-46 |
 | D12 | KAN-32 |
@@ -52,4 +54,4 @@ looked up. Open work and its order live in [`saas-roadmap.md`](saas-roadmap.md).
 | C4 | KAN-12 |
 | C6 | KAN-13 |
 | E5 | KAN-14 |
-| Section E, hygiene | One Cargo workspace: done. The rest: KAN-44, KAN-37 |
+| Section E, hygiene | One Cargo workspace: done. Audio files: done. The rest: KAN-44 |
