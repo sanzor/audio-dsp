@@ -27,15 +27,19 @@ Both flows work end to end for the main path. What is left:
 1. KAN-10 Editor: destructive apply — render the selected region set over the
    track and overwrite the stored audio (0018, 0019).
 2. KAN-11 Editor: verify that the whole arrangement saves and reloads.
-3. KAN-13 Creator: validate composites on save, reject duplicate ids and
-   dangling leaves; cycles stay allowed (0020).
-4. KAN-29 Immutable transform versions, pinned in composites and region
+3. KAN-57 Saving, first part: a finished save never overwrites or hides newer
+   edits (0022).
+4. KAN-58 Undo / redo on both canvases (0022).
+5. KAN-57 Autosave on both canvases (0022).
+6. KAN-13 Creator: Validate and Publish reject duplicate ids and dangling
+   leaves; cycles stay allowed (0020). Save accepts anything (0022).
+7. KAN-29 Immutable transform versions (done), pinned in composites and region
    graphs (0021).
-5. KAN-55 Editor: save wires by port name, not position (with KAN-29).
-6. KAN-54 Upgrade a pinned transform, with a contract check.
-7. KAN-12 Creator: persist composite node params (after KAN-29: same node
-   format).
-8. KAN-14 Editor: copy-paste gaps, and regions in a set never overlap (0019).
+8. KAN-55 Editor: save wires by port name, not position (with KAN-29).
+9. KAN-54 Upgrade a pinned transform, with a contract check.
+10. KAN-12 Creator: persist composite node params (after KAN-29: same node
+    format).
+11. KAN-14 Editor: copy-paste gaps, and regions in a set never overlap (0019).
 
 ## Audio runtime quality (epic KAN-36)
 
@@ -110,3 +114,4 @@ Both flows work end to end for the main path. What is left:
   from before this date no longer resolve. Seeds use generated music.
 - 2026-12-31: transform versions and pinning decided (0021). KAN-29 moved into
   the MVP, KAN-54 to KAN-56 added.
+- 2026-12-31: autosave and undo decided (0022), ahead of the version pins.

@@ -58,6 +58,18 @@ export async function seededTransformId(request: APIRequestContext, name: string
   return found!.transform_id;
 }
 
+/** A published transform as the catalog returns it: the latest version, or the one asked for. */
+export async function publishedTransform(request: APIRequestContext, id: number, version?: number) {
+  return send(request, "get", `/api/transforms/${id}${version == null ? "" : `?version=${version}`}`);
+}
+
+export async function publishedBinary(request: APIRequestContext, id: number, version: number): Promise<string> {
+  const { binaries } = await send(request, "post", "/api/transforms/binaries", { data: { transforms: [{ id, version }] } });
+  expect(binaries).toHaveLength(1);
+  expect(binaries[0].version).toBe(version);
+  return binaries[0].wasm_base64;
+}
+
 // ── Editor ───────────────────────────────────────────────────────────────
 
 /** A 20 s sine track with one region set, one full-length region and an empty graph. Returns the track id. */
@@ -78,6 +90,30 @@ export async function trackWithRegionGraph(request: APIRequestContext, trackName
   await send(request, "post", `${url}/graphs/create`, {
     data: { name: `${regionName}-graph`, region_id: region.regionId ?? region.region_id },
   });
+  return track.track_id;
+}
+
+/** Like trackWithRegionGraph, with one graph for each name, all in the region set `<trackName>-set`. */
+export async function trackWithRegionGraphs(request: APIRequestContext, trackName: string, regionNames: string[]): Promise<number> {
+  const url = signedInSession().workspaceUrl;
+  const track = await send(request, "post", `${url}/tracks/add-track-multi`, {
+    multipart: {
+      name: trackName,
+      extension: "wav",
+      samples: { name: "samples.wav", mimeType: "audio/wav", buffer: sineWav(20) },
+    },
+  });
+  const set = await send(request, "post", `${url}/region-sets/create`, { data: { name: `${trackName}-set`, trackId: track.track_id } });
+  const length = 20 / regionNames.length;
+  for (const [i, name] of regionNames.entries()) {
+    const withRegion = await send(request, "post", `${url}/regions/add`, {
+      data: { regionSetId: set.id ?? set.regionSetId, startTime: i * length, endTime: (i + 1) * length, name },
+    });
+    const region = withRegion.regions.find((r: { name: string }) => r.name === name);
+    await send(request, "post", `${url}/graphs/create`, {
+      data: { name: `${name}-graph`, region_id: region.regionId ?? region.region_id },
+    });
+  }
   return track.track_id;
 }
 

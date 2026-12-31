@@ -37,6 +37,9 @@ export function useSaveCompileFlow({
   const saveHideTimerRef = useRef<number | null>(null);
   const compileWaitTimerRef = useRef<number | null>(null);
   const awaitingCompileAfterSaveRef = useRef(false);
+  // What is shown when a save finishes, which may differ from what was saved.
+  const latestRef = useRef({ graphId, compileNow });
+  latestRef.current = { graphId, compileNow };
 
   const { runtimeStatus, runtimeMessage } = useAudioEffectsStore();
 
@@ -60,6 +63,14 @@ export function useSaveCompileFlow({
 
   useEffect(() => clearSaveTimers, [clearSaveTimers]);
   useEffect(() => clearCompileWaitTimer, [clearCompileWaitTimer]);
+
+  // A compile status belongs to the graph it was saved on.
+  useEffect(() => {
+    awaitingCompileAfterSaveRef.current = false;
+    clearCompileWaitTimer();
+    setSaveCompileState("hidden");
+    setSaveCompileMessage(null);
+  }, [graphId, clearCompileWaitTimer]);
 
   useEffect(() => {
     if (!awaitingCompileAfterSaveRef.current) {
@@ -122,17 +133,20 @@ export function useSaveCompileFlow({
 
     try {
       await handleSaveGraph(graphId, nodes, edges);
-      awaitingCompileAfterSaveRef.current = true;
-      clearCompileWaitTimer();
-      setSaveCompileState("waiting");
-      setSaveCompileMessage("Checking saved graph...");
-      compileNow();
-      compileWaitTimerRef.current = window.setTimeout(() => {
-        if (!awaitingCompileAfterSaveRef.current) return;
-        awaitingCompileAfterSaveRef.current = false;
-        setSaveCompileState("error");
-        setSaveCompileMessage("Compile timed out while waiting for transform binaries.");
-      }, COMPILE_AFTER_SAVE_TIMEOUT_MS);
+      // Another graph selected meanwhile: leave its worklet and status alone.
+      if (latestRef.current.graphId === graphId) {
+        awaitingCompileAfterSaveRef.current = true;
+        clearCompileWaitTimer();
+        setSaveCompileState("waiting");
+        setSaveCompileMessage("Checking saved graph...");
+        latestRef.current.compileNow();
+        compileWaitTimerRef.current = window.setTimeout(() => {
+          if (!awaitingCompileAfterSaveRef.current) return;
+          awaitingCompileAfterSaveRef.current = false;
+          setSaveCompileState("error");
+          setSaveCompileMessage("Compile timed out while waiting for transform binaries.");
+        }, COMPILE_AFTER_SAVE_TIMEOUT_MS);
+      }
       clearSaveTimers();
       setSaveState("success");
       setSaveProgress(100);
@@ -152,7 +166,7 @@ export function useSaveCompileFlow({
       }, 1800);
       throw error;
     }
-  }, [graphId, nodes, edges, handleSaveGraph, saveState, clearCompileWaitTimer, clearSaveTimers, compileNow]);
+  }, [graphId, nodes, edges, handleSaveGraph, saveState, clearCompileWaitTimer, clearSaveTimers]);
 
   return { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave };
 }

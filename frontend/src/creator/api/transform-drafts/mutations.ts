@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   apiCreateTransform,
   apiSaveTransform,
@@ -10,6 +10,7 @@ import {
   type SaveDraftParams,
   type PublishDraftParams,
 } from "@/creator/api/TransformDraftsService";
+import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
@@ -41,16 +42,24 @@ export function useCreateTransform() {
 // transformDrafts.resolve(...) keys (the left sidebar's batched resolve,
 // keyed by the full sorted id list rather than this one id, so a predicate
 // match is used instead of an exact key).
+// Takes the id from the saved draft: React Query gives a pending mutation the
+// hook's latest options, so the hook's id may be a transform opened since.
+export function applySavedDraft(qc: QueryClient, draft: TransformDraftDefinition) {
+  const transformId = draft.transform_id;
+  useTransformDraftStore.getState().upsertDraft(draft);
+  // A closed transform isn't refetched until it is reopened, and it loads its
+  // edit buffer from whatever is cached then.
+  qc.setQueriesData({ queryKey: QUERY_KEYS.transformDrafts.byId(transformId) }, draft);
+  qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
+  qc.invalidateQueries({ queryKey: QUERY_KEYS.transformDrafts.byId(transformId) });
+  qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform-draft" && q.queryKey[1] === "resolve" });
+}
+
 export function useSaveTransform(transformId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (params: SaveDraftParams) => apiSaveTransform(transformId, params),
-    onSuccess: (draft) => {
-      useTransformDraftStore.getState().upsertDraft(draft);
-      qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
-      qc.invalidateQueries({ queryKey: QUERY_KEYS.transformDrafts.byId(transformId) });
-      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform-draft" && q.queryKey[1] === "resolve" });
-    },
+    onSuccess: (draft) => applySavedDraft(qc, draft),
   });
 }
 

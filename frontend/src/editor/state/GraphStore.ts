@@ -15,6 +15,9 @@ type GraphCache = Map<number, Graph>;
 interface GraphState {
     graphs: GraphCache;
     loading: boolean;
+    // Bumped when a saved graph is deliberately replaced, so that an open
+    // canvas reloads it even over unsaved edits.
+    revisions: ReadonlyMap<number, number>;
 }
 
 interface GraphActions {
@@ -24,6 +27,7 @@ interface GraphActions {
     addGraph: (graph: Graph) => void;
     removeGraph: (graphId: number) => void;
     updateGraph: (graphId: number, updates: Partial<Graph>) => void;
+    markReplaced: (graphId: number) => void;
     clear: () => void;
 }
 
@@ -36,6 +40,7 @@ type GraphStore = GraphState & GraphActions;
 export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphStore>((set, get) => ({
     graphs: new Map(),
     loading: true,
+    revisions: new Map(),
 
     // --- CRUD ---
 
@@ -70,5 +75,9 @@ export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphSt
         return { graphs: newMap };
     }),
 
-    clear: () => set({ graphs: new Map(), loading: true }),
+    markReplaced: (graphId: number) => set((state: GraphState) => ({
+        revisions: new Map(state.revisions).set(graphId, (state.revisions.get(graphId) ?? 0) + 1),
+    })),
+
+    clear: () => set({ graphs: new Map(), loading: true, revisions: new Map() }),
 }));

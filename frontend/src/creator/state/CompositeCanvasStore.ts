@@ -97,14 +97,20 @@ interface CompositeCanvasState {
   removeEdge: (edge: Pick<CompositeEdge, "from_node_id" | "from_port" | "to_node_id" | "to_port">) => void;
   selectNode: (nodeId: number | null) => void;
   toggleNodeDisabled: (nodeId: number) => void;
-  markSaved: () => void;
+  // `revision` is editingGraph.revision as it was when the save was sent.
+  markSaved: (revision: number) => void;
   isDirty: () => boolean;
   toGraphDefinition: () => CompositeGraphDefinition;
   reset: () => void;
 }
 
-function bump(state: EditingCompositeGraph): Pick<EditingCompositeGraph, "revision"> {
-  return { revision: state.revision + 1 };
+// Revisions are unique across every opened graph, so a late save can't match a
+// graph opened after it was sent (another composite, or the same one reopened).
+let lastRevision = 0;
+const nextRevision = () => ++lastRevision;
+
+function bump(): Pick<EditingCompositeGraph, "revision"> {
+  return { revision: nextRevision() };
 }
 
 export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get) => ({
@@ -134,6 +140,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     for (const e of initial?.edges ?? []) {
       edges.set(edgeKey(e), e);
     }
+    const revision = nextRevision();
     set({
       editingGraph: {
         transformId,
@@ -141,8 +148,8 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
         edges,
         disabledNodes: new Set(),
         nextNodeId: maxNodeId + 1,
-        revision: 0,
-        savedRevision: 0,
+        revision,
+        savedRevision: revision,
       },
       selectedNodeId: null,
     });
@@ -154,7 +161,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const nodeId = graph.nextNodeId;
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { node_id: nodeId, node_kind: "leaf", transform_id: transformId, position });
-    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump(graph) } });
+    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump() } });
     return nodeId;
   },
 
@@ -165,7 +172,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const name = nextIoName(graph, direction);
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { node_id: nodeId, node_kind: direction, name, position });
-    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump(graph) } });
+    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump() } });
     return nodeId;
   },
 
@@ -184,7 +191,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     if (existingNames.has(trimmed)) return;
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { ...node, name: trimmed });
-    set({ editingGraph: { ...graph, nodes, ...bump(graph) } });
+    set({ editingGraph: { ...graph, nodes, ...bump() } });
   },
 
   removeNode: (nodeId) => {
@@ -198,7 +205,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const disabledNodes = new Set(graph.disabledNodes);
     disabledNodes.delete(nodeId);
     set((state) => ({
-      editingGraph: { ...graph, nodes, edges, disabledNodes, ...bump(graph) },
+      editingGraph: { ...graph, nodes, edges, disabledNodes, ...bump() },
       selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
     }));
   },
@@ -214,7 +221,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     // doesn't bump revision (dragging a node shouldn't mark the graph dirty
     // for save-guard purposes... but simplicity here matters more than that
     // nuance; bump anyway so an accidental drag before Save isn't silently lost).
-    set({ editingGraph: { ...graph, nodes, ...bump(graph) } });
+    set({ editingGraph: { ...graph, nodes, ...bump() } });
   },
 
   addEdge: (edge) => {
@@ -222,7 +229,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     if (!graph) return;
     const edges = new Map(graph.edges);
     edges.set(edgeKey(edge), edge);
-    set({ editingGraph: { ...graph, edges, ...bump(graph) } });
+    set({ editingGraph: { ...graph, edges, ...bump() } });
   },
 
   removeEdge: (edge) => {
@@ -230,7 +237,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     if (!graph) return;
     const edges = new Map(graph.edges);
     edges.delete(edgeKey(edge));
-    set({ editingGraph: { ...graph, edges, ...bump(graph) } });
+    set({ editingGraph: { ...graph, edges, ...bump() } });
   },
 
   selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
@@ -245,13 +252,14 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const disabledNodes = new Set(graph.disabledNodes);
     if (disabledNodes.has(nodeId)) disabledNodes.delete(nodeId);
     else disabledNodes.add(nodeId);
-    set({ editingGraph: { ...graph, disabledNodes, ...bump(graph) } });
+    set({ editingGraph: { ...graph, disabledNodes, ...bump() } });
   },
 
-  markSaved: () => {
+  markSaved: (revision) => {
     const graph = get().editingGraph;
-    if (!graph) return;
-    set({ editingGraph: { ...graph, savedRevision: graph.revision } });
+    // Older than the baseline: sent for an earlier opening, or overtaken by a newer save.
+    if (!graph || revision <= graph.savedRevision) return;
+    set({ editingGraph: { ...graph, savedRevision: revision } });
   },
 
   isDirty: () => {

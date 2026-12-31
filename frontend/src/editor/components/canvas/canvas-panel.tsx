@@ -91,7 +91,10 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     return id;
   }, []);
 
-  const canvasGraphId = useResetFromSavedGraph({ regionId, graphId, graph, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef });
+  const revision = useGraphStore((s) => (graphId != null ? (s.revisions.get(graphId) ?? 0) : 0));
+  const { canvasGraphId, hasUnsavedEdits, noteSaveSent } = useResetFromSavedGraph({
+    regionId, graphId, graph, revision, nodes, edges, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef,
+  });
 
   useEffect(() => {
     setEdges((current) => resolveLegacyEdgePorts(nodes, current, definitions));
@@ -269,11 +272,19 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   }, [compileNotice]);
   const handleCompile = useCallback(() => setCompileNotice(compileNoticeFor(compileNow())), [compileNow]);
 
+  const saveGraph = useCallback(
+    (savingGraphId: number, savingNodes: Node[], savingEdges: Edge[]) => {
+      noteSaveSent(savingGraphId, savingNodes, savingEdges);
+      return graphController.handleSaveGraph(savingGraphId, savingNodes, savingEdges);
+    },
+    [noteSaveSent, graphController],
+  );
+
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({
     graphId,
     nodes,
     edges,
-    handleSaveGraph: graphController.handleSaveGraph,
+    handleSaveGraph: saveGraph,
     compileNow,
     compiled: graphPlaybackState.compiled,
   });
@@ -353,6 +364,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
       />
       <div
         className="canvas-area relative flex-1 min-h-0"
+        data-unsaved={hasUnsavedEdits}
         onDragOver={onDragOver}
         onDrop={onDrop}
         onMouseDownCapture={handleCanvasMouseDownCapture}

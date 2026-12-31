@@ -234,8 +234,9 @@ function CompositeCanvasInner() {
       ? { name: metadataForSelected!.name, description: metadataForSelected!.description }
       : {};
 
+    const sentRevision = useCompositeCanvasStore.getState().editingGraph!.revision;
     saveDraft({ graph_definition: toGraphDefinition(), ...metadataPayload }, () => {
-      markSaved();
+      markSaved(sentRevision);
       if (includeMetadata) {
         markTransformMetadataSaved(
           metadataForSelected!.transformId,

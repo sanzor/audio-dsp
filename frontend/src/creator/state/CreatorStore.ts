@@ -55,6 +55,8 @@ interface CreatorState {
   requestSelectTransform: (transformId: number) => void;
   requestCreateTransform: () => void;
   resolvePendingTransformAction: () => void;
+  // For "Save, then continue": does nothing while anything is still unsaved.
+  resolvePendingTransformActionIfSaved: () => void;
   cancelPendingTransformAction: () => void;
 }
 
@@ -175,6 +177,18 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
         resolvePendingTransformAction: () => {
           const pending = get().pendingTransformAction;
           if (pending) applyTransformAction(pending);
+        },
+
+        resolvePendingTransformActionIfSaved: () => {
+          const { editingTransformSource, editingTransformMetadata, resolvePendingTransformAction } = get();
+          if (
+            isSourceDirty(editingTransformSource) ||
+            useCompositeCanvasStore.getState().isDirty() ||
+            isMetadataDirty(editingTransformMetadata)
+          ) {
+            return;
+          }
+          resolvePendingTransformAction();
         },
 
         cancelPendingTransformAction: () => set({ pendingTransformAction: null }),

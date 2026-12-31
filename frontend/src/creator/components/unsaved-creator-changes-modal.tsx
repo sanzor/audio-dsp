@@ -42,6 +42,7 @@ export function UnsavedCreatorChangesModal() {
   const editing = useCreatorStore((s) => s.editingTransformSource);
   const editingMetadata = useCreatorStore((s) => s.editingTransformMetadata);
   const resolvePendingTransformAction = useCreatorStore((s) => s.resolvePendingTransformAction);
+  const resolveIfSaved = useCreatorStore((s) => s.resolvePendingTransformActionIfSaved);
   const cancelPendingTransformAction = useCreatorStore((s) => s.cancelPendingTransformAction);
   const markTransformSourceSaved = useCreatorStore((s) => s.markTransformSourceSaved);
   const markTransformMetadataSaved = useCreatorStore((s) => s.markTransformMetadataSaved);
@@ -91,8 +92,9 @@ export function UnsavedCreatorChangesModal() {
           ? { name: editingMetadata.name, description: editingMetadata.description }
           : {};
       if (surfaceIsComposite && compositeGraph) {
+        const sentRevision = useCompositeCanvasStore.getState().editingGraph!.revision;
         await handleSaveAsync({ graph_definition: toGraphDefinition(), ...metadataPayload });
-        markCompositeSaved();
+        markCompositeSaved(sentRevision);
       } else if (editing) {
         await handleSaveAsync({ source_code: editing.source, ...metadataPayload });
         markTransformSourceSaved(editing.transformId, editing.source);
@@ -116,7 +118,8 @@ export function UnsavedCreatorChangesModal() {
       if (metadataDirty && editingMetadata != null) {
         markTransformMetadataSaved(targetTransformId, editingMetadata.name, editingMetadata.description);
       }
-      resolvePendingTransformAction();
+      // Delete/Backspace still reaches the canvas behind this dialog.
+      resolveIfSaved();
     } catch {
       // Rejected (e.g. the same composite-validator errors the toolbar's own
       // Save can hit - dangling node, etc). The mutation's isError/error
