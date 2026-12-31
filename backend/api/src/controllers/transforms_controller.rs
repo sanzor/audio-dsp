@@ -6,16 +6,19 @@ use crate::{
     },
     transforms::{
         dto::{
-            requests::{PaginationQuery, TransformIdPath, TransformIdsRequest},
+            requests::{PaginationQuery, TransformIdPath, TransformVersionQuery},
             responses::{
                 TransformBinariesResponse, TransformBinaryDto, TransformDto, TransformSummaryDto,
                 TransformSummaryListResponse, TransformsResponse,
             },
+            transform_selection_request::TransformSelectionRequest,
         },
         transforms_app_data::TransformsAppData,
     },
 };
 use actix_web::{delete, get, post, web, HttpResponse};
+use domain::db::db_transform::DbTransform;
+use domain::transforms::TransformSelector;
 use tracing::error;
 
 // ─── /transforms handlers (published, bucket 3) ───────────────────────────────
@@ -66,70 +69,85 @@ pub async fn list_transform_summaries(
 }
 
 #[utoipa::path(get, path = "/transforms/{transform_id}", tag = "transforms",
-    params(TransformIdPath),
-    responses((status = 200, description = "Transform", body = serde_json::Value)))]
+    params(TransformIdPath, TransformVersionQuery),
+    responses(
+        (status = 200, description = "Transform", body = serde_json::Value),
+        (status = 404, description = "Unknown transform or version, or never published")))]
 #[get("/{transform_id}")]
 pub async fn get_transform(
     jwt: JwtContext,
     path: web::Path<TransformIdPath>,
+    query: web::Query<TransformVersionQuery>,
     app: web::Data<TransformsAppData>,
 ) -> HttpResponse {
     let transform_id = path.into_inner().transform_id;
     if let Err(resp) = require_access(&app, transform_id, &jwt).await {
         return resp;
     }
-    match app.transforms_service.get_transform(transform_id).await {
+    match app
+        .transforms_service
+        .get_transform(transform_id, query.version)
+        .await
+    {
         Ok(t) => HttpResponse::Ok().json(TransformDto::from(t)),
         Err(e) => map_service_error(e),
     }
 }
 
+/// Checks access to every transform a request names, then loads them.
+async fn load_selected(
+    app: &TransformsAppData,
+    jwt: &JwtContext,
+    request: TransformSelectionRequest,
+) -> Result<Vec<DbTransform>, HttpResponse> {
+    let selectors: Vec<TransformSelector> = request
+        .transforms
+        .into_iter()
+        .map(TransformSelector::from)
+        .collect();
+    for selector in &selectors {
+        require_access(app, selector.id, jwt).await?;
+    }
+    app.transforms_service
+        .get_transforms(&selectors)
+        .await
+        .map_err(map_service_error)
+}
+
 #[utoipa::path(post, path = "/transforms/resolve", tag = "transforms",
-    request_body = TransformIdsRequest,
+    request_body = TransformSelectionRequest,
     responses((status = 200, description = "Resolved transform definitions", body = serde_json::Value)))]
 #[post("/resolve")]
 pub async fn get_transforms(
     jwt: JwtContext,
-    body: web::Json<TransformIdsRequest>,
+    body: web::Json<TransformSelectionRequest>,
     app: web::Data<TransformsAppData>,
 ) -> HttpResponse {
-    let request = body.into_inner();
-    for id in &request.ids {
-        if let Err(resp) = require_access(&app, *id, &jwt).await {
-            return resp;
-        }
-    }
-    match app.transforms_service.get_transforms(&request.ids).await {
+    match load_selected(&app, &jwt, body.into_inner()).await {
         Ok(transforms) => HttpResponse::Ok().json(TransformsResponse {
             transforms: transforms.into_iter().map(TransformDto::from).collect(),
         }),
-        Err(e) => map_service_error(e),
+        Err(resp) => resp,
     }
 }
 
 #[utoipa::path(post, path = "/transforms/binaries", tag = "transforms",
-    request_body = TransformIdsRequest,
+    request_body = TransformSelectionRequest,
     responses((status = 200, description = "Binaries of the requested transforms that have one; composites and unbuilt transforms are omitted", body = serde_json::Value)))]
 #[post("/binaries")]
 pub async fn get_transform_binaries(
     jwt: JwtContext,
-    body: web::Json<TransformIdsRequest>,
+    body: web::Json<TransformSelectionRequest>,
     app: web::Data<TransformsAppData>,
 ) -> HttpResponse {
-    let request = body.into_inner();
-    for id in &request.ids {
-        if let Err(resp) = require_access(&app, *id, &jwt).await {
-            return resp;
-        }
-    }
-    match app.transforms_service.get_transforms(&request.ids).await {
+    match load_selected(&app, &jwt, body.into_inner()).await {
         Ok(transforms) => HttpResponse::Ok().json(TransformBinariesResponse {
             binaries: transforms
                 .into_iter()
                 .filter_map(TransformBinaryDto::runnable)
                 .collect(),
         }),
-        Err(e) => map_service_error(e),
+        Err(resp) => resp,
     }
 }
 

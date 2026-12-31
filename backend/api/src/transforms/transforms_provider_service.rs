@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use crate::domain::service_error::ServiceError;
 use domain::db::{
-    db_transform::{DbTransform, TransformId},
+    db_transform::{DbTransform, TransformId, TransformVersionNumber},
     WorkspaceId,
 };
 use domain::domain_user::UserId;
+use domain::transforms::TransformSelector;
 
 use super::{
     data_provider::transforms_data_provider::TransformsDataProvider,
@@ -57,23 +58,31 @@ impl TransformsProvider for TransformsProviderService {
             .map_err(ServiceError::from)
     }
 
-    async fn get_transform(&self, id: TransformId) -> Result<DbTransform, ServiceError> {
-        self.data
-            .get_transform(id)
-            .await
-            .map_err(ServiceError::from)
+    async fn get_transform(
+        &self,
+        id: TransformId,
+        version: Option<TransformVersionNumber>,
+    ) -> Result<DbTransform, ServiceError> {
+        let selector = TransformSelector { id, version };
+        match self.get_transforms(&[selector]).await?.pop() {
+            Some(transform) => Ok(transform),
+            None => Err(ServiceError::NotFound),
+        }
     }
 
-    async fn get_transforms(&self, ids: &[TransformId]) -> Result<Vec<DbTransform>, ServiceError> {
-        let transforms = self.data.get_transforms(ids).await?;
-        let found: std::collections::HashSet<TransformId> =
-            transforms.iter().map(|t| t.transform_id).collect();
-        let missing: Vec<TransformId> = ids
-            .iter()
-            .copied()
-            .filter(|id| !found.contains(id))
-            .collect();
-        if missing.is_empty() {
+    async fn get_transforms(
+        &self,
+        selectors: &[TransformSelector],
+    ) -> Result<Vec<DbTransform>, ServiceError> {
+        let transforms = self.data.get_transforms(selectors).await?;
+        // A published transform always has its latest version, so for a
+        // selector without one any row of that id is enough.
+        let all_found = selectors.iter().all(|s| {
+            transforms
+                .iter()
+                .any(|t| t.transform_id == s.id && (s.version.is_none() || t.version == s.version))
+        });
+        if all_found {
             Ok(transforms)
         } else {
             Err(ServiceError::NotFound)

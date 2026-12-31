@@ -1,5 +1,6 @@
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
+import type { TransformDefinitionResponse } from "@/shared/catalog/TransformService";
 import { http, API_BASE_URL } from "@/shared/api/http";
 import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useProjectStore } from "@/shared/auth/stores/projectStore";
@@ -54,24 +55,9 @@ export interface ValidateGraphResponse {
   ports: ValidateGraphPort[];
 }
 
-// Response to a publish call (POST /draft_transforms/{id}/publish) — mirrors
-// backend/api/src/transforms/dto/responses.rs's TransformDto shape on the
-// wire, but intentionally given its own name/definition here rather than
-// importing anything from the bucket-3 domain (domain/Transform/), to avoid
-// introducing cross-bucket type coupling for a bucket-2 action. Like
-// TransformDraftDefinition above, nothing currently reads structured fields
-// off a publish response (callers only use isPending/isError/error.message).
-export interface PublishDraftResponse {
-  transform_id: number;
-  name: string;
-  description: string | null;
-  icon: string | null;
-  kind: "primitive" | "composite";
-  source_code: string | null;
-  metadata_json: string | null;
-  owner_user_id: number;
-  created_at: string;
-}
+// Response to a publish call (POST /draft_transforms/{id}/publish): the
+// published definition at its new version, the same DTO the catalog reads.
+export type PublishDraftResponse = TransformDefinitionResponse;
 
 // ─── API ─────────────────────────────────────────────────────────────────────
 
@@ -135,9 +121,7 @@ export async function apiSaveTransform(
 // cleanly; rejects with the compiler diagnostics text otherwise. Backend
 // returns an empty 200 body (not 204) on success, so this bypasses
 // Services/http.ts's shared `request` helper (which would try to JSON-parse
-// that empty body) rather than changing shared infra for one call site —
-// same manual-fetch pattern Services/TransformService.ts's
-// apiGetTransformBinary uses for its bucket-3 equivalent.
+// that empty body) rather than changing shared infra for one call site.
 export async function apiValidateTransformSourceCode(transform_id: number, source_code: string): Promise<void> {
   const token = useAuthStore.getState().token ?? undefined;
   const activeProjectId = useProjectStore.getState().activeProject?.project_id;

@@ -23,5 +23,9 @@ mod publishing;
 mod sources;
 #[path = "db/support.rs"]
 mod support;
+#[path = "db/version_migration.rs"]
+mod version_migration;
+#[path = "db/versions.rs"]
+mod versions;
 #[path = "db/workspace_access.rs"]
 mod workspace_access;

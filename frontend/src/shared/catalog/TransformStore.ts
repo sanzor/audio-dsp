@@ -11,6 +11,12 @@ interface TransformState {
   clear: () => void;
 }
 
+// `definitions` holds the latest version of each transform: a late response
+// (or a cached one replayed) must not put an older version back.
+function isOlder(incoming: TransformDefinition, cached: TransformDefinition | undefined): boolean {
+  return incoming.version != null && cached?.version != null && incoming.version < cached.version;
+}
+
 export const useTransformStore = create<TransformState>()((set) => ({
   summaries: new Map(),
   definitions: new Map(),
@@ -37,6 +43,7 @@ export const useTransformStore = create<TransformState>()((set) => ({
     }),
   upsertDefinition: (transform) =>
     set((state) => {
+      if (isOlder(transform, state.definitions.get(transform.transform_id))) return state;
       const definitions = new Map(state.definitions);
       definitions.set(transform.transform_id, transform);
 
@@ -57,6 +64,7 @@ export const useTransformStore = create<TransformState>()((set) => ({
       const summaries = new Map(state.summaries);
 
       for (const transform of transforms) {
+        if (isOlder(transform, definitions.get(transform.transform_id))) continue;
         definitions.set(transform.transform_id, transform);
         summaries.set(transform.transform_id, {
           transform_id: transform.transform_id,

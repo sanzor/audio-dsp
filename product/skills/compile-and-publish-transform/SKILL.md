@@ -32,7 +32,7 @@ Use this workflow when a transform should move from authored source to an editor
 ## Done when
 
 - the transform compiles successfully
-- the artifact is stored (a republish overwrites it; no versions yet)
+- the artifact is stored as a new immutable version (nothing pins one yet, so users of the transform follow the latest)
 - the editor can discover the published transform
 
 ## Minimum verification

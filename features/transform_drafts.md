@@ -8,11 +8,12 @@ A creator works on a transform as a draft and publishes it when it is ready for 
 - **Edit** — source in the Monaco editor for a primitive, a node graph for a composite. The draft's name and description are editable too.
 - **Save** — a primitive is compiled in the same request; source, binary and metadata are stored together, or nothing is. A composite's graph is stored as is, without validation (KAN-13).
 - **Try it** — runs the draft in the browser through the same worklet the editor uses, on a test tone, an uploaded source or the microphone.
-- **Publish** — copies the saved draft to the live transform. Never compiles. A composite's graph is validated here, and every leaf must be published.
+- **Publish** — copies the saved draft into a new version of the transform. Never compiles. A composite's graph is validated here, and every leaf must be published.
 
 ## Rules
 
 - Save never publishes; publish never compiles.
-- Republishing overwrites the live transform in place. No versions yet (KAN-29).
+- Every publish adds a version (v1, v2, ...); earlier ones are kept unchanged and can be fetched by number. The name and description are the transform's, shared by all its versions.
+- Nothing pins a version yet: composites and region graphs follow the latest, so a republish still changes what they play (KAN-29).
 - Save overwrites the draft; there is no history, and concurrent edits are last-write-wins.
 - A transform that was ever published can't be deleted.

@@ -1,9 +1,10 @@
 use domain::{
     db::{
-        db_transform::{DbTransform, TransformId},
+        db_transform::{DbTransform, TransformId, TransformVersionNumber},
         WorkspaceId,
     },
     domain_user::UserId,
+    transforms::TransformSelector,
 };
 
 use crate::domain::service_error::ServiceError;
@@ -28,8 +29,19 @@ pub trait TransformsProvider: Send + Sync {
         user_id: UserId,
         workspace_id: WorkspaceId,
     ) -> Result<Vec<DbTransform>, ServiceError>;
-    async fn get_transform(&self, id: TransformId) -> Result<DbTransform, ServiceError>;
-    async fn get_transforms(&self, ids: &[TransformId]) -> Result<Vec<DbTransform>, ServiceError>;
+    /// The published transform at `version`, or the latest. `NotFound` for
+    /// an unknown version or a never-published transform.
+    async fn get_transform(
+        &self,
+        id: TransformId,
+        version: Option<TransformVersionNumber>,
+    ) -> Result<DbTransform, ServiceError>;
+    /// One entry per distinct id and version selected. `NotFound` if any
+    /// selector matches nothing.
+    async fn get_transforms(
+        &self,
+        selectors: &[TransformSelector],
+    ) -> Result<Vec<DbTransform>, ServiceError>;
     /// Cheap point-lookup for ownership checks.
     async fn get_transform_owner(&self, id: TransformId) -> Result<UserId, ServiceError>;
     /// Decision 0014's `can_use`; `false` if the transform doesn't exist.

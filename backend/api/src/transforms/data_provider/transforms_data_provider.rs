@@ -4,6 +4,7 @@ use domain::{
         WorkspaceId,
     },
     domain_user::UserId,
+    transforms::TransformSelector,
 };
 
 use crate::domain::data_error::DataError;
@@ -27,7 +28,7 @@ pub trait TransformsDataProvider: Send + Sync {
     ) -> Result<Vec<DbTransform>, DataError>;
     /// Same scoping as `get_transforms_for_workspace_and_user`, restricted to
     /// transforms that have actually been published at least once (bucket 3 —
-    /// `metadata` is set by both `publish_compiled_transform` and
+    /// `latest_version` is set by both `publish_compiled_transform` and
     /// `publish_composite_transform`, never by save). This is "the store" —
     /// the only thing safe to drag onto a composite canvas, since an
     /// unpublished draft has no resolvable artifact yet.
@@ -36,8 +37,13 @@ pub trait TransformsDataProvider: Send + Sync {
         user_id: UserId,
         workspace_id: WorkspaceId,
     ) -> Result<Vec<DbTransform>, DataError>;
-    async fn get_transform(&self, id: TransformId) -> Result<DbTransform, DataError>;
-    async fn get_transforms(&self, ids: &[TransformId]) -> Result<Vec<DbTransform>, DataError>;
+    /// The published snapshot for each selector, one row per distinct id and
+    /// version. A selector that matches nothing is left out; access is the
+    /// caller's check.
+    async fn get_transforms(
+        &self,
+        selectors: &[TransformSelector],
+    ) -> Result<Vec<DbTransform>, DataError>;
     async fn get_transform_owner(&self, id: TransformId) -> Result<UserId, DataError>;
     /// Decision 0014's `can_use` for one transform (draft or published);
     /// `false` if it doesn't exist.
@@ -50,8 +56,8 @@ pub trait TransformsDataProvider: Send + Sync {
         &self,
         user_id: UserId,
     ) -> Result<Vec<TransformId>, DataError>;
-    /// Only allowed when the transform has never been published (its
-    /// `wasm_bytecode` is still empty) — see
+    /// Only allowed when the transform has never been published (no
+    /// `latest_version`) — see
     /// `agents/decisions/0002-transform-draft-lifecycle-decisions.md`.
     /// Cascades to `transform_draft`/`transform_ticket`/`transform_resource`
     /// via existing FK `ON DELETE CASCADE`. Also the backing implementation

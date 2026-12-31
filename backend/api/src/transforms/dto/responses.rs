@@ -1,5 +1,5 @@
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine};
-use domain::db::db_transform::{DbTransform, TransformId};
+use domain::db::db_transform::{DbTransform, TransformId, TransformVersionNumber};
 use domain::domain_user::UserId;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -49,6 +49,8 @@ pub struct TransformDto {
     /// JSON: `{name, description, ports, params}`, plus a `graph` field
     /// (the authored wiring graph) for a composite.
     pub metadata_json: Option<String>,
+    /// The published version this definition is.
+    pub version: Option<TransformVersionNumber>,
     pub owner_user_id: UserId,
     /// RFC 3339 / ISO 8601.
     pub created_at: String,
@@ -64,6 +66,7 @@ impl From<DbTransform> for TransformDto {
             kind: value.kind,
             source_code: value.source_code,
             metadata_json: value.metadata,
+            version: value.version,
             owner_user_id: value.owner_user_id,
             created_at: value.created_at.to_rfc3339(),
         }
@@ -78,6 +81,8 @@ pub struct TransformsResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TransformBinaryDto {
     pub transform_id: TransformId,
+    /// The version these bytes belong to.
+    pub version: Option<TransformVersionNumber>,
     pub wasm_base64: String,
 }
 
@@ -89,6 +94,7 @@ impl TransformBinaryDto {
         let wasm = value.wasm_bytecode.filter(|b| !b.is_empty())?;
         Some(Self {
             transform_id: value.transform_id,
+            version: value.version,
             wasm_base64: BASE64_STANDARD.encode(wasm),
         })
     }

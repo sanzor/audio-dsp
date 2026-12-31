@@ -103,6 +103,16 @@ erDiagram
         text description
         text icon
         text kind
+        int latest_version FK
+        timestamptz created_at
+    }
+
+    transform_version {
+        bigint transform_id PK, FK
+        int version PK
+        text source_code
+        bytea wasm_bytecode
+        text metadata
         timestamptz created_at
     }
 
@@ -248,6 +258,7 @@ erDiagram
     sources ||--|| source_storage : stores_audio_in
 
     transform ||--|| transform_draft : has_working_copy
+    transform ||--o{ transform_version : published_versions
     transform ||--o{ transform_ticket : compile_attempts
     users ||--o{ transform_ticket : issues
     transform_ticket ||--o| transform_resource : produces
@@ -269,16 +280,21 @@ erDiagram
 | --- | --- |
 | Editor | `projects`, `project_members`, `tracks`, `track_storage`, `region_sets`, `regions`, `graphs` |
 | Creator: source audition | `sources`, `source_storage` |
-| Creator: compile / save / publish | `transform_ticket`, `transform_resource`, `transform_draft`, `transform`, `transform_binary`, `transform_composite`, `transform_port`, `transform_param` |
+| Creator: compile / save / publish | `transform_ticket`, `transform_resource`, `transform_draft`, `transform`, `transform_version`, `transform_binary`, `transform_composite`, `transform_port`, `transform_param` |
 | Shared platform | `users`, billing tables, project membership |
 
 ## Important implementation notes
 
 - `graphs.graph_state` is a JSONB Editor graph document. It stores nodes and
   edges rather than using relational graph-node and graph-edge tables.
+- `transform` holds what a transform's versions share (owner, kind, icon,
+  name, description); `transform_version` holds the content, one complete,
+  never-updated row per publish. `(transform_id, latest_version)` references
+  it and is NULL until the first publish (decision 0021).
 - The Creator transform lifecycle deliberately stores snapshots in three
   locations: compile resource, saved draft, and published artifact.
-- `transform_binary` represents published primitive WASM; `transform_composite`
-  represents a published composite graph. They are alternative published forms.
+- `transform_binary` and `transform_composite` predate `transform_version`.
+  Publish writes neither and no API read uses them; only the seed script still
+  fills them.
 - `track_storage` and `source_storage` are one-to-one storage tables that allow
   inline bytes or a URI; callers currently use inline bytes.

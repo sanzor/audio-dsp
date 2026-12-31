@@ -1,6 +1,6 @@
 # 0002: Transform draft lifecycle — republish, storage, publish gate, deletion
 
-- **Status:** Accepted
+- **Status:** Accepted; point 1 superseded by 0021
 - **Date:** 2026-07-22
 
 ## Context

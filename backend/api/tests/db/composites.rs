@@ -110,7 +110,7 @@ async fn binaries_omit_composites(pool: PgPool) {
 
     let req = actix_web::test::TestRequest::post()
         .uri("/transforms/binaries")
-        .set_json(serde_json::json!({ "ids": [leaf.0, composite.0] }));
+        .set_json(serde_json::json!({ "transforms": [{ "id": leaf.0 }, { "id": composite.0 }] }));
     let (status, body) = call_with_body(&pool, OWNER, req).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let body: serde_json::Value = serde_json::from_str(&body).unwrap();

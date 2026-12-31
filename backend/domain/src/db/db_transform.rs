@@ -50,8 +50,14 @@ impl utoipa::PartialSchema for TransformId {
 
 impl utoipa::ToSchema for TransformId {}
 
+/// Published version number of a transform: 1, 2, ... (decision 0021).
+pub type TransformVersionNumber = i32;
+
 pub type TransformPortId = i64;
 
+/// A transform with the content of one of its versions: `source_code`,
+/// `wasm_bytecode` and `metadata` come from `transform_version`, the rest from
+/// `transform`.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct DbTransform {
     pub transform_id: TransformId,
@@ -71,6 +77,9 @@ pub struct DbTransform {
     /// composite additionally carries `graph` — its authored wiring graph,
     /// alongside the same derived `ports`/`params` any consumer reads.
     pub metadata: Option<String>,
+    /// The version the content belongs to: the latest unless one was asked
+    /// for, `None` if never published (no content then).
+    pub version: Option<TransformVersionNumber>,
     pub owner_user_id: UserId,
     pub created_at: DateTime<Utc>,
 }

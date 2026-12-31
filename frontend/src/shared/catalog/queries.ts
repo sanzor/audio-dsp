@@ -8,31 +8,34 @@ import {
   apiResolveTransformDefinitions,
 } from "@/shared/catalog/TransformService";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
-import { useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore";
+import { missingBinaries, useWasmBinaryStore } from "@/shared/catalog/WasmBinaryStore";
 import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 
 function useTransformBinaries(transformIds: number[]): void {
+  const definitions = useTransformStore((s) => s.definitions)
   const binaries = useWasmBinaryStore((s) => s.binaries)
+  const versions = useWasmBinaryStore((s) => s.versions)
 
-  const missingIds = useMemo(
-    () => transformIds.filter((id) => !binaries.has(id)),
-    [transformIds, binaries],
+  const missing = useMemo(
+    () => missingBinaries(transformIds, definitions, binaries, versions),
+    [transformIds, definitions, binaries, versions],
   )
 
   const query = useQuery({
-    queryKey: QUERY_KEYS.transforms.wasmBatch(missingIds),
-    queryFn: () => apiGetTransformBinaries(missingIds),
-    enabled: missingIds.length > 0,
+    queryKey: QUERY_KEYS.transforms.wasmBatch(missing),
+    queryFn: () => apiGetTransformBinaries(missing),
+    enabled: missing.length > 0,
+    // The key names exact versions, which never change.
     staleTime: Infinity,
   })
 
   useEffect(() => {
     if (!query.data) return
-    for (const [id, binary] of query.data.entries()) {
-      useWasmBinaryStore.getState().setBinary(id, binary)
+    for (const { transform_id, bytes, version } of query.data) {
+      useWasmBinaryStore.getState().setBinary(transform_id, bytes, version)
     }
   }, [query.data])
 }
@@ -99,24 +102,27 @@ export const useResolveTransformDefinitions = (transformIds: number[]) => {
   return query;
 };
 
+// With a `version`, that exact one: cached under its own query key and left
+// out of the store, which only holds the latest.
 export const useGetTransformDefinition = (
   transform_id: number | null | undefined,
-  enabled = true
+  enabled = true,
+  version?: number
 ) => {
   const user = useAuthStore((state) => state.user);
   const activeProjectId = useProjectStore((state) => state.activeProject?.project_id);
   const resolvedTransformId = transform_id ?? -1;
   const query = useQuery<TransformDefinition>({
-    queryKey: [...QUERY_KEYS.transforms.byId(resolvedTransformId), activeProjectId ?? 0],
-    queryFn: () => apiGetTransformDefinition(resolvedTransformId),
+    queryKey: [...QUERY_KEYS.transforms.byId(resolvedTransformId, version), activeProjectId ?? 0],
+    queryFn: () => apiGetTransformDefinition(resolvedTransformId, version),
     enabled: transform_id != null && enabled && Boolean(user && activeProjectId),
   });
 
   useEffect(() => {
-    if (query.data) {
+    if (query.data && version == null) {
       useTransformStore.getState().upsertDefinition(query.data);
     }
-  }, [query.data]);
+  }, [query.data, version]);
 
   return query;
 };

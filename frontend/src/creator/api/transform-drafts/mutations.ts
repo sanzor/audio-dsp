@@ -13,6 +13,8 @@ import {
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
+import { normalizeTransformDefinition } from "@/shared/catalog/TransformService";
+import { useTransformStore } from "@/shared/catalog/TransformStore";
 
 export function useCreateTransform() {
   const qc = useQueryClient();
@@ -80,7 +82,10 @@ export function usePublishTransform(transformId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (params: PublishDraftParams) => apiPublishTransform(transformId, params),
-    onSuccess: () => {
+    onSuccess: (published) => {
+      // The catalog may hold the previous version, and nothing refetches a
+      // definition it already has.
+      useTransformStore.getState().upsertDefinition(normalizeTransformDefinition(published));
       qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.all() });
       qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
       // Composite leaf definitions come from the batched resolve.

@@ -46,12 +46,14 @@ export function useCompositePlaybackControls(transformId: number) {
     // Never-published leaves come from the draft binary endpoint
     // (/transforms/binaries 404s for them); published ones never do.
     const { draftIds, publishedIds } = splitBinarySources(distinctTransformIds, draftDefs);
-    const [binariesMap, draftBinaries] = await Promise.all([
-      publishedIds.length > 0 ? apiGetTransformBinaries(publishedIds) : Promise.resolve(new Map<number, Uint8Array>()),
+    // The version each leaf's ports and params were read from.
+    const published = publishedIds.map((id) => ({ id, version: definitions.get(id)?.version }));
+    const [publishedBinaries, draftBinaries] = await Promise.all([
+      published.length > 0 ? apiGetTransformBinaries(published) : Promise.resolve([]),
       Promise.all(draftIds.map(async (id) => [id, await apiGetPrimitiveDraftBinary(id)] as const)),
     ]);
     const binaries: Record<number, Uint8Array> = {};
-    for (const [id, bytes] of binariesMap) binaries[id] = bytes;
+    for (const { transform_id, bytes } of publishedBinaries) binaries[transform_id] = bytes;
     for (const [id, bytes] of draftBinaries) binaries[id] = bytes;
 
     // Compiled after the fetch so a value tweaked meanwhile isn't lost.

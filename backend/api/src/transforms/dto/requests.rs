@@ -1,15 +1,16 @@
-use domain::db::db_transform::TransformId;
-use serde::{Deserialize, Serialize};
-use utoipa::{IntoParams, ToSchema};
+use domain::db::db_transform::{TransformId, TransformVersionNumber};
+use serde::Deserialize;
+use utoipa::IntoParams;
 
 #[derive(Deserialize, IntoParams)]
 pub struct TransformIdPath {
     pub transform_id: TransformId,
 }
 
-#[derive(Debug, Deserialize, Serialize, ToSchema)]
-pub struct TransformIdsRequest {
-    pub ids: Vec<TransformId>,
+#[derive(Deserialize, IntoParams)]
+pub struct TransformVersionQuery {
+    /// Omit for the latest published version.
+    pub version: Option<TransformVersionNumber>,
 }
 
 #[derive(Deserialize, IntoParams)]

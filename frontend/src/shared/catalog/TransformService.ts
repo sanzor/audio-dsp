@@ -2,9 +2,7 @@ import type { TransformDefinition } from "@/shared/domain/Transform/TransformDef
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformParam } from "@/shared/domain/Transform/TransformParam";
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
-import { http, API_BASE_URL, projectApiPath } from "@/shared/api/http";
-import { useAuthStore } from "@/shared/auth/stores/authStore";
-import { useProjectStore } from "@/shared/auth/stores/projectStore";
+import { http, projectApiPath } from "@/shared/api/http";
 import type { TransformSummary } from "@/shared/domain/Transform/TransformSummary";
 
 // ─── API ─────────────────────────────────────────────────────────────────────
@@ -19,13 +17,27 @@ export interface TransformDefinitionsResponse {
   transforms: TransformDefinition[];
 }
 
-export interface TransformIdsRequest {
-  ids: number[];
+// A published transform to fetch: that `version`, or the latest without one.
+export interface TransformSelector {
+  id: number;
+  version?: number;
+}
+
+// Body of POST /transforms/resolve and /transforms/binaries.
+export interface TransformSelectionRequest {
+  transforms: TransformSelector[];
 }
 
 export interface TransformBinaryEnvelope {
   transform_id: number;
+  version: number | null;
   wasm_base64: string;
+}
+
+export interface TransformBinary {
+  transform_id: number;
+  version?: number;
+  bytes: Uint8Array;
 }
 
 export interface TransformBinariesResponse {
@@ -119,19 +131,23 @@ export function parseTransformMetadata(metadataJson: string | null | undefined):
   }
 }
 
-// Shape actually returned by GET /transforms/{id} and POST /transforms/resolve
-// (transforms_controller.rs's TransformDto) — no ports/params/graph_definition/
-// is_validated at the top level; ports/params/graph derive from metadata_json.
-// `published` isn't present either, pre-existing and unrelated to this reshape
-// (see final report) — left as-is (always undefined at runtime), not
-// introduced or fixed here.
-type TransformDefinitionResponse = Omit<TransformDefinition, "ports" | "params" | "graph_definition"> & {
+// Shape actually returned by GET /transforms/{id}, POST /transforms/resolve
+// and publish (transforms_controller.rs's TransformDto) — no
+// ports/params/graph_definition/is_validated at the top level; ports/params/
+// graph derive from metadata_json. `published` isn't present either,
+// pre-existing and unrelated to this reshape (see final report) — left as-is
+// (always undefined at runtime), not introduced or fixed here.
+export type TransformDefinitionResponse = Omit<
+  TransformDefinition,
+  "ports" | "params" | "graph_definition" | "version"
+> & {
   metadata_json?: string | null;
+  version?: number | null;
 };
 
-function normalizeTransformDefinition(response: TransformDefinitionResponse): TransformDefinition {
+export function normalizeTransformDefinition(response: TransformDefinitionResponse): TransformDefinition {
   const { ports, params, graph_definition } = parseTransformMetadata(response.metadata_json);
-  return { ...response, ports, params, graph_definition };
+  return { ...response, version: response.version ?? undefined, ports, params, graph_definition };
 }
 
 export async function apiGetTransformSummaries(): Promise<WorkspaceTransformSummary[]> {
@@ -149,33 +165,19 @@ export async function apiGetPublishedTransformSummaries(): Promise<TransformSumm
   return response.transforms;
 }
 
-export async function apiGetTransformDefinition(transform_id: number): Promise<TransformDefinition> {
-  const response = await http.get<TransformDefinitionResponse>(`/transforms/${transform_id}`);
+// The latest published definition, or the one at `version`.
+export async function apiGetTransformDefinition(transform_id: number, version?: number): Promise<TransformDefinition> {
+  const query = version == null ? "" : `?version=${version}`;
+  const response = await http.get<TransformDefinitionResponse>(`/transforms/${transform_id}${query}`);
   return normalizeTransformDefinition(response);
 }
 
 export async function apiResolveTransformDefinitions(transform_ids: number[]): Promise<TransformDefinition[]> {
-  const response = await http.post<TransformDefinitionsResponse, TransformIdsRequest>(
+  const response = await http.post<TransformDefinitionsResponse, TransformSelectionRequest>(
     `/transforms/resolve`,
-    { ids: transform_ids }
+    { transforms: transform_ids.map((id) => ({ id })) }
   );
   return response.transforms.map(normalizeTransformDefinition);
-}
-
-// Fetches the pre-compiled .wasm binary for a transform from the backend.
-// The backend reads the committed binary bytes from persisted storage; the frontend never compiles.
-export async function apiGetTransformBinary(transform_id: number): Promise<Uint8Array> {
-  const token = useAuthStore.getState().token ?? undefined;
-  const activeProjectId = useProjectStore.getState().activeProject?.project_id;
-  const response = await fetch(`${API_BASE_URL}/transforms/${transform_id}/binary`, {
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(activeProjectId != null ? { "X-Project-Id": String(activeProjectId) } : {}),
-    },
-  });
-  if (!response.ok) throw new Error(`Failed to fetch wasm for transform ${transform_id}`);
-  const buffer = await response.arrayBuffer();
-  return new Uint8Array(buffer);
 }
 
 export function decodeBase64Binary(encoded: string): Uint8Array {
@@ -187,23 +189,20 @@ export function decodeBase64Binary(encoded: string): Uint8Array {
   return bytes;
 }
 
-export function mapTransformBinariesResponse(response: TransformBinariesResponse): Map<number, Uint8Array> {
-  return new Map(
-    response.binaries.map((binary) => [
-      binary.transform_id,
-      decodeBase64Binary(binary.wasm_base64),
-    ])
-  );
-}
-
-export async function apiFetchTransformBinaries(request: TransformIdsRequest): Promise<TransformBinariesResponse> {
-  return http.post<TransformBinariesResponse, TransformIdsRequest>(
+export async function apiFetchTransformBinaries(request: TransformSelectionRequest): Promise<TransformBinariesResponse> {
+  return http.post<TransformBinariesResponse, TransformSelectionRequest>(
     `/transforms/binaries`,
     request
   );
 }
 
-export async function apiGetTransformBinaries(transform_ids: number[]): Promise<Map<number, Uint8Array>> {
-  const response = await apiFetchTransformBinaries({ ids: transform_ids });
-  return mapTransformBinariesResponse(response);
+// The pre-compiled .wasm of each requested transform that has one; the
+// frontend never compiles. Composites have no binary and are omitted.
+export async function apiGetTransformBinaries(transforms: TransformSelector[]): Promise<TransformBinary[]> {
+  const response = await apiFetchTransformBinaries({ transforms });
+  return response.binaries.map((binary) => ({
+    transform_id: binary.transform_id,
+    version: binary.version ?? undefined,
+    bytes: decodeBase64Binary(binary.wasm_base64),
+  }));
 }

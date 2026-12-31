@@ -147,7 +147,7 @@ async fn editor_transform_reads_require_can_use(pool: PgPool) {
         async move {
             let req = test::TestRequest::post()
                 .uri("/transforms/binaries")
-                .set_json(serde_json::json!({ "ids": [id.0] }));
+                .set_json(serde_json::json!({ "transforms": [{ "id": id.0 }] }));
             call_with_body(&pool, user, req).await.0
         }
     };

@@ -29,8 +29,13 @@ Both flows work end to end for the main path. What is left:
 2. KAN-11 Editor: verify that the whole arrangement saves and reloads.
 3. KAN-13 Creator: validate composites on save, reject duplicate ids and
    dangling leaves; cycles stay allowed (0020).
-4. KAN-12 Creator: persist composite node params.
-5. KAN-14 Editor: copy-paste gaps, and regions in a set never overlap (0019).
+4. KAN-29 Immutable transform versions, pinned in composites and region
+   graphs (0021).
+5. KAN-55 Editor: save wires by port name, not position (with KAN-29).
+6. KAN-54 Upgrade a pinned transform, with a contract check.
+7. KAN-12 Creator: persist composite node params (after KAN-29: same node
+   format).
+8. KAN-14 Editor: copy-paste gaps, and regions in a set never overlap (0019).
 
 ## Audio runtime quality (epic KAN-36)
 
@@ -59,7 +64,7 @@ Both flows work end to end for the main path. What is left:
 - KAN-26 Admin path: `users.is_admin` into the token; admin routes behind JWT.
 - KAN-27 Mount the Stripe webhook.
 - KAN-28 Enforce tier limits.
-- KAN-29 Transform versioning, then leases.
+- KAN-56 Transform leases and grant management (needs KAN-29).
 
 ## Group 4 — scale and cost (epic KAN-8)
 
@@ -87,9 +92,6 @@ Both flows work end to end for the main path. What is left:
 
 ## Open decisions
 
-- **Composite leaf versions.** Today a composite follows each leaf's latest
-  publish, so a republish can break it. The intent is leaves frozen at the
-  composite's publish; needs KAN-29.
 - **Catalog:** who curates "public" transforms besides admins, and whether a
   transform can be discoverable but not usable.
 - **Composites and access:** does using a composite grant use of its leaves?
@@ -106,3 +108,5 @@ Both flows work end to end for the main path. What is left:
 - 2026-12-30: branch merged into `main` (KAN-42). Leftover project copy, audio
   files and audit text removed from the tree and the history, so commit IDs
   from before this date no longer resolve. Seeds use generated music.
+- 2026-12-31: transform versions and pinning decided (0021). KAN-29 moved into
+  the MVP, KAN-54 to KAN-56 added.

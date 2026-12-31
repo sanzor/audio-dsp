@@ -140,7 +140,7 @@ That remains true even when source is AI-generated inside the creator UI. AI-ass
 After its owner publishes a transform, anyone holding a grant may discover,
 download and use it in both Creator and Editor. A new draft gets an `everyone`
 grant, so today that means every signed-in user (decision 0014). Drafts remain
-private to their creator; leases and paid entitlements are deferred (KAN-29).
+private to their creator; leases and paid entitlements are deferred (KAN-56).
 The editor may fetch those published binaries and cache them locally for runtime use, but it does not submit compile jobs or trigger backend compilation.
 
 Creator source compiles against `backend/transform-sdk` — see `agents/transforms.md` for the full ABI, compilation pipeline, and metadata-validation details.

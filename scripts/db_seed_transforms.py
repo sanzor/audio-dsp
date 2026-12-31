@@ -95,6 +95,30 @@ def resolve_source(binary_name: str) -> Path:
     return source_path
 
 
+# Seeding writes the tables directly, bypassing publish, so it records versions
+# itself (decision 0021): v1 on the first seed, a new one only when the content
+# differs from the latest version, nothing on an unchanged rerun. Runs inside a
+# seed block that declares `t_id` and `latest`, after the upsert has set `t_id`.
+def record_version_sql(source_sql: str, wasm_sql: str, metadata_sql: str) -> str:
+    return f"""
+    SELECT latest_version INTO latest FROM transform WHERE transform_id = t_id FOR UPDATE;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM transform_version
+        WHERE transform_id = t_id AND version = latest
+          AND (source_code, wasm_bytecode, metadata)
+              IS NOT DISTINCT FROM ({source_sql}, {wasm_sql}, {metadata_sql})
+    ) THEN
+        latest := COALESCE(latest, 0) + 1;
+
+        INSERT INTO transform_version (transform_id, version, source_code, wasm_bytecode, metadata)
+        VALUES (t_id, latest, {source_sql}, {wasm_sql}, {metadata_sql});
+
+        UPDATE transform SET latest_version = latest WHERE transform_id = t_id;
+    END IF;
+"""
+
+
 def build_sql(transform: dict, wasm_path: Path, source_path: Path) -> str:
     wasm_hex = wasm_path.read_bytes().hex()
     source_code = source_path.read_text()
@@ -118,15 +142,18 @@ def build_sql(transform: dict, wasm_path: Path, source_path: Path) -> str:
         )
 
     source_ref = f"transform_wasm/{transform['binary']}"
+    record_version = record_version_sql(
+        sql_text(source_code), f"decode('{wasm_hex}', 'hex')", sql_text(json.dumps(metadata))
+    )
 
     return f"""
 DO $seed$
 DECLARE
     t_id BIGINT;
+    latest INTEGER;
 BEGIN
     INSERT INTO transform (
-        name, description, icon, kind, owner_user_id, is_default,
-        source_code, wasm_bytecode, metadata
+        name, description, icon, kind, owner_user_id, is_default
     )
     VALUES (
         {sql_text(transform['name'])},
@@ -134,20 +161,14 @@ BEGIN
         {sql_text(transform.get('icon'))},
         'primitive',
         (SELECT user_id FROM users WHERE email = 'admin@gmail.com'),
-        true,
-        {sql_text(source_code)},
-        decode('{wasm_hex}', 'hex'),
-        {sql_text(json.dumps(metadata))}
+        true
     )
     ON CONFLICT (name) DO UPDATE
     SET description = EXCLUDED.description,
         icon = EXCLUDED.icon,
-        is_default = true,
-        source_code = EXCLUDED.source_code,
-        wasm_bytecode = EXCLUDED.wasm_bytecode,
-        metadata = EXCLUDED.metadata
+        is_default = true
     RETURNING transform_id INTO t_id;
-
+{record_version}
     -- Seeded catalog transforms are usable by everyone (decision 0014). The
     -- grants migration backfills only rows that existed when it ran, so a
     -- database seeded after it needs the grant written here.
@@ -350,14 +371,18 @@ def build_composite_sql(composite: dict, primitives_by_name: dict[str, dict], le
         "graph": graph_definition,
     }
 
+    record_version = record_version_sql(
+        "NULL::text", "NULL::bytea", sql_text(json.dumps(composite_metadata))
+    )
+
     return f"""
 DO $seed$
 DECLARE
     t_id BIGINT;
+    latest INTEGER;
 BEGIN
     INSERT INTO transform (
-        name, description, icon, kind, owner_user_id, is_default,
-        source_code, wasm_bytecode, metadata
+        name, description, icon, kind, owner_user_id, is_default
     )
     VALUES (
         {sql_text(composite['name'])},
@@ -365,18 +390,14 @@ BEGIN
         {sql_text(composite.get('icon'))},
         'composite',
         (SELECT user_id FROM users WHERE email = 'admin@gmail.com'),
-        true,
-        NULL,
-        NULL,
-        {sql_text(json.dumps(composite_metadata))}
+        true
     )
     ON CONFLICT (name) DO UPDATE
     SET description = EXCLUDED.description,
         icon = EXCLUDED.icon,
-        is_default = true,
-        metadata = EXCLUDED.metadata
+        is_default = true
     RETURNING transform_id INTO t_id;
-
+{record_version}
     -- Seeded catalog transforms are usable by everyone (decision 0014). The
     -- grants migration backfills only rows that existed when it ran, so a
     -- database seeded after it needs the grant written here.
