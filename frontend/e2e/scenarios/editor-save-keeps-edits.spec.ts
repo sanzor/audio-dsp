@@ -1,7 +1,7 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { removeTrack, trackWithRegionGraphs } from "../support/api";
-import { dragStoreItem, waitForStableViewport } from "../support/canvas";
-import { openRegion } from "../support/editor";
+import { dragStoreItem } from "../support/canvas";
+import { editorCanvas as editor, finishSave, loaded, openRegion, selectRegion } from "../support/editor";
 import { holdResponse, moveNodeBy, nodePosition } from "../support/saves";
 import { uniqueName } from "../support/session";
 
@@ -20,20 +20,6 @@ test.afterEach(async ({ request }) => {
   trackId = undefined;
 });
 
-function editor(page: Page) {
-  const canvas = page.locator(".editor-flow-canvas");
-  const nodes = canvas.locator(".react-flow__node");
-  return {
-    canvas,
-    nodes,
-    input: nodes.filter({ hasText: /^Input$/ }),
-    output: nodes.filter({ hasText: /^Output$/ }),
-    effect: nodes.filter({ hasText: "Low-Pass Filter" }),
-    area: page.locator(".canvas-area"),
-    save: page.getByRole("button", { name: "Save", exact: true }),
-  };
-}
-
 async function twoRegionGraphs(page: Page) {
   const trackName = uniqueName("track");
   const a = `${trackName}-a`;
@@ -42,22 +28,6 @@ async function twoRegionGraphs(page: Page) {
   await page.goto("/dashboard");
   await openRegion(page, `${trackName}-set`, a);
   return { a, b, set: `${trackName}-set` };
-}
-
-const selectRegion = (page: Page, name: string) =>
-  page.locator("span.truncate", { hasText: new RegExp(`^${name}$`) }).click();
-
-async function loaded(canvas: Locator, nodeCount: number) {
-  await expect(canvas.locator(".react-flow__node")).toHaveCount(nodeCount, { timeout: 30_000 });
-  await waitForStableViewport(canvas);
-}
-
-/** Lets a held save through and waits until the workspace refetch that follows it is on screen. */
-async function finishSave(page: Page, release: () => void) {
-  const refetch = page.waitForResponse((r) => r.request().method() === "GET" && /\/workspaces\/\d+\/tracks$/.test(r.url()));
-  release();
-  await (await refetch).finished();
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
 test("editor: edits made while a save runs stay, selected and unsaved, until saved again", async ({ page }) => {

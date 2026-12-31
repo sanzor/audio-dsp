@@ -11,6 +11,7 @@ import ReactFlow, {
   type Edge,
   type Connection,
   type NodeChange,
+  type EdgeChange,
 } from "reactflow";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "reactflow/dist/style.css";
@@ -39,7 +40,10 @@ import { useCanDropTransform } from "./useCanDropTransform";
 import { RuntimeStatusOverlay } from "./runtime-status-overlay";
 import { useSaveCompileFlow } from "./useSaveCompileFlow";
 import { useResetFromSavedGraph } from "./useResetFromSavedGraph";
-import { applyNodeParams } from "./applyNodeParams";
+import { applyNodeParams, applyRestoredParams } from "./applyNodeParams";
+import { useGraphHistory } from "./useGraphHistory";
+import type { GraphSnapshot } from "./graphHistory";
+import { withCatalogLabels } from "./nodeLabels";
 import { compileNoticeFor, type CompileNotice } from "./compileNotice";
 
 
@@ -59,14 +63,38 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const nextCanvasTempIdRef = useRef(-1);
 
+  // Set once the compiler below exists.
+  const onRestoreRef = useRef<(previous: GraphSnapshot, next: GraphSnapshot) => void>(() => {});
+  const {
+    canUndo, canRedo, undo, redo, load: loadHistory, amend: amendHistory,
+    begin: beginStep, startGesture, endGesture,
+  } = useGraphHistory({
+    nodes, edges, setNodes, setEdges,
+    onRestore: (previous, next) => onRestoreRef.current(previous, next),
+  });
+  // A held arrow key is one step, not one per repeat.
+  const keyRepeatRef = useRef(false);
+
   const onNodesChangeSafe = useCallback(
     (changes: NodeChange[]) => {
       const filtered = changes.filter(
         (c) => !(c.type === "remove" && nodes.find((n) => n.id === c.id && (n.data.nodeType === "source" || n.data.nodeType === "sink")))
       );
+      // Deleting, and moving with the arrow keys (a drag is a gesture).
+      const userAction = filtered.some(
+        (c) => c.type === "remove" || (c.type === "position" && c.position && !c.dragging && !keyRepeatRef.current),
+      );
+      if (userAction) beginStep();
       onNodesChange(filtered);
     },
-    [nodes, onNodesChange],
+    [nodes, onNodesChange, beginStep],
+  );
+  const onEdgesChangeRecorded = useCallback(
+    (changes: EdgeChange[]) => {
+      if (changes.some((c) => c.type === "remove")) beginStep();
+      onEdgesChange(changes);
+    },
+    [onEdgesChange, beginStep],
   );
   const { screenToFlowPosition, fitView } = useReactFlow();
   const {openModal,closeModal,modalState} = useUIStore();
@@ -94,6 +122,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   const revision = useGraphStore((s) => (graphId != null ? (s.revisions.get(graphId) ?? 0) : 0));
   const { canvasGraphId, hasUnsavedEdits, noteSaveSent } = useResetFromSavedGraph({
     regionId, graphId, graph, revision, nodes, edges, setNodes, setEdges, nextTempIdRef: nextCanvasTempIdRef,
+    onLoad: loadHistory,
   });
 
   useEffect(() => {
@@ -101,41 +130,12 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
   }, [nodes, definitions, setEdges]);
 
   useEffect(() => {
-    setNodes((current) =>
-      current.map((node) => {
-        const nodeType = node.data.nodeType as NodeType;
-        if (nodeType === "source") {
-          if (node.data.label === "Input") return node;
-          return { ...node, data: { ...node.data, label: "Input" } };
-        }
-        if (nodeType === "sink") {
-          if (node.data.label === "Output") return node;
-          return { ...node, data: { ...node.data, label: "Output" } };
-        }
-
-        const transformId = node.data.transformId as number | null | undefined;
-        if (transformId == null) {
-          return node;
-        }
-
-        const label = summaries.get(transformId)?.name ?? node.data.label;
-        if (label === node.data.label) {
-          return node;
-        }
-
-        return {
-          ...node,
-          data: {
-            ...node.data,
-            label,
-          },
-        };
-      })
-    );
+    setNodes((current) => withCatalogLabels(current, summaries));
   }, [summaries, setNodes]);
 
   const onConnect = useCallback(
-    (connection: Connection) =>
+    (connection: Connection) => {
+      beginStep();
       setEdges((es) => {
         if (!isConnectionAllowed(nodes, es, definitions, connection)) return es;
         return addEdge(
@@ -145,8 +145,9 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           },
           es
         );
-      }),
-    [setEdges, nextCanvasTempId, nodes, definitions]
+      });
+    },
+    [beginStep, setEdges, nextCanvasTempId, nodes, definitions]
   );
 
   const isValidConnection = useCallback(
@@ -156,11 +157,12 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
 
   const onReconnect = useCallback(
     (oldEdge: Edge, newConnection: Connection) => {
+      beginStep();
       setEdges((es) =>
         reconnectEdge(oldEdge, newConnection, es, { shouldReplaceId: false })
       );
     },
-    [setEdges]
+    [beginStep, setEdges]
   );
 
   const onNodeDoubleClick = useCallback(
@@ -197,6 +199,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
       const tempNodeId = nextCanvasTempId();
       const definition = definitions.get(transformId);
 
+      beginStep();
       setNodes((ns) => [
         ...ns,
         {
@@ -217,25 +220,36 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         try {
           const fetched = await apiGetTransformDefinition(transformId);
           upsertDefinition(fetched);
-          setNodes((current) =>
+          // Not a step of its own: the dropped node gets its defaults in the
+          // history too, so that undo never takes them away again.
+          const fillDefaults = (current: Node[]) =>
             current.map((n) => {
               if ((n.data.nodeId as number | undefined) !== tempNodeId) return n;
               const params = (n.data.params as Record<string, number> | undefined) ?? {};
               if (Object.keys(params).length > 0) return n;
               return { ...n, data: { ...n.data, params: defaultParamsForTransform(fetched) } };
-            })
-          );
+            });
+          setNodes(fillDefaults);
+          amendHistory((s) => ({ ...s, nodes: fillDefaults(s.nodes) }));
         } catch (error) {
           console.error("Failed to load transform definition:", error);
         }
       }
     },
-    [canDropTransform, screenToFlowPosition, setNodes, nextCanvasTempId, definitions, upsertDefinition]
+    [canDropTransform, screenToFlowPosition, setNodes, nextCanvasTempId, definitions, upsertDefinition, beginStep, amendHistory]
   );
 
   // ─── Toolbar handlers ───────────────────────────────────────────────────────
 
   const { compileNow } = useGraphCompiler(graphId, nodes, edges);
+  onRestoreRef.current = (previous, next) =>
+    applyRestoredParams({
+      previous,
+      next,
+      definitions,
+      updateRunningParams: (id, ordered) => workletController.updateParams(id, ordered),
+      compileNow,
+    });
 
   // A newly shown graph (if it has transforms) is compiled automatically once
   // the canvas has loaded it and its transform definitions/binaries are ready.
@@ -361,6 +375,10 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         onRename={handleRename}
         onDelete={handleDelete}
         onCopy={handleCopy}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
       />
       <div
         className="canvas-area relative flex-1 min-h-0"
@@ -368,6 +386,8 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
         onDragOver={onDragOver}
         onDrop={onDrop}
         onMouseDownCapture={handleCanvasMouseDownCapture}
+        onKeyDownCapture={(e) => { keyRepeatRef.current = e.repeat; }}
+        onKeyUpCapture={() => { keyRepeatRef.current = false; }}
       >
         <ReactFlow
           className="editor-flow-canvas"
@@ -375,7 +395,11 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           edges={edges}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChangeSafe}
-          onEdgesChange={onEdgesChange}
+          onEdgesChange={onEdgesChangeRecorded}
+          onNodeDragStart={startGesture}
+          onNodeDragStop={endGesture}
+          onSelectionDragStart={startGesture}
+          onSelectionDragStop={endGesture}
           onConnect={onConnect}
           onReconnect={onReconnect}
           isValidConnection={isValidConnection}
@@ -435,7 +459,8 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           open
           onClose={closeModal}
           // Apply changes the canvas and the running graph only; Save persists.
-          onSubmitParams={(nodeId, params) =>
+          onSubmitParams={(nodeId, params) => {
+            beginStep();
             applyNodeParams({
               nodes,
               nodeId,
@@ -444,8 +469,8 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
               setNodes,
               updateRunningParams: (id, ordered) => workletController.updateParams(id, ordered),
               compileNow,
-            })
-          }
+            });
+          }}
         />
       )}
       <CompileOutputModal />

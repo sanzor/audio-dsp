@@ -17,6 +17,10 @@ interface CanvasToolbarProps {
   onRename: () => void;
   onDelete: () => void;
   onCopy: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
 }
 
 export function CanvasToolbar({
@@ -35,6 +39,10 @@ export function CanvasToolbar({
   onRename,
   onDelete,
   onCopy,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: CanvasToolbarProps) {
   const hasGraph = selectedGraphId != null;
 
@@ -102,7 +110,7 @@ export function CanvasToolbar({
 
   return (
     <div
-      className="relative z-10 flex shrink-0 items-center gap-2 px-3 py-1"
+      className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-3 py-1"
       style={{
         background: "var(--bg-darker)",
         borderBottom: "1px solid rgba(255,255,255,0.06)",
@@ -143,6 +151,12 @@ export function CanvasToolbar({
       </button>
       <button style={hasGraph && !isSaving ? btnBase : btnDisabled} disabled={!hasGraph || isSaving} onClick={() => onSave()}>
         {isSaving ? "Saving..." : "Save"}
+      </button>
+      <button style={canUndo ? btnBase : btnDisabled} disabled={!canUndo} onClick={() => onUndo()} title="Ctrl/Cmd+Z">
+        Undo
+      </button>
+      <button style={canRedo ? btnBase : btnDisabled} disabled={!canRedo} onClick={() => onRedo()} title="Ctrl/Cmd+Shift+Z or Ctrl+Y">
+        Redo
       </button>
       <button style={hasGraph ? btnBase : btnDisabled} disabled={!hasGraph} onClick={onFitView}>
         Fit View

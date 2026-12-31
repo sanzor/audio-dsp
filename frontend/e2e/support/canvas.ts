@@ -21,7 +21,7 @@ export async function dragPaletteItem(page: Page, itemText: string | RegExp, can
 }
 
 /** Drags an Editor STORE entry onto the region-graph canvas. */
-export async function dragStoreItem(page: Page, name: string, canvas: Locator) {
+export async function dragStoreItem(page: Page, name: string | RegExp, canvas: Locator) {
   const item = page.locator("button.store-btn", { hasText: name });
   await expect(item).toBeVisible({ timeout: 30_000 });
   const box = (await canvas.boundingBox())!;

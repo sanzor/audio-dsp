@@ -74,6 +74,8 @@ export interface EditGraphResult {
 export interface SaveGraphStateParams {
   graphId: number;
   state: string;
+  // The open canvas must be replaced by what was saved (Clear Nodes).
+  replacesCanvas?: boolean;
 }
 export interface SaveGraphStateResult {
   graph: Graph;

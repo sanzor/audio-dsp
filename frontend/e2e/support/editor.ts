@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { waitForStableViewport } from "./canvas";
 import { expectSustainedOutput } from "./levels";
 
 // Editor surface (/dashboard) steps.
@@ -18,4 +19,36 @@ export async function expectAudibleInEditor(page: Page) {
   await expectSustainedOutput(page, "editor-output-level", 0.01);
   await expect(page.getByText("Playable: yes")).toBeVisible();
   await page.getByRole("button", { name: "Stop playback" }).click();
+}
+
+/** The region-graph canvas and the nodes of a graph holding a Low-Pass Filter. */
+export function editorCanvas(page: Page) {
+  const canvas = page.locator(".editor-flow-canvas");
+  const nodes = canvas.locator(".react-flow__node");
+  return {
+    canvas,
+    nodes,
+    wires: canvas.locator(".react-flow__edge"),
+    input: nodes.filter({ hasText: /^Input$/ }),
+    output: nodes.filter({ hasText: /^Output$/ }),
+    effect: nodes.filter({ hasText: "Low-Pass Filter" }),
+    area: page.locator(".canvas-area"),
+    save: page.getByRole("button", { name: "Save", exact: true }),
+  };
+}
+
+export const selectRegion = (page: Page, name: string) =>
+  page.locator("span.truncate", { hasText: new RegExp(`^${name}$`) }).click();
+
+export async function loaded(canvas: Locator, nodeCount: number) {
+  await expect(canvas.locator(".react-flow__node")).toHaveCount(nodeCount, { timeout: 30_000 });
+  await waitForStableViewport(canvas);
+}
+
+/** Lets a held save through and waits until the workspace refetch that follows it is on screen. */
+export async function finishSave(page: Page, release: () => void) {
+  const refetch = page.waitForResponse((r) => r.request().method() === "GET" && /\/workspaces\/\d+\/tracks$/.test(r.url()));
+  release();
+  await (await refetch).finished();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }

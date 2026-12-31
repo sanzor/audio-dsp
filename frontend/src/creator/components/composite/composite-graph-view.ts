@@ -1,10 +1,10 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Edge as RFEdge, Node as RFNode } from "reactflow";
 import { useResolveTransformDefinitions } from "@/shared/catalog/queries";
 import { computeNodeDisableSafety, type NodeDisableSafety } from "./compositeReachability";
 import type { CompositeNodeData, CompositeIoNodeData } from "./composite-canvas-node";
 import { usePublishedIds } from "./useLeafDefinitions";
-import type { CanvasNode, EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
+import type { CanvasNode, EditingCompositeGraph, FlowSelection } from "@/creator/state/CompositeCanvasStore";
 
 // Which nodes are the composite's Input/Output boundary nodes in each
 // direction — shared by the reachability-safety coloring below and the
@@ -20,9 +20,16 @@ function exposedDirectionNodeIds(editingGraph: EditingCompositeGraph) {
   return { inputNodeIds, outputNodeIds };
 }
 
+type NodeSize = { width: number; height: number };
+
 // Derives the ReactFlow-facing view-model (nodes/edges + exposed-boundary
-// flags) from the in-progress editing graph. Pure derivation, no handlers.
-export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null, readOnly: boolean) {
+// flags) from the in-progress editing graph, plus what React Flow reports back
+// about its nodes: selection (from the store) and measured size (kept here).
+export function useCompositeGraphView(
+  editingGraph: EditingCompositeGraph | null,
+  readOnly: boolean,
+  selection: FlowSelection
+) {
   const distinctTransformIds = useMemo(
     () =>
       editingGraph
@@ -74,15 +81,33 @@ export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null
     return { hasExposedInput: inputNodeIds.size > 0, hasExposedOutput: outputNodeIds.size > 0 };
   }, [editingGraph]);
 
+  // A rebuilt node without its measured size is hidden until React Flow
+  // measures it again, which swallows a click that rebuilds it on mouse down
+  // (it selects the node).
+  const [sizes, setSizes] = useState<ReadonlyMap<string, NodeSize>>(new Map());
+  const setNodeSizes = useCallback((measured: ({ id: string } & NodeSize)[]) => {
+    setSizes((current) => {
+      const changed = measured.filter(
+        ({ id, width, height }) => current.get(id)?.width !== width || current.get(id)?.height !== height
+      );
+      if (changed.length === 0) return current;
+      const next = new Map(current);
+      for (const { id, width, height } of changed) next.set(id, { width, height });
+      return next;
+    });
+  }, []);
+
   const rfNodes: RFNode<CompositeNodeData | CompositeIoNodeData>[] = useMemo(
     () =>
       editingGraph
-        ? [...editingGraph.nodes.values()].map((n: CanvasNode) =>
-            n.node_kind === "leaf"
+        ? [...editingGraph.nodes.values()].map((n: CanvasNode) => ({
+            ...sizes.get(String(n.node_id)),
+            ...(n.node_kind === "leaf"
               ? {
                   id: String(n.node_id),
                   type: "composite",
                   position: n.position,
+                  selected: selection.nodes.has(n.node_id),
                   data: {
                     nodeId: n.node_id,
                     transformId: n.transform_id,
@@ -95,31 +120,33 @@ export function useCompositeGraphView(editingGraph: EditingCompositeGraph | null
                   id: String(n.node_id),
                   type: "compositeIo",
                   position: n.position,
+                  selected: selection.nodes.has(n.node_id),
                   data: {
                     nodeId: n.node_id,
                     direction: n.node_kind,
                     name: n.name,
                     readOnly,
                   },
-                }
-          )
+                }),
+          }))
         : [],
-    [editingGraph, nodeSafety, readOnly]
+    [editingGraph, nodeSafety, readOnly, selection, sizes]
   );
 
   const rfEdges: RFEdge[] = useMemo(
     () =>
       editingGraph
-        ? [...editingGraph.edges.values()].map((e) => ({
-            id: `${e.from_node_id}:${e.from_port}->${e.to_node_id}:${e.to_port}`,
+        ? [...editingGraph.edges].map(([id, e]) => ({
+            id,
+            selected: selection.edges.has(id),
             source: String(e.from_node_id),
             target: String(e.to_node_id),
             sourceHandle: `out-${e.from_port}`,
             targetHandle: `in-${e.to_port}`,
           }))
         : [],
-    [editingGraph]
+    [editingGraph, selection]
   );
 
-  return { rfNodes, rfEdges, hasExposedInput, hasExposedOutput };
+  return { rfNodes, rfEdges, hasExposedInput, hasExposedOutput, setNodeSizes };
 }

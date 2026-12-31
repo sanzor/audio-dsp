@@ -17,7 +17,6 @@ export function ClearNodesModal({ open, onClose, onConfirm }: ClearNodesModalPro
 
         <p style={{ fontSize: "0.9rem", color: "var(--text-muted)" }}>
           Remove all transform nodes from the graph? Input and Output nodes will be kept.
-          This cannot be undone.
         </p>
 
         <DialogFooter>

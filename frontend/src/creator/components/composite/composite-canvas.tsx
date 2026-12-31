@@ -21,6 +21,9 @@ import { NODE_TYPES } from "./composite-canvas-node";
 import { useCompositeGraphView } from "./composite-graph-view";
 import { NodeInspectorPanel } from "./composite-node-inspector";
 import { CompositeIoGhostSlot } from "./composite-io-placeholder";
+import { useHistoryShortcuts } from "./useHistoryShortcuts";
+import { useArrowKeyStep } from "./useArrowKeyStep";
+import { createRemovalBatch } from "@/creator/domain/removalBatch";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 import { IO_NODE_PORT_NAME, type CompositeEdge } from "@/shared/domain/Transform/CompositeGraphDefinition";
@@ -93,10 +96,16 @@ function CompositeCanvasInner() {
   const editingGraph = useCompositeCanvasStore((s) => s.editingGraph);
   const beginEditingCompositeGraph = useCompositeCanvasStore((s) => s.beginEditingCompositeGraph);
   const addNode = useCompositeCanvasStore((s) => s.addNode);
-  const removeNode = useCompositeCanvasStore((s) => s.removeNode);
-  const moveNode = useCompositeCanvasStore((s) => s.moveNode);
+  const removeElements = useCompositeCanvasStore((s) => s.removeElements);
+  const moveNodes = useCompositeCanvasStore((s) => s.moveNodes);
+  const endDrag = useCompositeCanvasStore((s) => s.endDrag);
   const addEdge = useCompositeCanvasStore((s) => s.addEdge);
-  const removeEdge = useCompositeCanvasStore((s) => s.removeEdge);
+  const flowSelection = useCompositeCanvasStore((s) => s.flowSelection);
+  const setFlowSelected = useCompositeCanvasStore((s) => s.setFlowSelected);
+  const undo = useCompositeCanvasStore((s) => s.undo);
+  const redo = useCompositeCanvasStore((s) => s.redo);
+  const canUndo = useCompositeCanvasStore((s) => s.history.past.length > 0);
+  const canRedo = useCompositeCanvasStore((s) => s.history.future.length > 0);
   const addIoNode = useCompositeCanvasStore((s) => s.addIoNode);
   const markSaved = useCompositeCanvasStore((s) => s.markSaved);
   const isDirty = useCompositeCanvasStore((s) => s.isDirty());
@@ -136,7 +145,15 @@ function CompositeCanvasInner() {
     beginEditingCompositeGraph(selectedId, definition.graph_definition, positions);
   }, [selectedId, definition, editingGraph, beginEditingCompositeGraph]);
 
-  const { rfNodes, rfEdges, hasExposedInput, hasExposedOutput } = useCompositeGraphView(editingGraph, !canEdit);
+  const { rfNodes, rfEdges, hasExposedInput, hasExposedOutput, setNodeSizes } = useCompositeGraphView(
+    editingGraph,
+    !canEdit,
+    flowSelection
+  );
+
+  const [queueRemoval] = useState(() => createRemovalBatch(removeElements));
+  useHistoryShortcuts(canEdit, undo, redo);
+  const arrowKeyStep = useArrowKeyStep();
 
   if (selectedId == null) {
     return (
@@ -165,22 +182,41 @@ function CompositeCanvasInner() {
   const selectedNode = selectedNodeId != null ? editingGraph.nodes.get(selectedNodeId) ?? null : null;
 
   function onNodesChange(changes: NodeChange[]) {
+    const moves: { nodeId: number; position: { x: number; y: number } }[] = [];
+    const selected: { id: number; selected: boolean }[] = [];
+    const removed: number[] = [];
+    const measured: { id: string; width: number; height: number }[] = [];
+    let dragging = false;
+    let dragEnded = false;
     for (const change of changes) {
-      if (change.type === "position" && change.position) {
-        moveNode(Number(change.id), change.position);
+      if (change.type === "position") {
+        if (change.position) moves.push({ nodeId: Number(change.id), position: change.position });
+        if (change.dragging) dragging = true;
+        else dragEnded = true;
+      } else if (change.type === "dimensions") {
+        if (change.dimensions) measured.push({ id: change.id, ...change.dimensions });
+      } else if (change.type === "select") {
+        selected.push({ id: Number(change.id), selected: change.selected });
       } else if (change.type === "remove") {
-        removeNode(Number(change.id));
+        removed.push(Number(change.id));
       }
     }
+    if (measured.length > 0) setNodeSizes(measured);
+    if (selected.length > 0) setFlowSelected(selected, []);
+    if (moves.length > 0) moveNodes(moves, dragging);
+    if (dragEnded) endDrag();
+    queueRemoval(removed, []);
   }
 
   function onEdgesChange(changes: EdgeChange[]) {
+    const selected: { id: string; selected: boolean }[] = [];
+    const removed: string[] = [];
     for (const change of changes) {
-      if (change.type === "remove" && editingGraph) {
-        const edge = editingGraph.edges.get(change.id);
-        if (edge) removeEdge(edge);
-      }
+      if (change.type === "select") selected.push({ id: change.id, selected: change.selected });
+      else if (change.type === "remove") removed.push(change.id);
     }
+    if (selected.length > 0) setFlowSelected([], selected);
+    queueRemoval([], removed);
   }
 
   function onConnect(connection: Connection) {
@@ -279,6 +315,12 @@ function CompositeCanvasInner() {
           )}
           {canEdit && (
             <>
+              <ToolbarButton variant="history" onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)">
+                Undo
+              </ToolbarButton>
+              <ToolbarButton variant="history" onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)">
+                Redo
+              </ToolbarButton>
               <ToolbarButton
                 variant="save"
                 onClick={handleSave}
@@ -331,7 +373,7 @@ function CompositeCanvasInner() {
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col" onDragOver={onDragOver} onDrop={onDrop}>
-          <div className="flex-1 min-h-0">
+          <div className="flex-1 min-h-0" {...arrowKeyStep}>
             <ReactFlow
               className="composite-flow-canvas"
               nodes={rfNodes}

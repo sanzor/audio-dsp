@@ -16,6 +16,10 @@ interface UseResetFromSavedGraphParams {
   setNodes: (nodes: Node[]) => void;
   setEdges: (edges: Edge[]) => void;
   nextTempIdRef: MutableRefObject<number>;
+  // The canvas is about to be replaced by the saved graph. `sameCanvas`: the
+  // open graph was deliberately replaced (Clear Nodes), so this is an edit of
+  // what the canvas holds rather than another document.
+  onLoad?: (next: { nodes: Node[]; edges: Edge[] }, sameCanvas: boolean) => void;
 }
 
 function nextTempIdSeed(graph?: SavedGraphContent) {
@@ -72,6 +76,7 @@ export function useResetFromSavedGraph({
   setNodes,
   setEdges,
   nextTempIdRef,
+  onLoad,
 }: UseResetFromSavedGraphParams) {
   const savedKey = graph ? savedGraphKey(graph) : null;
   const definitions = useTransformStore((s) => s.definitions);
@@ -91,9 +96,10 @@ export function useResetFromSavedGraph({
     const incoming = contentKey(flow.nodes, flow.edges, definitions);
     const previous = savedGraphToFlow(parseSaved(baseline?.savedKey ?? null), summaries);
 
+    const switched = !baseline || baseline.regionId !== regionId || baseline.graphId !== graphId;
+    const cleared = !switched && baseline.revision !== revision;
     const load = shouldLoadSavedGraph({
-      replaced:
-        !baseline || baseline.regionId !== regionId || baseline.graphId !== graphId || baseline.revision !== revision,
+      replaced: switched || cleared,
       canvas: contentKey(canvasRef.current.nodes, canvasRef.current.edges, definitions),
       baseline: contentKey(previous.nodes, previous.edges, definitions),
       incoming,
@@ -107,7 +113,10 @@ export function useResetFromSavedGraph({
     }
     // A save sent before this load is, from here on, a change like any other.
     sentRef.current.clear();
-    nextTempIdRef.current = nextTempIdSeed(saved);
+    onLoad?.(flow, cleared);
+    // Undo can bring back ids the saved graph no longer has: never count back up.
+    const seed = nextTempIdSeed(saved);
+    nextTempIdRef.current = cleared ? Math.min(nextTempIdRef.current, seed) : seed;
     setNodes(flow.nodes);
     setEdges(flow.edges);
     setCanvasGraphId(saved ? (graphId ?? null) : null);

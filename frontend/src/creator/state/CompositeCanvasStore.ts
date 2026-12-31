@@ -5,6 +5,7 @@ import type {
   CompositeNode,
 } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
+import { emptyHistory, record, redo, undo, type History } from "@/creator/domain/history";
 
 // The in-progress composite-transform wiring graph being authored on the
 // Creator's composite canvas. Kept as its own store rather than folded into
@@ -75,6 +76,59 @@ export interface EditingCompositeGraph {
   savedRevision: number;
 }
 
+// What undo restores. Every edit replaces these collections instead of mutating
+// them, so snapshots share them. nextNodeId is deliberately left out: it never
+// goes back, so an id is never reused for another node.
+type GraphSnapshot = Pick<EditingCompositeGraph, "nodes" | "edges" | "disabledNodes">;
+
+// React Flow's own selection, fed back to it. Not part of the graph.
+export interface FlowSelection {
+  nodes: ReadonlySet<number>;
+  edges: ReadonlySet<string>;
+}
+
+const emptySelection = (): FlowSelection => ({ nodes: new Set(), edges: new Set() });
+
+const snapshotOf = ({ nodes, edges, disabledNodes }: EditingCompositeGraph): GraphSnapshot => ({
+  nodes,
+  edges,
+  disabledNodes,
+});
+
+function sameNode(a: CanvasNode, b: CanvasNode | undefined): boolean {
+  if (!b || a.node_kind !== b.node_kind) return false;
+  if (a.position.x !== b.position.x || a.position.y !== b.position.y) return false;
+  if (a.node_kind === "leaf") return b.node_kind === "leaf" && a.transform_id === b.transform_id;
+  return b.node_kind !== "leaf" && a.name === b.name;
+}
+
+// An edge's key holds all of its fields, so comparing keys is enough.
+function sameGraph(a: GraphSnapshot, b: GraphSnapshot): boolean {
+  return (
+    a.nodes.size === b.nodes.size &&
+    a.edges.size === b.edges.size &&
+    a.disabledNodes.size === b.disabledNodes.size &&
+    [...a.nodes].every(([id, node]) => sameNode(node, b.nodes.get(id))) &&
+    [...a.edges.keys()].every((key) => b.edges.has(key)) &&
+    [...a.disabledNodes].every((id) => b.disabledNodes.has(id))
+  );
+}
+
+// Drops selection of anything the graph no longer has.
+function prunedSelection(
+  graph: GraphSnapshot,
+  flowSelection: FlowSelection,
+  selectedNodeId: number | null
+): { flowSelection: FlowSelection; selectedNodeId: number | null } {
+  return {
+    flowSelection: {
+      nodes: new Set([...flowSelection.nodes].filter((id) => graph.nodes.has(id))),
+      edges: new Set([...flowSelection.edges].filter((key) => graph.edges.has(key))),
+    },
+    selectedNodeId: selectedNodeId != null && graph.nodes.has(selectedNodeId) ? selectedNodeId : null,
+  };
+}
+
 interface CompositeCanvasState {
   editingGraph: EditingCompositeGraph | null;
   // Per-node inspector selection driving the bottom panel in
@@ -82,6 +136,12 @@ interface CompositeCanvasState {
   // "transformDetails"}) call on node click. Lives outside EditingCompositeGraph
   // since it's a pure view concern, not part of the graph being edited.
   selectedNodeId: number | null;
+  flowSelection: FlowSelection;
+  // Undo/redo for the open graph, in memory only (decision 0022).
+  history: History<GraphSnapshot>;
+  // The graph as it was when the running node drag or held arrow key started.
+  dragStart: GraphSnapshot | null;
+  arrowKeyHeld: boolean;
 
   beginEditingCompositeGraph: (
     transformId: number,
@@ -92,9 +152,21 @@ interface CompositeCanvasState {
   addIoNode: (direction: "input" | "output", position: { x: number; y: number }) => number;
   renameIoNode: (nodeId: number, name: string) => void;
   removeNode: (nodeId: number) => void;
-  moveNode: (nodeId: number, position: { x: number; y: number }) => void;
+  // Removes nodes (with their wires) and wires as one undo step.
+  removeElements: (nodeIds: number[], edgeKeys: string[]) => void;
+  // While `dragging` or an arrow key is held, moves are collected into one step.
+  moveNodes: (moves: { nodeId: number; position: { x: number; y: number } }[], dragging: boolean) => void;
+  endDrag: () => void;
+  // Arrow key down (`repeat` while it stays down) and its release.
+  holdArrowKey: (repeat: boolean) => void;
+  releaseArrowKey: () => void;
   addEdge: (edge: CompositeEdge) => void;
-  removeEdge: (edge: Pick<CompositeEdge, "from_node_id" | "from_port" | "to_node_id" | "to_port">) => void;
+  setFlowSelected: (
+    nodes: { id: number; selected: boolean }[],
+    edges: { id: string; selected: boolean }[]
+  ) => void;
+  undo: () => void;
+  redo: () => void;
   selectNode: (nodeId: number | null) => void;
   toggleNodeDisabled: (nodeId: number) => void;
   // `revision` is editingGraph.revision as it was when the save was sent.
@@ -116,6 +188,10 @@ function bump(): Pick<EditingCompositeGraph, "revision"> {
 export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get) => ({
   editingGraph: null,
   selectedNodeId: null,
+  flowSelection: emptySelection(),
+  history: emptyHistory(),
+  dragStart: null,
+  arrowKeyHeld: false,
 
   beginEditingCompositeGraph: (transformId, initial, positions) => {
     const nodes = new Map<number, CanvasNode>();
@@ -152,6 +228,10 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
         savedRevision: revision,
       },
       selectedNodeId: null,
+      flowSelection: emptySelection(),
+      history: emptyHistory(),
+      dragStart: null,
+      arrowKeyHeld: false,
     });
   },
 
@@ -161,7 +241,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const nodeId = graph.nextNodeId;
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { node_id: nodeId, node_kind: "leaf", transform_id: transformId, position });
-    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump() } });
+    change({ nodes, nextNodeId: nodeId + 1 });
     return nodeId;
   },
 
@@ -172,7 +252,7 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     const name = nextIoName(graph, direction);
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { node_id: nodeId, node_kind: direction, name, position });
-    set({ editingGraph: { ...graph, nodes, nextNodeId: nodeId + 1, ...bump() } });
+    change({ nodes, nextNodeId: nodeId + 1 });
     return nodeId;
   },
 
@@ -191,37 +271,61 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     if (existingNames.has(trimmed)) return;
     const nodes = new Map(graph.nodes);
     nodes.set(nodeId, { ...node, name: trimmed });
-    set({ editingGraph: { ...graph, nodes, ...bump() } });
+    change({ nodes });
   },
 
-  removeNode: (nodeId) => {
+  removeNode: (nodeId) => get().removeElements([nodeId], []),
+
+  removeElements: (nodeIds, edgeKeys) => {
+    const graph = get().editingGraph;
+    if (!graph) return;
+    const removed = new Set(nodeIds);
+    const removedEdges = new Set(edgeKeys);
+    change({
+      nodes: new Map([...graph.nodes].filter(([id]) => !removed.has(id))),
+      edges: new Map(
+        [...graph.edges].filter(
+          ([key, e]) => !removedEdges.has(key) && !removed.has(e.from_node_id) && !removed.has(e.to_node_id)
+        )
+      ),
+      disabledNodes: new Set([...graph.disabledNodes].filter((id) => !removed.has(id))),
+    });
+  },
+
+  moveNodes: (moves, dragging) => {
     const graph = get().editingGraph;
     if (!graph) return;
     const nodes = new Map(graph.nodes);
-    nodes.delete(nodeId);
-    const edges = new Map(
-      [...graph.edges].filter(([, e]) => e.from_node_id !== nodeId && e.to_node_id !== nodeId)
-    );
-    const disabledNodes = new Set(graph.disabledNodes);
-    disabledNodes.delete(nodeId);
-    set((state) => ({
-      editingGraph: { ...graph, nodes, edges, disabledNodes, ...bump() },
-      selectedNodeId: state.selectedNodeId === nodeId ? null : state.selectedNodeId,
-    }));
+    for (const { nodeId, position } of moves) {
+      const node = nodes.get(nodeId);
+      if (node && (node.position.x !== position.x || node.position.y !== position.y)) {
+        nodes.set(nodeId, { ...node, position });
+      }
+    }
+    if (!dragging && !get().arrowKeyHeld) {
+      change({ nodes });
+      return;
+    }
+    const next = { ...graph, nodes };
+    if (sameGraph(graph, next)) return;
+    // Position is cosmetic, but it is saved, so a move marks the graph unsaved.
+    // History waits for endDrag: the whole drag is one step.
+    set({ editingGraph: { ...next, ...bump() }, dragStart: get().dragStart ?? snapshotOf(graph) });
   },
 
-  moveNode: (nodeId, position) => {
-    const graph = get().editingGraph;
-    if (!graph) return;
-    const node = graph.nodes.get(nodeId);
-    if (!node) return;
-    const nodes = new Map(graph.nodes);
-    nodes.set(nodeId, { ...node, position });
-    // Position is cosmetic only — doesn't affect wiring correctness, so it
-    // doesn't bump revision (dragging a node shouldn't mark the graph dirty
-    // for save-guard purposes... but simplicity here matters more than that
-    // nuance; bump anyway so an accidental drag before Save isn't silently lost).
-    set({ editingGraph: { ...graph, nodes, ...bump() } });
+  endDrag: () => {
+    // React Flow reports each arrow-key move as a finished drag.
+    if (!get().arrowKeyHeld) closeGesture();
+  },
+
+  holdArrowKey: (repeat) => {
+    // A new press never joins an earlier one whose release was missed.
+    if (!repeat) closeGesture();
+    set({ arrowKeyHeld: true });
+  },
+
+  releaseArrowKey: () => {
+    if (get().arrowKeyHeld) closeGesture();
   },
 
   addEdge: (edge) => {
@@ -229,16 +333,26 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     if (!graph) return;
     const edges = new Map(graph.edges);
     edges.set(edgeKey(edge), edge);
-    set({ editingGraph: { ...graph, edges, ...bump() } });
+    change({ edges });
   },
 
-  removeEdge: (edge) => {
-    const graph = get().editingGraph;
-    if (!graph) return;
-    const edges = new Map(graph.edges);
-    edges.delete(edgeKey(edge));
-    set({ editingGraph: { ...graph, edges, ...bump() } });
+  setFlowSelected: (nodes, edges) => {
+    const { flowSelection } = get();
+    const nextNodes = new Set(flowSelection.nodes);
+    const nextEdges = new Set(flowSelection.edges);
+    for (const { id, selected } of nodes) {
+      if (selected) nextNodes.add(id);
+      else nextNodes.delete(id);
+    }
+    for (const { id, selected } of edges) {
+      if (selected) nextEdges.add(id);
+      else nextEdges.delete(id);
+    }
+    set({ flowSelection: { nodes: nextNodes, edges: nextEdges } });
   },
+
+  undo: () => travel(undo),
+  redo: () => travel(redo),
 
   selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
 
@@ -248,11 +362,11 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
   // so the dirty indicator must reflect that real consequence.
   toggleNodeDisabled: (nodeId) => {
     const graph = get().editingGraph;
-    if (!graph) return;
+    if (!graph?.nodes.has(nodeId)) return;
     const disabledNodes = new Set(graph.disabledNodes);
     if (disabledNodes.has(nodeId)) disabledNodes.delete(nodeId);
     else disabledNodes.add(nodeId);
-    set({ editingGraph: { ...graph, disabledNodes, ...bump() } });
+    change({ disabledNodes });
   },
 
   markSaved: (revision) => {
@@ -300,5 +414,53 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     };
   },
 
-  reset: () => set({ editingGraph: null, selectedNodeId: null }),
+  reset: () =>
+    set({
+      editingGraph: null,
+      selectedNodeId: null,
+      flowSelection: emptySelection(),
+      history: emptyHistory(),
+      dragStart: null,
+      arrowKeyHeld: false,
+    }),
 }));
+
+// Records the running drag or held-key move, if there is one, as one step.
+function closeGesture() {
+  const { editingGraph: graph, dragStart, history } = useCompositeCanvasStore.getState();
+  useCompositeCanvasStore.setState({
+    arrowKeyHeld: false,
+    dragStart: null,
+    history: !graph || !dragStart || sameGraph(dragStart, graph) ? history : record(history, dragStart),
+  });
+}
+
+// One user action: a new revision and one undo step, or nothing at all if
+// the graph would not change.
+function change(patch: Partial<GraphSnapshot> & { nextNodeId?: number }) {
+  const store = useCompositeCanvasStore;
+  closeGesture();
+  const { editingGraph: graph, history, flowSelection, selectedNodeId } = store.getState();
+  if (!graph) return;
+  const next = { ...graph, ...patch };
+  if (sameGraph(graph, next)) return;
+  store.setState({
+    editingGraph: { ...next, ...bump() },
+    history: record(history, snapshotOf(graph)),
+    ...prunedSelection(next, flowSelection, selectedNodeId),
+  });
+}
+
+function travel(direction: typeof undo<GraphSnapshot>) {
+  const store = useCompositeCanvasStore;
+  closeGesture();
+  const { editingGraph: graph, history, flowSelection, selectedNodeId } = store.getState();
+  if (!graph) return;
+  const result = direction(history, snapshotOf(graph));
+  if (!result) return;
+  store.setState({
+    editingGraph: { ...graph, ...result.present, ...bump() },
+    history: result.history,
+    ...prunedSelection(result.present, flowSelection, selectedNodeId),
+  });
+}

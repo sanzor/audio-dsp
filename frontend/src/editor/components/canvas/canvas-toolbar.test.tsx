@@ -23,6 +23,8 @@ describe("CanvasToolbar", () => {
   it.each([
     ["Save", "onSave"],
     ["Compile", "onCompile"],
+    ["Undo", "onUndo"],
+    ["Redo", "onRedo"],
   ] as const)("%s click invokes the handler with no arguments", (label, handlerName) => {
     const handler = vi.fn();
     const noop = () => {};
@@ -42,6 +44,10 @@ describe("CanvasToolbar", () => {
       onRename: noop,
       onDelete: noop,
       onCopy: noop,
+      canUndo: true,
+      canRedo: true,
+      onUndo: noop,
+      onRedo: noop,
       [handlerName]: handler,
     });
 

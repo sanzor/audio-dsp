@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { creatorToolbarColors } from "./creatorToolbarColors";
 
-type ToolbarButtonVariant = "play" | "stop" | "save" | "compile" | "bypass" | "publish" | "validate";
+type ToolbarButtonVariant = "play" | "stop" | "save" | "compile" | "bypass" | "publish" | "validate" | "history";
 
 interface ToolbarButtonProps {
   variant: ToolbarButtonVariant;
@@ -21,6 +21,7 @@ const variantColor: Record<ToolbarButtonVariant, (typeof creatorToolbarColors)[k
   bypass: creatorToolbarColors.blue,
   publish: creatorToolbarColors.pink,
   validate: creatorToolbarColors.blue,
+  history: creatorToolbarColors.blue,
 };
 
 export function ToolbarButton({ variant, onClick, disabled, title, muted, children }: ToolbarButtonProps) {

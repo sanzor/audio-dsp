@@ -137,9 +137,8 @@ export function useGraphController() {
         })),
         edges: [],
       };
-      await saveGraphStateMutation.mutateAsync({ graphId, state: JSON.stringify(repr) });
       // The canvas must take this even over unsaved edits.
-      useGraphStore.getState().markReplaced(graphId);
+      await saveGraphStateMutation.mutateAsync({ graphId, state: JSON.stringify(repr), replacesCanvas: true });
       closeModal();
     },
   };

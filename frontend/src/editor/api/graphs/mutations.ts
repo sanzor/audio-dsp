@@ -107,8 +107,11 @@ export const useSaveGraphState = () => {
 
   return useMutation<SaveGraphStateResult, Error, SaveGraphStateParams>({
     mutationFn: (params) => apiSaveGraphState(params),
-    onSuccess: (data) => {
+    onSuccess: (data, params) => {
       updateGraph(data.graph.id, data.graph);
+      // In the same tick: a render in between would take it for a change made
+      // elsewhere, which forgets the canvas's undo history.
+      if (params.replacesCanvas) useGraphStore.getState().markReplaced(data.graph.id);
       const activeProjectId = useProjectStore.getState().activeProject?.project_id;
       if (activeProjectId != null) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspace.byProject(activeProjectId) });
