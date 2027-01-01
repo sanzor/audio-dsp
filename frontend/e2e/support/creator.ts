@@ -47,7 +47,7 @@ export async function saveGraph(page: Page) {
 
 export async function publishOpenTransform(page: Page) {
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Publishing…" })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText(/^Published ✓/)).toBeVisible({ timeout: 60_000 });
 }
 
 // Audio must come out and the engine must not have trapped: a trap leaves the

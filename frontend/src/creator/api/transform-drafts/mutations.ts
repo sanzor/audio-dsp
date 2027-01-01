@@ -9,6 +9,7 @@ import {
   type CreateTransformParams,
   type SaveDraftParams,
   type PublishDraftParams,
+  type PublishDraftResponse,
 } from "@/creator/api/TransformDraftsService";
 import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
@@ -87,11 +88,15 @@ export function useValidateCompositeGraph(transformId: number) {
 // compiles. Takes the discriminated union PublishDraftParams — each call
 // site already knows its own kind and passes {kind: "primitive"} or
 // {kind: "composite"}.
-export function usePublishTransform(transformId: number) {
-  const qc = useQueryClient();
-  return useMutation({
+export const publishMutationKey = (transformId: number) => ["publish-transform", transformId];
+
+// The key makes React Query drop a publish result or error when the hook moves
+// to another transform, and leaves a pending publish with its own options.
+export function publishTransformOptions(qc: QueryClient, transformId: number) {
+  return {
+    mutationKey: publishMutationKey(transformId),
     mutationFn: (params: PublishDraftParams) => apiPublishTransform(transformId, params),
-    onSuccess: (published) => {
+    onSuccess: (published: PublishDraftResponse) => {
       // The catalog may hold the previous version, and nothing refetches a
       // definition it already has.
       useTransformStore.getState().upsertDefinition(normalizeTransformDefinition(published));
@@ -100,7 +105,12 @@ export function usePublishTransform(transformId: number) {
       // Composite leaf definitions come from the batched resolve.
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform" && q.queryKey[1] === "resolve" });
     },
-  });
+  };
+}
+
+export function usePublishTransform(transformId: number) {
+  const qc = useQueryClient();
+  return useMutation(publishTransformOptions(qc, transformId));
 }
 
 // Draft deletion — only allowed server-side for transforms that have never
