@@ -8,6 +8,8 @@ import {
   useTransformAccess,
 } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
+import { usePublishGate } from "@/creator/controllers/usePublishGate";
+import { PublishControls } from "./publish-controls";
 import { validateTransformSource } from "./validateTransformSource";
 import { ToolbarButton } from "./toolbar-button";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE } from "./primitive-transform-template";
@@ -80,6 +82,12 @@ export function CreatorCodeEditor() {
 
   const { handleSave: saveDraft, saveMutation, handleCheckSource, checkMutation, handlePublish: publishDraft, publishMutation } =
     useTransformDraftController(selectedId ?? -1);
+  const publishGate = usePublishGate({
+    transformId: selectedId,
+    unsaved: isDirty || metadataDirty,
+    saving: saveMutation.isPending,
+    published: publishMutation.data,
+  });
 
   const validation = useMemo(() => validateTransformSource(code), [code]);
 
@@ -149,6 +157,7 @@ export function CreatorCodeEditor() {
   }
 
   function handlePublish() {
+    publishGate.startPublish();
     publishDraft({ kind: "primitive" });
   }
 
@@ -248,14 +257,7 @@ export function CreatorCodeEditor() {
               >
                 {isChecking ? "Validating…" : "Validate"}
               </ToolbarButton>
-              <ToolbarButton
-                variant="publish"
-                onClick={handlePublish}
-                disabled={selectedId == null || publishMutation.isPending}
-                title={publishMutation.error?.message}
-              >
-                {publishMutation.isPending ? "Publishing…" : "Publish"}
-              </ToolbarButton>
+              <PublishControls gate={publishGate} onPublish={handlePublish} title={publishMutation.error?.message} />
               {publishMutation.isError && (
                 <span
                   className="font-mono text-[10px] max-w-[240px] truncate"

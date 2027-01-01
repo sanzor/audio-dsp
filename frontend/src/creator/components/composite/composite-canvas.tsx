@@ -16,6 +16,8 @@ import { useSelectedTransformDefinition, useTransformAccess } from "@/creator/ap
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
 import { useLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
+import { PublishControls } from "../publish-controls";
+import { usePublishGate } from "@/creator/controllers/usePublishGate";
 import { CompositePalette } from "./composite-palette";
 import { NODE_TYPES } from "./composite-canvas-node";
 import { useCompositeGraphView } from "./composite-graph-view";
@@ -121,6 +123,13 @@ function CompositeCanvasInner() {
     handlePublish: publishDraft,
     publishMutation,
   } = useTransformDraftController(selectedId ?? -1);
+  const metadataDirty = isMetadataDirty(editingMetadata?.transformId === selectedId ? editingMetadata : null);
+  const publishGate = usePublishGate({
+    transformId: selectedId,
+    unsaved: isDirty || metadataDirty,
+    saving: saveMutation.isPending,
+    published: publishMutation.data,
+  });
 
   // Last validate-graph result, shown transiently next to the button —
   // never persisted, never gates Publish. Resets whenever a different
@@ -297,6 +306,7 @@ function CompositeCanvasInner() {
   }
 
   function handlePublish() {
+    publishGate.startPublish();
     publishDraft({ kind: "composite" });
   }
 
@@ -324,11 +334,7 @@ function CompositeCanvasInner() {
               <ToolbarButton
                 variant="save"
                 onClick={handleSave}
-                disabled={
-                  (!isDirty &&
-                    !isMetadataDirty(editingMetadata?.transformId === selectedId ? editingMetadata : null)) ||
-                  saveMutation.isPending
-                }
+                disabled={(!isDirty && !metadataDirty) || saveMutation.isPending}
               >
                 {saveMutation.isPending ? "Saving…" : "Save Draft"}
               </ToolbarButton>
@@ -345,14 +351,11 @@ function CompositeCanvasInner() {
                   Valid — {validateResult.portCount} port{validateResult.portCount === 1 ? "" : "s"}
                 </span>
               )}
-              <ToolbarButton
-                variant="publish"
-                onClick={handlePublish}
-                disabled={publishMutation.isPending}
+              <PublishControls
+                gate={publishGate}
+                onPublish={handlePublish}
                 title={publishMutation.error?.message ?? saveMutation.error?.message}
-              >
-                {publishMutation.isPending ? "Publishing…" : "Publish"}
-              </ToolbarButton>
+              />
               {(saveMutation.isError || validateMutation.isError || publishMutation.isError) && (
                 <span
                   className="font-mono text-[10px] max-w-[420px] truncate"
