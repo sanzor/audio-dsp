@@ -18,10 +18,11 @@ const marked = (marker: string) => `// ${marker}\n${lf(GAIN_SOURCE)}`;
 
 type Model = { getValue(): string; getEOL(): string };
 type MonacoWindow = { monaco: { editor: { getEditors(): { getModel(): Model }[] } } };
+// Empty while a draft loads: there is no editor then, and a poll must keep waiting.
 const model = (page: Page) =>
   page.evaluate(() => {
-    const m = (window as unknown as MonacoWindow).monaco.editor.getEditors()[0].getModel();
-    return { value: m.getValue(), eol: m.getEOL() };
+    const m = (window as unknown as MonacoWindow).monaco.editor.getEditors()[0]?.getModel();
+    return { value: m?.getValue() ?? "", eol: m?.getEOL() ?? "" };
   });
 const shown = async (page: Page) => lf((await model(page)).value);
 
