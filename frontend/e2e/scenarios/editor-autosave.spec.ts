@@ -186,10 +186,7 @@ test("autosave: undo is stored too, and Save still saves and compiles", async ({
   await loaded(canvas, 2);
   await expect(effect).toHaveCount(0);
 
-  // Compile does not wait for a binary still on its way.
-  const binary = page.waitForResponse(/\/transforms\/binaries$/);
   await wireGain(page);
-  await (await binary).finished();
   await undoButton(page).click();
   await expect(wires).toHaveCount(1);
   await redoButton(page).click();
@@ -229,10 +226,7 @@ test("autosave: playback goes on, with no message to the worklet and no dry gap"
   const { canvas, effect } = await openGraphs(page);
 
   // Gain 0: any moment of dry signal is heard as a peak.
-  // Compile does not wait for a binary still on its way.
-  const binary = page.waitForResponse(/\/transforms\/binaries$/);
   const gain = await wireGain(page);
-  await (await binary).finished();
   await page.getByRole("button", { name: "Compile", exact: true }).click();
   await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
   await setFirstParam(page, gain, "0");
@@ -274,10 +268,7 @@ test("autosave: playback goes on, with no message to the worklet and no dry gap"
 test("autosave: the region set plays the latest edit before the server has it", async ({ page }) => {
   test.setTimeout(120_000);
   const { a, set } = await openGraphs(page);
-  // Compile does not wait for a binary still on its way.
-  const binary = page.waitForResponse(/\/transforms\/binaries$/);
   const gain = await wireGain(page);
-  await (await binary).finished();
   await page.getByRole("button", { name: "Compile", exact: true }).click();
   await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
   await expect(saveStatus(page)).toHaveText("Saved");

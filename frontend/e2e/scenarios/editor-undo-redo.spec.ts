@@ -263,14 +263,11 @@ test("editor: undoing a param change reaches the running graph", async ({ page }
   test.setTimeout(120_000);
   const { canvas, nodes, input, output, wires } = await openGraph(page);
   const gain = nodes.filter({ hasText: /^Gain/ });
-  const binary = page.waitForResponse(/\/transforms\/binaries$/);
   await dragStoreItem(page, /^Gain$/, canvas);
   await expect(gain.locator('[data-handleid^="in-"]')).toHaveCount(1);
   await connect(page, sourceHandle(input), targetHandle(gain));
   await connect(page, sourceHandle(gain), targetHandle(output));
   await expect(wires).toHaveCount(2);
-  // Compile does not retry when a binary arrives after it was pressed.
-  await (await binary).finished();
   await page.getByRole("button", { name: "Compile", exact: true }).click();
   await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
   await expectAudibleInEditor(page);

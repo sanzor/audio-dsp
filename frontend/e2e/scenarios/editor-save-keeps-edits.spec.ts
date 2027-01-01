@@ -104,7 +104,7 @@ test("editor: a slow save of one graph leaves another graph's canvas alone", asy
   await expect(area).toHaveAttribute("data-unsaved", "true");
   await expect(saveStatus(page)).toHaveText("Saving…");
   // A compile status belongs to the graph that was saved.
-  await expect(page.getByText("Checking saved graph...")).toHaveCount(0);
+  await expect(page.getByText("Compiling saved graph...")).toHaveCount(0);
 
   // Not just the second: the first graph may have queued a follow-up (the
   // node's default params arriving after the first send).

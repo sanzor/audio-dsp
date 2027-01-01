@@ -45,7 +45,7 @@ import { useGraphHistory } from "./useGraphHistory";
 import { useGraphAutosave, useSaveStatus } from "./useGraphAutosave";
 import type { GraphSnapshot } from "./graphHistory";
 import { withCatalogLabels } from "./nodeLabels";
-import { compileNoticeFor, type CompileNotice } from "./compileNotice";
+import { compileNoticeFor, WAITING_NOTICE, type CompileNotice } from "./compileNotice";
 
 
 const NODE_TYPES = { source: SourceNode, sink: SinkNode, transform: TransformNode };
@@ -244,7 +244,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
 
   // ─── Toolbar handlers ───────────────────────────────────────────────────────
 
-  const { compileNow } = useGraphCompiler(graphId, nodes, edges);
+  const { compileNow, compileWait } = useGraphCompiler(graphId, nodes, edges);
   onRestoreRef.current = (previous, next) =>
     applyRestoredParams({
       previous,
@@ -255,8 +255,8 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     });
 
   // A newly shown graph (if it has transforms) is compiled automatically once
-  // the canvas has loaded it and its transform definitions/binaries are ready.
-  // Stopping the previous graph's effects is usePlaybackGraphs' job.
+  // the canvas has loaded it. Stopping the previous graph's effects is
+  // usePlaybackGraphs' job.
   const autoCompilePendingRef = useRef(false);
   useEffect(() => {
     autoCompilePendingRef.current = graphId != null;
@@ -264,30 +264,35 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
 
   useEffect(() => {
     if (!autoCompilePendingRef.current) return;
-    const step = autoCompileStep({ graphId, canvasGraphId, graph, nodes, edges, definitions });
+    const step = autoCompileStep({ graphId, canvasGraphId, graph, nodes });
     if (step === "wait") return;
-    if (step === "nothing") {
-      autoCompilePendingRef.current = false;
-      return;
-    }
-
-    const result = compileNow();
-    // Binaries still downloading: stay pending, compileNow is re-created when they land.
-    if (result.ok || (result.reason !== "missing_binaries" && result.reason !== "missing_definitions")) {
-      autoCompilePendingRef.current = false;
-    }
-  }, [nodes, edges, graphId, canvasGraphId, graph, definitions, compileNow]);
+    autoCompilePendingRef.current = false;
+    if (step === "compile") compileNow();
+  }, [nodes, graphId, canvasGraphId, graph, compileNow]);
   const { uploadToWorklet, canUploadToWorklet} = useWorklet();
 
-  // Short feedback for the toolbar's Compile button.
+  // Short feedback for the toolbar's Compile button, shown when its compile
+  // ends, which may be after a download.
   const [compileNotice, setCompileNotice] = useState<CompileNotice | null>(null);
-  useEffect(() => setCompileNotice(null), [graphId]);
+  const noticeDueRef = useRef(false);
+  useEffect(() => {
+    noticeDueRef.current = false;
+    setCompileNotice(null);
+  }, [graphId]);
+  useEffect(() => {
+    if (compileWait.waiting || !noticeDueRef.current) return;
+    noticeDueRef.current = false;
+    setCompileNotice(compileWait.result && compileNoticeFor(compileWait.result));
+  }, [compileWait]);
   useEffect(() => {
     if (!compileNotice) return;
     const timer = window.setTimeout(() => setCompileNotice(null), 3000);
     return () => window.clearTimeout(timer);
   }, [compileNotice]);
-  const handleCompile = useCallback(() => setCompileNotice(compileNoticeFor(compileNow())), [compileNow]);
+  const handleCompile = useCallback(() => {
+    noticeDueRef.current = true;
+    compileNow();
+  }, [compileNow]);
 
   const { saveState, saveProgress, saveCompileState, saveCompileMessage, handleSave } = useSaveCompileFlow({
     graphId,
@@ -295,8 +300,12 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
     edges,
     handleSaveGraph: graphController.handleSaveGraph,
     compileNow,
-    compiled: graphPlaybackState.compiled,
+    compileWait,
   });
+  // The save's own overlay says it too.
+  const shownNotice = compileWait.waiting
+    ? (saveCompileState === "waiting" ? null : WAITING_NOTICE)
+    : compileNotice;
 
   const handleFitView = useCallback(() => {
     fitView({ padding: 0.2 });
@@ -408,17 +417,19 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
           <Background variant={BackgroundVariant.Lines} gap={20} color="rgba(255,255,255,0.03)" />
         </ReactFlow>
         <RuntimeStatusOverlay />
-        {compileNotice && (
+        {shownNotice && (
           <div
             role="status"
             className="pointer-events-none absolute left-3 top-3 z-20 max-w-sm rounded-md border px-3 py-2 text-xs"
             style={{
               background: "rgba(15, 23, 42, 0.9)",
-              borderColor: compileNotice.ok ? "rgba(74, 222, 128, 0.45)" : "rgba(248, 113, 113, 0.45)",
+              borderColor: shownNotice.pending
+                ? "rgba(96, 165, 250, 0.4)"
+                : shownNotice.ok ? "rgba(74, 222, 128, 0.45)" : "rgba(248, 113, 113, 0.45)",
               color: "var(--text-main)",
             }}
           >
-            {compileNotice.message}
+            {shownNotice.message}
           </div>
         )}
         {saveState !== "hidden" && (

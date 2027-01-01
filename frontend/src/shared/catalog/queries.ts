@@ -14,7 +14,7 @@ import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { TransformDefinition } from "@/shared/domain/Transform/TransformDefinition";
 
-function useTransformBinaries(transformIds: number[]): void {
+function useTransformBinaries(transformIds: number[]) {
   const definitions = useTransformStore((s) => s.definitions)
   const binaries = useWasmBinaryStore((s) => s.binaries)
   const versions = useWasmBinaryStore((s) => s.versions)
@@ -38,10 +38,12 @@ function useTransformBinaries(transformIds: number[]): void {
       useWasmBinaryStore.getState().setBinary(transform_id, bytes, version)
     }
   }, [query.data])
+
+  return query
 }
 
-export function usePreloadBinaries(transformIds: number[]): void {
-  useTransformBinaries(transformIds)
+export function usePreloadBinaries(transformIds: number[]) {
+  return useTransformBinaries(transformIds)
 }
 
 // Every transform the caller may use, drafts included. The endpoint is not
