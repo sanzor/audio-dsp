@@ -67,6 +67,13 @@ let playingParamKeys: Record<number, string> = {};
 let unsubscribeCpuLoad: (() => void) | null = null;
 let unsubscribeRuntimeError: (() => void) | null = null;
 let mediaRecorder: MediaRecorder | null = null;
+// Each counter marks what is current; whatever resumes after an await with an
+// older number must not touch the session.
+let session = 0; // bumped by every teardown
+let inputRequest = 0; // bumped by every input change and teardown
+let startRequest = 0; // bumped by every Play press and Stop
+// Releases whoever is waiting on an input that has since been replaced.
+let releaseInputWait: (() => void) | null = null;
 // The node currently tapped for recording (inputAnalyser for "dry",
 // playback.inputNode for "processed") and the recording-only passthrough
 // GainNode it's routed through on its way to the MediaStreamDestination.
@@ -117,7 +124,17 @@ async function getDecodedSourceBuffer(audioCtx: AudioContext, sourceId: number):
 // session is already running. Stops/disconnects the previous source first;
 // leaves inputAnalyser itself (and its downstream connection to the worklet
 // input node) untouched -- only the upstream source swaps.
-async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode): Promise<void> {
+// Resolves once the input is attached, or as soon as it is replaced: a
+// microphone prompt may never be answered.
+function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode): Promise<void> {
+  releaseInputWait?.();
+  const replaced = new Promise<void>((resolve) => {
+    releaseInputWait = resolve;
+  });
+  return Promise.race([connectInputSource(audioCtx, analyser, ++inputRequest), replaced]);
+}
+
+async function connectInputSource(audioCtx: AudioContext, analyser: AnalyserNode, request: number): Promise<void> {
   stopInputSource?.();
   stopInputSource = null;
   inputSourceNode?.disconnect();
@@ -130,6 +147,7 @@ async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode)
   if (playbackInputMode === "source" && playbackSourceId != null) {
     try {
       const buffer = await getDecodedSourceBuffer(audioCtx, playbackSourceId);
+      if (request !== inputRequest) return;
       const { playbackSourceOffsetSeconds } = useCreatorPlaybackStore.getState();
       const offset = Math.min(Math.max(playbackSourceOffsetSeconds, 0), buffer.duration);
       const bufferSource = audioCtx.createBufferSource();
@@ -157,6 +175,7 @@ async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode)
       useCreatorPlaybackStore.setState({ playbackInputError: null });
       return;
     } catch (err) {
+      if (request !== inputRequest) return;
       // Falls back to the test tone below -- a source that fails to fetch
       // or decode must not leave the playback session silently disconnected.
       useCreatorPlaybackStore.setState({
@@ -166,15 +185,20 @@ async function attachInputSource(audioCtx: AudioContext, analyser: AnalyserNode)
   }
 
   if (playbackInputMode === "microphone") {
+    let stream: MediaStream | null = null;
+    const closeStream = () => stream?.getTracks().forEach((track) => track.stop());
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (request !== inputRequest) return closeStream();
       const microphone = audioCtx.createMediaStreamSource(stream);
       microphone.connect(analyser);
       inputSourceNode = microphone;
-      stopInputSource = () => stream.getTracks().forEach((track) => track.stop());
+      stopInputSource = closeStream;
       useCreatorPlaybackStore.setState({ playbackInputError: null });
       return;
     } catch (err) {
+      closeStream();
+      if (request !== inputRequest) return;
       useCreatorPlaybackStore.setState({
         playbackInputError: err instanceof Error ? err.message : "Microphone access was denied.",
       });
@@ -248,6 +272,9 @@ interface CreatorPlaybackState {
     paramKeys?: Record<number, string>
   ) => Promise<void>;
   stop: () => void;
+  // Call on a Play press before fetching anything; the returned check is false
+  // once a Stop or a newer Play press has happened.
+  claimStart: () => () => boolean;
   setBypass: (bypass: boolean) => void;
   // Sets one param, playing or not. `values` is the node's full current set.
   // Pushed to the worklet if that node is in the running graph (looked up
@@ -279,6 +306,10 @@ function readLevel(analyser: AnalyserNode, buffer: Float32Array): LevelReading {
 // running. Always runs before starting a new session (rapid transform
 // switches, double-clicking Play) and on explicit Stop.
 function teardownSession(): void {
+  session++;
+  inputRequest++;
+  releaseInputWait?.();
+  releaseInputWait = null;
   if (rafHandle != null) {
     cancelAnimationFrame(rafHandle);
     rafHandle = null;
@@ -341,7 +372,8 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   setPlaybackInputMode: (mode) => {
     set({ playbackInputMode: mode, playbackInputError: null });
     const audioCtx = playback.audioContext;
-    if (get().status === "playing" && audioCtx && inputAnalyser) {
+    // Also while play() is still waiting on the first input.
+    if (audioCtx && inputAnalyser) {
       void attachInputSource(audioCtx, inputAnalyser);
     }
   },
@@ -425,7 +457,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   setPlaybackInputSource: (sourceId) => {
     set({ playbackSourceId: sourceId, playbackSourceOffsetSeconds: 0, playbackInputError: null });
     const audioCtx = playback.audioContext;
-    if (get().status === "playing" && get().playbackInputMode === "source" && audioCtx && inputAnalyser) {
+    if (get().playbackInputMode === "source" && audioCtx && inputAnalyser) {
       void attachInputSource(audioCtx, inputAnalyser);
     }
   },
@@ -433,13 +465,14 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
   setPlaybackSourceOffset: (seconds) => {
     set({ playbackSourceOffsetSeconds: Math.max(0, seconds) });
     const audioCtx = playback.audioContext;
-    if (get().status === "playing" && get().playbackInputMode === "source" && audioCtx && inputAnalyser) {
+    if (get().playbackInputMode === "source" && audioCtx && inputAnalyser) {
       void attachInputSource(audioCtx, inputAnalyser);
     }
   },
 
   play: async (transformId, resourceKey, graph, binaries, paramKeys = {}) => {
     teardownSession();
+    const ownSession = session;
     playingParamKeys = paramKeys;
     set({
       status: "loading",
@@ -460,6 +493,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
 
     try {
       await playback.connect();
+      if (ownSession !== session) return;
       // Subscribed before the graph is sent: a transform can trap on its very
       // first block. The worklet keeps running (dry pass-through) after a trap,
       // so this only surfaces the failure; Stop / Play again reloads the graph.
@@ -468,12 +502,14 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
         set({ status: "error", error: `Transform crashed during playback: ${error}` });
       });
       await playback.load(graph, binaries);
+      if (ownSession !== session) return;
       // Values set while the worklet wasn't there yet to receive them.
       graph.executionOrder.forEach((node, index) => {
         const latest = get().paramOverrides[paramKeys[node.nodeId]];
         if (latest) playback.updateParams(index, latest);
       });
     } catch (err) {
+      if (ownSession !== session) return;
       set({ status: "error", error: err instanceof Error ? err.message : String(err) });
       return;
     }
@@ -504,6 +540,7 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     inputAnalyser.connect(inputNode);
     inputNode.connect(outputAnalyser);
     await attachInputSource(audioCtx, inputAnalyser);
+    if (ownSession !== session) return;
 
     unsubscribeCpuLoad = playback.onCpuLoad((value) => set({ cpuLoadPct: value * 100 }));
     // Real, standard Web Audio numbers — not a measurement of the transform's
@@ -534,7 +571,13 @@ export const useCreatorPlaybackStore = create<CreatorPlaybackState>()((set, get)
     rafHandle = requestAnimationFrame(tick);
   },
 
+  claimStart: () => {
+    const request = ++startRequest;
+    return () => request === startRequest;
+  },
+
   stop: () => {
+    startRequest++;
     teardownSession();
     set({
       status: "idle",

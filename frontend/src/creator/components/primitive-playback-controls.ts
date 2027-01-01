@@ -35,7 +35,9 @@ export function usePrimitivePlaybackControls(transformId: number | null) {
       return;
     }
     if (draft == null || !draft.has_binary) return;
+    const isLatestPress = useCreatorPlaybackStore.getState().claimStart();
     const wasm = await apiGetPrimitiveDraftBinary(transformId);
+    if (!isLatestPress() || useCreatorStore.getState().selectedTransformId !== transformId) return;
     // Read after the fetch so a value tweaked meanwhile isn't lost.
     const params = parseTransformMetadata(draft.metadata_json).params;
     const paramKey = primitiveParamKey(transformId, params);

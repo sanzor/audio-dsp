@@ -92,6 +92,14 @@ export function sendGraphAndAwaitReady(
   return { loadId, ready };
 }
 
+// dispose() was called while connect() or load() was still pending. The caller
+// abandoned that session, so there is nothing to report.
+class DisposedPlaybackError extends Error {
+  constructor() {
+    super("Playback was stopped before it started.");
+  }
+}
+
 // Creator-scoped connect/disconnect wrapper. One instance per "Try it"
 // session (e.g. per code-editor mount) — construct, call load(), tear down
 // with dispose() on unmount or when switching to a different transform.
@@ -100,6 +108,8 @@ export class CreatorTransformPlayback {
   private node: AudioWorkletNode | null = null;
   private sender: WorkletMessageSender | null = null;
   private latestLoadId: number | null = null;
+  // Bumped by dispose(), so a step that was awaiting can tell it is stale.
+  private generation = 0;
 
   // loadId of the most recent load() — lets callers ignore replies (e.g.
   // runtime errors) that belong to a superseded graph.
@@ -112,8 +122,16 @@ export class CreatorTransformPlayback {
       return { audioCtx: this.audioCtx, node: this.node, sender: this.sender };
     }
 
+    const generation = this.generation;
     const audioCtx = new AudioContext();
-    await audioCtx.audioWorklet.addModule(GRAPH_WORKLET_URL);
+    try {
+      await audioCtx.audioWorklet.addModule(GRAPH_WORKLET_URL);
+      if (generation !== this.generation) throw new DisposedPlaybackError();
+    } catch (err) {
+      // Not stored yet, so dispose() can't reach it.
+      void audioCtx.close();
+      throw err;
+    }
     const node = new AudioWorkletNode(audioCtx, "graph-worklet", GRAPH_WORKLET_NODE_OPTIONS);
     const sender = new WorkletMessageSender(node.port);
 
@@ -138,12 +156,19 @@ export class CreatorTransformPlayback {
   // keyed by transformId, matching graph-worklet.js's onSetGraph lookup —
   // graph-worklet.js itself needs no changes to run either shape.
   async load(graph: CompiledGraph, binaries: Record<number, Uint8Array>): Promise<void> {
+    const generation = this.generation;
+    const assertCurrent = () => {
+      if (generation !== this.generation) throw new DisposedPlaybackError();
+    };
     const { audioCtx, node, sender } = await this.ensureConnected();
+    assertCurrent();
     if (audioCtx.state === "suspended") await audioCtx.resume();
+    assertCurrent();
 
     const { loadId, ready } = sendGraphAndAwaitReady(sender, graph, binaries);
     this.latestLoadId = loadId;
     await ready;
+    assertCurrent();
 
     node.connect(audioCtx.destination);
     sender.sendBypass(false);
@@ -195,6 +220,7 @@ export class CreatorTransformPlayback {
   // agents/invariants.md ("Any lifecycle around Wavesurfer or playback
   // resources must clean up deterministically").
   dispose(): void {
+    this.generation++;
     this.sender?.dispose();
     this.sender = null;
     this.node?.disconnect();
