@@ -18,10 +18,10 @@ async function send(request: APIRequestContext, method: "get" | "post" | "put" |
 
 // ── Creator ──────────────────────────────────────────────────────────────
 
-/** A primitive draft saved with the Gain source (Save compiles on the backend). */
-export async function savedPrimitiveDraft(request: APIRequestContext, name: string): Promise<number> {
+/** A primitive draft saved with the Gain source unless given another (Save compiles on the backend). */
+export async function savedPrimitiveDraft(request: APIRequestContext, name: string, source = GAIN_SOURCE): Promise<number> {
   const draft = await send(request, "post", "/api/draft_transforms", { data: { name, kind: "primitive" } });
-  await send(request, "put", `/api/draft_transforms/${draft.transform_id}/save`, { data: { source_code: GAIN_SOURCE } });
+  await send(request, "put", `/api/draft_transforms/${draft.transform_id}/save`, { data: { source_code: source } });
   return draft.transform_id;
 }
 
@@ -44,6 +44,10 @@ export async function savedChainComposite(request: APIRequestContext, name: stri
   };
   await send(request, "put", `/api/draft_transforms/${draft.transform_id}/save`, { data: { graph_definition: graph } });
   return draft.transform_id;
+}
+
+export async function draftSource(request: APIRequestContext, id: number): Promise<string> {
+  return (await send(request, "get", `/api/draft_transforms/${id}`)).source_code;
 }
 
 export async function publish(request: APIRequestContext, id: number, kind: "primitive" | "composite") {

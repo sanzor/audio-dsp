@@ -62,8 +62,11 @@ interface CreatorState {
 
 // Exported so the unsaved-changes modal can derive the same "is the code
 // editor's buffer actually dirty" check without duplicating the comparison.
+// Line endings don't count: the code editor rewrites them to one style (CRLF
+// on Windows), so exact text could stay "changed" after undoing every edit.
+const withLfEndings = (text: string) => text.replace(/\r\n?/g, "\n");
 export const isSourceDirty = (editing: EditingTransformSource | null) =>
-  editing != null && editing.source !== editing.originalSource;
+  editing != null && withLfEndings(editing.source) !== withLfEndings(editing.originalSource);
 
 // Same pattern as isSourceDirty, mirrored for the metadata buffer.
 export const isMetadataDirty = (editing: EditingTransformMetadata | null) =>

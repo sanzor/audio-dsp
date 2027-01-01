@@ -22,15 +22,12 @@ export async function saveSource(page: Page, source: string) {
   await expect(monaco).toBeVisible({ timeout: 30_000 });
   const save = page.getByRole("button", { name: "Save Draft" });
   // Typing Rust key-by-key trips Monaco auto-closing/auto-indent; insertText
-  // delivers the whole source as one input event. Monaco mounts before the
-  // draft's buffer exists, so an early edit can be dropped: retry until Save
-  // Draft sees the draft as dirty.
-  await expect(async () => {
-    await monaco.click();
-    await page.keyboard.press("Control+A");
-    await page.keyboard.insertText(source);
-    await expect(save).toBeEnabled({ timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  // delivers the whole source as one input event. Monaco mounts only once the
+  // draft is loaded, so the first edit counts.
+  await monaco.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(source);
+  await expect(save).toBeEnabled();
   await save.click();
   await expect(page.getByRole("button", { name: "Saving…" })).toHaveCount(0, { timeout: 90_000 });
   await expect(page.getByText(/^Failed:/)).toHaveCount(0);

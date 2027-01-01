@@ -452,6 +452,7 @@ function CanvasInner({ graphId, graph }: { graphId: number | undefined; graph: G
       </div>
       {nodeDetailsModalState && (
         <NodeDetailsModal
+          key={nodeDetailsModalState.nodeId}
           nodeId={nodeDetailsModalState.nodeId}
           position={nodeDetailsTarget?.position ?? null}
           initialParams={(nodeDetailsTarget?.data.params as Record<string, number> | undefined) ?? {}}

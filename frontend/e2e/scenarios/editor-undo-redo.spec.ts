@@ -31,19 +31,6 @@ async function openGraph(page: Page) {
   return { ...editor, open };
 }
 
-/**
- * The first opening of a node's details fetches its definition, and that answer
- * resets the fields: typing before it lands is lost. Gets it over with.
- */
-async function loadDetails(page: Page, node: Locator) {
-  const fetched = page.waitForResponse(/\/api\/transforms\/\d+$/);
-  await node.dblclick();
-  await (await fetched).finished();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Close" }).first().click();
-  await expect(dialog).toHaveCount(0);
-}
-
 async function setParam(page: Page, node: Locator, value: string) {
   await node.dblclick();
   const dialog = page.getByRole("dialog");
@@ -69,7 +56,6 @@ test("editor: every action is one step, back to the start and forward again", as
 
   await dragStoreItem(page, "Low-Pass Filter", canvas);
   await expect(effect.locator('[data-handleid^="in-"]')).toHaveCount(1);
-  await loadDetails(page, effect);
   await step();
   await connect(page, sourceHandle(input), targetHandle(effect));
   await expect(wires).toHaveCount(1);
@@ -145,7 +131,6 @@ test("editor: undo after Clear Nodes brings back what was shown", async ({ page 
   // A saved part and unsaved edits on top of it.
   await dragStoreItem(page, "Low-Pass Filter", canvas);
   await expect(effect.locator('[data-handleid^="in-"]')).toHaveCount(1);
-  await loadDetails(page, effect);
   await connect(page, sourceHandle(input), targetHandle(effect));
   await save.click();
   await expect(area).toHaveAttribute("data-unsaved", "false");
@@ -269,19 +254,11 @@ test("editor: undoing a param change reaches the running graph", async ({ page }
   const gain = nodes.filter({ hasText: /^Gain/ });
   await dragStoreItem(page, /^Gain$/, canvas);
   await expect(gain.locator('[data-handleid^="in-"]')).toHaveCount(1);
-  await loadDetails(page, gain);
   await connect(page, sourceHandle(input), targetHandle(gain));
   await connect(page, sourceHandle(gain), targetHandle(output));
   await expect(wires).toHaveCount(2);
   await page.getByRole("button", { name: "Compile", exact: true }).click();
   await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
-  // A worklet that connects late stays bypassed (not an undo matter): switching
-  // effects off and on again tells it to process.
-  const toolbarEffects = page.getByRole("button", { name: /^Effects (On|Off)$/ }).first();
-  await toolbarEffects.click();
-  await expect(toolbarEffects).toHaveText("Effects On");
-  await toolbarEffects.click();
-  await expect(toolbarEffects).toHaveText("Effects Off");
   await expectAudibleInEditor(page);
 
   await page.getByRole("button", { name: "Play waveform" }).click();

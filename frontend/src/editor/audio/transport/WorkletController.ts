@@ -71,6 +71,7 @@ export class WorkletController {
   private pending: CompiledGraph | null = null
   // True while the latest load is a region set's graphs rather than one graph.
   private overTime = false
+  private stopEffectsSync: (() => void) | null = null
 
   connectWorklet(port: MessagePort): void {
     const sender = new WorkletMessageSender(port)
@@ -79,6 +80,7 @@ export class WorkletController {
     this.active = null
     this.pending = null
     this.setOverTime(false)
+    this.syncEffects(sender)
 
     sender.onGraphReady(({ loadId, failedNodes }) => {
       if (loadId !== this.latestLoadId) return
@@ -121,6 +123,8 @@ export class WorkletController {
   }
 
   disconnectWorklet(): void {
+    this.stopEffectsSync?.()
+    this.stopEffectsSync = null
     this.sender?.dispose()
     this.sender = null
     this.latestLoadId = null
@@ -159,18 +163,28 @@ export class WorkletController {
       return
     }
     if (!this.sender) return
-    const { setGraphPlaybackState, setWorkletState, effectsEnabled } = useWorkletStore.getState()
+    const { setGraphPlaybackState, setWorkletState } = useWorkletStore.getState()
     setWorkletState('sending', 'Loading region set in audio worklet...')
     setGraphPlaybackState({ compiled: true, playable: false, reason: 'Waiting for the worklet to finish loading the region set.' })
     this.active = null
     this.pending = null
     this.setOverTime(true)
     this.latestLoadId = this.sender.sendRegionGraphs(timed, resolved)
-    this.sender.sendBypass(!effectsEnabled)
   }
 
   syncTransport(transport: Transport): void {
     this.sender?.sendTransport(transport)
+  }
+
+  // The one place that tells the worklet about the effects toggle: on connect,
+  // because a new worklet starts bypassed, and on every change after that. It
+  // doesn't depend on there being a graph: without one the worklet is dry anyway.
+  private syncEffects(sender: WorkletMessageSender): void {
+    this.stopEffectsSync?.()
+    sender.sendBypass(!useWorkletStore.getState().effectsEnabled)
+    this.stopEffectsSync = useWorkletStore.subscribe((state, previous) => {
+      if (state.effectsEnabled !== previous.effectsEnabled) sender.sendBypass(!state.effectsEnabled)
+    })
   }
 
   private setOverTime(overTime: boolean): void {
@@ -210,9 +224,5 @@ export class WorkletController {
     const { setGraphPlaybackState, setWorkletState } = useWorkletStore.getState()
     setGraphPlaybackState({ compiled: false, playable: false, reason: null })
     setWorkletState('idle')
-  }
-
-  setEffects(enabled: boolean): void {
-    this.sender?.sendBypass(!enabled)
   }
 }
