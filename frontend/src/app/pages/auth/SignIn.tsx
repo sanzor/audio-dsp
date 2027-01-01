@@ -26,6 +26,7 @@ export default function SignIn() {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
           <Input
+            className="border-white/20 bg-white/5"
             id="email"
             type="email"
             placeholder="you@example.com"
@@ -37,6 +38,7 @@ export default function SignIn() {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
           <Input
+            className="border-white/20 bg-white/5"
             id="password"
             type="password"
             value={password}
@@ -45,14 +47,14 @@ export default function SignIn() {
           />
         </div>
         {loginError && (
-          <p className="text-sm text-red-600">{loginError.message}</p>
+          <p className="text-sm text-red-400">{loginError.message}</p>
         )}
-        <Button type="submit" disabled={isSigningIn} className="w-full">
+        <Button type="submit" disabled={isSigningIn} className="w-full bg-primary!">
           {isSigningIn ? "Signing in…" : "Sign in"}
         </Button>
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-sm text-muted-foreground">
           No account?{" "}
-          <Link to="/register" className="font-medium text-slate-900 underline underline-offset-4">
+          <Link to="/register" className="font-medium text-blue-400! underline underline-offset-4">
             Sign up
           </Link>
         </p>

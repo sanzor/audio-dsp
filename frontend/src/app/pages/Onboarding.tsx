@@ -50,10 +50,10 @@ export default function Onboarding() {
   return (
     <AuthSplitLayout title="You're all set" subtitle="Your account has been created.">
       <div className="mt-6">
-        <Button className="w-full" onClick={continueToDashboard} disabled={isCreatingWorkspace}>
+        <Button className="w-full bg-primary!" onClick={continueToDashboard} disabled={isCreatingWorkspace}>
           {isCreatingWorkspace ? "Setting up workspace…" : "Go to dashboard"}
         </Button>
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
       </div>
     </AuthSplitLayout>
   );

@@ -19,8 +19,8 @@ export default function Verify() {
   if (verifySuccess) {
     return (
       <AuthSplitLayout title="Email verified" subtitle="Your account is now active.">
-        <p className="mt-4 text-sm text-slate-600">
-          You can now <a href="/dashboard" className="underline">go to the dashboard</a>.
+        <p className="mt-4 text-sm text-muted-foreground">
+          You can now <a href="/dashboard" className="text-blue-400! underline">go to the dashboard</a>.
         </p>
       </AuthSplitLayout>
     );
@@ -32,6 +32,7 @@ export default function Verify() {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="token">Verification token</Label>
           <Input
+            className="border-white/20 bg-white/5"
             id="token"
             type="text"
             value={token}
@@ -40,9 +41,9 @@ export default function Verify() {
           />
         </div>
         {verifyError && (
-          <p className="text-sm text-red-600">{verifyError.message}</p>
+          <p className="text-sm text-red-400">{verifyError.message}</p>
         )}
-        <Button type="submit" disabled={isVerifying} className="w-full">
+        <Button type="submit" disabled={isVerifying} className="w-full bg-primary!">
           {isVerifying ? "Verifying…" : "Verify"}
         </Button>
       </form>
