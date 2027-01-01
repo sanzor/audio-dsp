@@ -15,6 +15,7 @@ import {
 import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
 import type { Suspension } from '@/editor/api/graphs/graphSaver';
 import { normalizeRegionWithCascade, cascadeDeleteRegion } from '@/editor/api/regions/mutations';
+import { reloadWorkspace } from '@/editor/api/workspace/reloadWorkspace';
 import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackRegionSet } from '@/editor/domain/RegionSet/NormalizedTrackRegionSet';
 import type { NormalizedTrackRegion } from '@/editor/domain/Region/NormalizedTrackRegion';
@@ -159,20 +160,13 @@ export const useCreateRegionSet = () => {
 
 export const useCopyRegionSet = () => {
   const queryClient = useQueryClient();
-  const addRegionSet = useRegionSetStore.getState().addRegionSet;
-  const attachRegionSet = useTrackStore.getState().attachRegionSet;
 
   return useMutation<CreateRegionSetResult, Error, CopyRegionSetParams>({
     mutationFn: async (params) => {
       await saveBeforeCopy(graphIdsOfRegionSet(params.regionSetId));
       return apiCopyRegionSet(params);
     },
-    onSuccess: (data) => {
-      const normalized = normalizeRegionSetWithCascade(data);
-      addRegionSet(normalized);
-      attachRegionSet(normalized.trackId, normalized.id);
-      writeRegionSetCaches(queryClient, normalized);
-    },
+    onSuccess: () => reloadWorkspace(queryClient),
     onError: (error) => {
       console.error('Failed to copy region set:', error);
     },

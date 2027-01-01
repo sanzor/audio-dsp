@@ -134,7 +134,15 @@ impl TracksProvider for TracksProviderService {
             .insert_track_payload(&meta.track_id, source_payload)
             .await
         {
-            let _ = self.data.delete_track(&meta.track_id, workspace_id).await;
+            // The audio is stored outside the copy's transaction, so the
+            // copied rows are taken back; everything below cascades.
+            if let Err(cleanup) = self.data.delete_track(&meta.track_id, workspace_id).await {
+                tracing::error!(
+                    track_id = meta.track_id,
+                    error = %cleanup,
+                    "could not remove a copied track that has no audio"
+                );
+            }
             return Err(err);
         }
 

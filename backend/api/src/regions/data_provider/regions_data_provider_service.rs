@@ -11,6 +11,7 @@ use domain::{
 use sqlx::PgPool;
 
 use super::regions_data_provider::RegionsDataProvider;
+use crate::subtree_copy::{copy_region_tree, RegionCopy};
 
 pub struct PostgresRegionsDataProvider {
     pool: PgPool,
@@ -158,9 +159,13 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
         params: CopyRegionParams,
         workspace_id: i32,
     ) -> Result<DbRegion, String> {
-        let source = sqlx::query_as::<_, DbRegion>(
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+
+        // The source and the destination region set must both belong to the
+        // caller's workspace.
+        let source_region_id: RegionId = sqlx::query_scalar(
             r#"
-            SELECT r.region_id, r.region_set_id, r.name, r.start_time_seconds, r.end_time_seconds, r.created_at
+            SELECT r.region_id
             FROM regions r
             JOIN region_sets rs ON rs.region_set_id = r.region_set_id
             JOIN tracks t ON t.track_id = rs.track_id
@@ -170,29 +175,36 @@ impl RegionsDataProvider for PostgresRegionsDataProvider {
         .bind(params.source_region_id)
         .bind(params.source_region_set_id)
         .bind(workspace_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
 
-        // The destination region-set must also belong to the caller's workspace;
-        // the INSERT...SELECT yields zero rows (-> RowNotFound) if it doesn't.
-        sqlx::query_as::<_, DbRegion>(
+        let destination_region_set_id: RegionSetId = sqlx::query_scalar(
             r#"
-            INSERT INTO regions (region_set_id, name, start_time_seconds, end_time_seconds)
-            SELECT rs.region_set_id, $2, $3, $4
+            SELECT rs.region_set_id
             FROM region_sets rs
             JOIN tracks t ON t.track_id = rs.track_id
-            WHERE rs.region_set_id = $1 AND t.workspace_id = $5
-            RETURNING region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
+            WHERE rs.region_set_id = $1 AND t.workspace_id = $2
             "#,
         )
         .bind(params.destination_region_set_id)
-        .bind(params.region_copy_name)
-        .bind(source.start_time_seconds)
-        .bind(source.end_time_seconds)
         .bind(workspace_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+        let region = copy_region_tree(
+            &mut tx,
+            RegionCopy {
+                source_region_id,
+                destination_region_set_id,
+                name: Some(&params.region_copy_name),
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(region)
     }
 }

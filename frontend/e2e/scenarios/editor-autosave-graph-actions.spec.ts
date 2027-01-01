@@ -7,9 +7,8 @@ import { failSaves, holdSaves, moveNodeBy, nodePosition, quietFor, saveStatus } 
 import { signedInSession, uniqueName } from "../support/session";
 
 // Proves (KAN-57, decision 0022): a copy waits for the edits that are not
-// stored yet, a pasted graph has them, and Clear Nodes takes account of them.
-// The backend copies a region or a region set without its graphs, so for those
-// only the order is checked.
+// stored yet and has them (KAN-62: a copied region or region set brings its
+// graphs), and Clear Nodes takes account of them.
 
 // A save, and the definitions and binaries behind it, can take seconds on a busy machine.
 const expect = baseExpect.configure({ timeout: 30_000 });
@@ -132,10 +131,12 @@ test("autosave: a copy right after an edit waits until the edit is stored", asyn
   for (const what of ["region", "set"] as const) {
     await test.step(`copying the ${what}`, async () => {
       const copyName = `${what === "region" ? region : set}-copy`;
-      await copyAfterEdit(what === "region" ? 90 : -40, async () => {
+      const moved = await copyAfterEdit(what === "region" ? 90 : -40, async () => {
         const dialog = await startPaste(page, what, names, copyName);
         await dialog.getByRole("button", { name: "Paste" }).click();
       });
+      const [copySet, copyRegion] = what === "region" ? [set, copyName] : [copyName, region];
+      await expect.poll(async () => hasNodeAt(await storedNodes(page, copySet, copyRegion), moved), { message: "the copy has the edit" }).toBe(true);
     });
   }
 });

@@ -13,6 +13,8 @@
 mod auth;
 #[path = "db/composites.rs"]
 mod composites;
+#[path = "db/copies.rs"]
+mod copies;
 #[path = "db/grants.rs"]
 mod grants;
 #[path = "db/graph_save.rs"]

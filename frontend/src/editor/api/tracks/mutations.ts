@@ -9,33 +9,17 @@ import {
   type CreateTrackParams,
   type CreateTrackResult,
   type CopyTrackParams,
-  type CopyTrackResult,
   type RemoveTrackParams,
   type RemoveTrackResult,
 } from '@/editor/api/tracks/TracksService';
 import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
 import type { Suspension } from '@/editor/api/graphs/graphSaver';
-import { normalizeRegionSetWithCascade, cascadeDeleteRegionSet } from '@/editor/api/region-sets/mutations';
+import { cascadeDeleteRegionSet } from '@/editor/api/region-sets/mutations';
+import { reloadWorkspace } from '@/editor/api/workspace/reloadWorkspace';
 import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackMeta } from '@/editor/domain/Track/NormalizedTrackMeta';
-import type { TrackMeta } from '@/editor/domain/Track/TrackMeta';
 
 // ─── Normalize / cascade helpers ────────────────────────────────────────────
-
-export const normalizeTrackWithCascade = (trackApi: TrackMeta): NormalizedTrackMeta => {
-  const addRegionSet = useRegionSetStore.getState().addRegionSet;
-  const regionSetsIds: number[] = [];
-
-  for (const regionSet of trackApi.regionSets) {
-    const normalized = normalizeRegionSetWithCascade(regionSet);
-    addRegionSet(normalized);
-    regionSetsIds.push(regionSet.id);
-  }
-
-  const { regionSets, ...rest } = trackApi;
-  void regionSets;
-  return { ...rest, region_sets_ids: regionSetsIds };
-};
 
 export const cascadeDeleteTrack = (trackId: number): void => {
   const { getTrack, removeTrack } = useTrackStore.getState();
@@ -74,19 +58,13 @@ export const useCreateTrack = () => {
 
 export const useCopyTrack = () => {
   const queryClient = useQueryClient();
-  const addTrack = useTrackStore.getState().addTrack;
 
-  return useMutation<CopyTrackResult, Error, CopyTrackParams>({
+  return useMutation<void, Error, CopyTrackParams>({
     mutationFn: async (params) => {
       await saveBeforeCopy(graphIdsOfTrack(params.track_id));
-      return apiCopyTrack(params);
+      await apiCopyTrack(params);
     },
-    onSuccess: (data) => {
-      const normalized = normalizeTrackWithCascade(data.track);
-      addTrack(normalized);
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tracks.all() });
-      queryClient.setQueryData(QUERY_KEYS.tracks.byId(normalized.trackId), normalized);
-    },
+    onSuccess: () => reloadWorkspace(queryClient),
     onError: (error) => {
       console.error('Failed to copy track:', error);
     },

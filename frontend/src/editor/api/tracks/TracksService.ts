@@ -40,9 +40,6 @@ export interface CopyTrackParams {
   track_id: number;
   copy_track_name: string;
 }
-export interface CopyTrackResult {
-  track: TrackMeta;
-}
 
 export interface UpdateTrackParams {
   track_id: number;
@@ -135,6 +132,6 @@ export function apiUpdateTrack(params: UpdateTrackParams): Promise<UpdateTrackRe
   return http.post(projectApiPath("/tracks/update-track-info"), params);
 }
 
-export function apiCopyTrack(params: CopyTrackParams): Promise<CopyTrackResult> {
+export function apiCopyTrack(params: CopyTrackParams): Promise<unknown> {
   return http.post(projectApiPath("/tracks/copy-track"), params);
 }

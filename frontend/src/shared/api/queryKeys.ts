@@ -4,6 +4,7 @@ export const QUERY_KEYS = {
     byId: (trackId: number) => ['track', trackId] as const,
   },
   workspace: {
+    all: () => ['workspace'] as const,
     byProject: (projectId: number) => ['workspace', 'project', projectId] as const,
   },
   regionSets: {

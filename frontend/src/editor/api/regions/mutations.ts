@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRegionSetStore } from '@/editor/state/RegionSetStore';
 import { useRegionStore } from '@/editor/state/RegionStore';
 import { useGraphStore } from '@/editor/state/GraphStore';
@@ -19,6 +19,7 @@ import {
 import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
 import type { Suspension } from '@/editor/api/graphs/graphSaver';
 import { cascadeDeleteGraph } from '@/editor/api/graphs/mutations';
+import { reloadWorkspace } from '@/editor/api/workspace/reloadWorkspace';
 import type { NormalizedTrackRegion } from '@/editor/domain/Region/NormalizedTrackRegion';
 import type { TrackRegion } from '@/editor/domain/Region/TrackRegion';
 import type { TrackRegionSet } from '@/editor/domain/RegionSet/TrackRegionSet';
@@ -74,19 +75,14 @@ export const useCreateRegion = () => {
 };
 
 export const useCopyRegion = () => {
-  const addRegion = useRegionStore.getState().addRegion;
-  const attachRegion = useRegionSetStore.getState().attachRegion;
+  const queryClient = useQueryClient();
 
   return useMutation<CopyRegionResult, Error, CopyRegionParams>({
     mutationFn: async (params) => {
       await saveBeforeCopy(graphIdsOfRegions([params.sourceRegionId]));
       return apiCopyRegion(params);
     },
-    onSuccess: (data) => {
-      const normalized = normalizeRegionWithCascade(data.region);
-      addRegion(normalized);
-      attachRegion(data.region.regionSetId, data.region.regionId);
-    },
+    onSuccess: () => reloadWorkspace(queryClient),
     onError: (error) => {
       console.error('Failed to copy region:', error);
     },

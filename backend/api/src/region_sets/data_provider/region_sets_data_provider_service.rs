@@ -12,6 +12,8 @@ use domain::{
 };
 use sqlx::PgPool;
 
+use crate::subtree_copy::{copy_region_set_tree, RegionSetCopy};
+
 use super::region_sets_data_provider::RegionSetsDataProvider;
 
 pub struct PostgresRegionSetsDataProvider {
@@ -188,48 +190,16 @@ impl RegionSetsDataProvider for PostgresRegionSetsDataProvider {
         .await
         .map_err(|e| e.to_string())?;
 
-        let new_set = sqlx::query_as::<_, DbRegionSet>(
-            r#"
-            INSERT INTO region_sets (track_id, name, track_length_seconds)
-            VALUES ($1, $2, $3)
-            RETURNING region_set_id, track_id, name, track_length_seconds, created_at
-            "#,
+        let new_set = copy_region_set_tree(
+            &mut tx,
+            RegionSetCopy {
+                source_region_set_id: source_set.region_set_id,
+                destination_track_id: source_set.track_id,
+                name: Some(&params.region_set_name),
+            },
         )
-        .bind(source_set.track_id)
-        .bind(&params.region_set_name)
-        .bind(source_set.track_length_seconds)
-        .fetch_one(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
-
-        let source_regions = sqlx::query_as::<_, DbRegion>(
-            r#"
-            SELECT region_id, region_set_id, name, start_time_seconds, end_time_seconds, created_at
-            FROM regions
-            WHERE region_set_id = $1
-            ORDER BY start_time_seconds ASC
-            "#,
-        )
-        .bind(params.region_set_id)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| e.to_string())?;
-
-        for region in source_regions {
-            sqlx::query(
-                r#"
-                INSERT INTO regions (region_set_id, name, start_time_seconds, end_time_seconds)
-                VALUES ($1, $2, $3, $4)
-                "#,
-            )
-            .bind(new_set.region_set_id)
-            .bind(region.name)
-            .bind(region.start_time_seconds)
-            .bind(region.end_time_seconds)
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
-        }
 
         tx.commit().await.map_err(|e| e.to_string())?;
         Ok(new_set)

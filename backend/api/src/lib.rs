@@ -24,6 +24,7 @@ pub mod regions;
 pub mod sources;
 pub mod stored_tracks;
 pub mod subscriptions;
+mod subtree_copy;
 pub mod tier_configs;
 pub mod token;
 pub mod tracks;

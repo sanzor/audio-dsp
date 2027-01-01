@@ -1,11 +1,15 @@
 use domain::{
-    db::db_track::{DbTrack, TrackId},
+    db::{
+        db_region_set::RegionSetId,
+        db_track::{DbTrack, TrackId},
+    },
     raw_track::TrackInfo,
     update_track_info_params::UpdateTrackInfoParams,
 };
 use sqlx::PgPool;
 
 use super::tracks_data_provider::TracksDataProvider;
+use crate::subtree_copy::{copy_region_set_tree, RegionSetCopy};
 
 pub struct PostgresTracksDataProvider {
     pool: PgPool,
@@ -75,7 +79,11 @@ impl TracksDataProvider for PostgresTracksDataProvider {
         new_name: &str,
         workspace_id: i32,
     ) -> Result<DbTrack, String> {
-        sqlx::query_as::<_, DbTrack>(
+        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+
+        // Zero rows (-> RowNotFound) unless the source is in the workspace,
+        // which is also where the copy goes.
+        let track = sqlx::query_as::<_, DbTrack>(
             "INSERT INTO tracks (name, extension, length_seconds, workspace_id)
              SELECT $1, extension, length_seconds, workspace_id FROM tracks WHERE track_id = $2 AND workspace_id = $3
              RETURNING track_id, name, extension, length_seconds, created_at",
@@ -83,9 +91,34 @@ impl TracksDataProvider for PostgresTracksDataProvider {
         .bind(new_name)
         .bind(source_track_id)
         .bind(workspace_id)
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+        let region_set_ids: Vec<RegionSetId> = sqlx::query_scalar(
+            "SELECT region_set_id FROM region_sets WHERE track_id = $1
+             ORDER BY created_at, region_set_id",
+        )
+        .bind(source_track_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+        for source_region_set_id in region_set_ids {
+            copy_region_set_tree(
+                &mut tx,
+                RegionSetCopy {
+                    source_region_set_id,
+                    destination_track_id: track.track_id,
+                    name: None,
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+
+        tx.commit().await.map_err(|e| e.to_string())?;
+        Ok(track)
     }
 
     async fn update_track_info(
