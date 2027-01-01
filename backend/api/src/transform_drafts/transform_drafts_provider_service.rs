@@ -92,7 +92,7 @@ impl TransformDraftsProviderService {
         Ok(transforms
             .into_iter()
             .filter_map(|t| {
-                leaf_info(t.kind, t.metadata.as_deref()?).map(|info| (t.transform_id, info))
+                leaf_info(t.kind, t.name, t.metadata.as_deref()?).map(|info| (t.transform_id, info))
             })
             .collect())
     }
@@ -117,10 +117,14 @@ impl TransformDraftsProviderService {
             if leaf_defs.contains_key(&TransformId(draft.transform_id.0)) {
                 continue; // published: the published version wins
             }
+            let name = draft
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("transform {}", draft.transform_id));
             if let Some(info) = draft
                 .metadata
                 .as_deref()
-                .and_then(|m| leaf_info(draft.kind.clone(), m))
+                .and_then(|m| leaf_info(draft.kind.clone(), name, m))
             {
                 leaf_defs.insert(TransformId(draft.transform_id.0), info);
             }
@@ -169,10 +173,11 @@ impl TransformDraftsProviderService {
     }
 }
 
-fn leaf_info(kind: String, metadata: &str) -> Option<TransformInfo> {
+fn leaf_info(kind: String, name: String, metadata: &str) -> Option<TransformInfo> {
     let meta: TransformMetadataJson = serde_json::from_str(metadata).ok()?;
     Some(TransformInfo {
         kind,
+        name,
         ports: meta.ports,
     })
 }

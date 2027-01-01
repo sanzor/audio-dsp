@@ -8,9 +8,9 @@ use api::transform_drafts::data_provider::transform_drafts_data_provider_service
 use sqlx::PgPool;
 
 use crate::support::{
-    call, call_with_body, insert_users, publish_composite_req, publish_req, revoke_everyone_grant,
-    saved_composite_draft, saved_primitive_draft, saved_primitive_draft_for, validate_req, OTHER,
-    OWNER,
+    call, call_with_body, graph_using, insert_users, publish_composite_req, publish_req,
+    revoke_everyone_grant, save_composite_req, saved_composite_draft, saved_primitive_draft,
+    saved_primitive_draft_for, validate_graph_req, validate_req, OTHER, OWNER,
 };
 
 #[sqlx::test(migrations = "../../database/audio_db/migrations")]
@@ -128,4 +128,42 @@ async fn binaries_omit_composites(pool: PgPool) {
         .as_str()
         .unwrap()
         .is_empty());
+}
+
+// Saving (and so autosave, decision 0022) accepts a graph that isn't finished
+// or isn't valid; validate-graph and publish are where it is rejected.
+#[sqlx::test(migrations = "../../database/audio_db/migrations")]
+#[ignore = "needs DATABASE_URL; run via `just db-tests`"]
+async fn save_accepts_a_graph_that_validate_and_publish_reject(pool: PgPool) {
+    insert_users(&pool).await;
+    let leaf = saved_primitive_draft(&pool).await;
+    assert_eq!(call(&pool, OWNER, publish_req(leaf)).await, StatusCode::OK);
+    let composite = saved_composite_draft(&pool, leaf).await;
+
+    // A second copy of the leaf, fed by the Input and wired to no Output.
+    let mut graph: serde_json::Value = serde_json::from_str(&graph_using(leaf)).unwrap();
+    graph["nodes"].as_array_mut().unwrap().push(
+        serde_json::json!({ "node_kind": "primitive", "node_id": 4, "transform_id": leaf.0 }),
+    );
+    graph["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!(
+            { "from_node_id": 2, "from_port": "signal", "to_node_id": 4, "to_port": "in" }
+        ));
+    let graph = graph.to_string();
+
+    let (status, body) = call_with_body(&pool, OWNER, save_composite_req(composite, &graph)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let expected =
+        "every node must be on a path from an Input to an Output: Gain (node 4): it reaches no Output";
+    for req in [
+        validate_graph_req(composite, &graph),
+        publish_composite_req(composite),
+    ] {
+        let (status, body) = call_with_body(&pool, OWNER, req).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, expected);
+    }
 }

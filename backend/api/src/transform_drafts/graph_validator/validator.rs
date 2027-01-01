@@ -22,7 +22,7 @@
 //! Program input fed by an edge from an Input node is simply "touched" by a
 //! normal edge — no separate "exposed" concept needed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use domain::db::db_transform::TransformId;
 
@@ -88,11 +88,134 @@ impl Validator {
             return Err("a composite must contain at least one node".to_string());
         }
 
+        validate_unique_node_ids(&graph.nodes, &input.leaf_defs)?;
         let node_ports = build_node_ports(&graph.nodes, &input.leaf_defs)?;
         let touched = validate_edges(&graph.edges, &node_ports)?;
         validate_no_dangling_program_inputs(&graph.nodes, &node_ports, &touched)?;
-        derive_io_ports(&graph.nodes, &graph.edges, &node_ports)
+        let ports = derive_io_ports(&graph.nodes, &graph.edges, &node_ports)?;
+        validate_nodes_on_io_path(&graph.nodes, &graph.edges, &input.leaf_defs)?;
+        Ok(ports)
     }
+}
+
+fn node_id_of(node: &Node) -> i64 {
+    match node {
+        Node::Primitive(p) => p.node_id,
+        Node::Composite(c) => c.node_id,
+        Node::Input(i) => i.node_id,
+        Node::Output(o) => o.node_id,
+    }
+}
+
+/// How an error names a node: the canvas shows a leaf by its transform's
+/// name and an Input/Output node by its own, not by node id.
+fn node_label(node: &Node, leaf_defs: &HashMap<TransformId, TransformInfo>) -> String {
+    let transform_label = |id: &TransformId| match leaf_defs.get(id) {
+        Some(leaf) => leaf.name.clone(),
+        None => format!("transform {id}"),
+    };
+    match node {
+        Node::Primitive(p) => transform_label(&p.transform_id),
+        Node::Composite(c) => transform_label(&c.transform_id),
+        Node::Input(i) => format!("Input '{}'", i.name),
+        Node::Output(o) => format!("Output '{}'", o.name),
+    }
+}
+
+/// Everything after this looks nodes up by id, where a repeated id would
+/// silently replace the earlier node.
+fn validate_unique_node_ids(
+    nodes: &[Node],
+    leaf_defs: &HashMap<TransformId, TransformInfo>,
+) -> Result<(), String> {
+    let mut labels_by_id: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+    for node in nodes {
+        labels_by_id
+            .entry(node_id_of(node))
+            .or_default()
+            .push(node_label(node, leaf_defs));
+    }
+
+    let duplicates: Vec<String> = labels_by_id
+        .iter()
+        .filter(|(_, labels)| labels.len() > 1)
+        .map(|(id, labels)| format!("id {id} is used by {}", labels.join(", ")))
+        .collect();
+    if duplicates.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "node ids must be unique: {}",
+        duplicates.join("; ")
+    ))
+}
+
+/// Every node `start` leads to along `links`, `start` included. Visits each
+/// node once, so it terminates on feedback loops.
+fn reachable(start: Vec<i64>, links: &HashMap<i64, Vec<i64>>) -> HashSet<i64> {
+    let mut reached: HashSet<i64> = start.iter().copied().collect();
+    let mut pending = start;
+    while let Some(node_id) = pending.pop() {
+        for &next in links.get(&node_id).into_iter().flatten() {
+            if reached.insert(next) {
+                pending.push(next);
+            }
+        }
+    }
+    reached
+}
+
+/// Every `Node::Primitive`/`Node::Composite` must be fed (directly or not) by
+/// an Input node and must reach an Output node — the Editor drops the others
+/// when it expands a composite (`expandComposites.ts`). Cycles are allowed
+/// (decision 0020). Input/Output nodes' own wiring is `derive_io_ports`' job.
+fn validate_nodes_on_io_path(
+    nodes: &[Node],
+    edges: &[Edge],
+    leaf_defs: &HashMap<TransformId, TransformInfo>,
+) -> Result<(), String> {
+    let mut downstream: HashMap<i64, Vec<i64>> = HashMap::new();
+    let mut upstream: HashMap<i64, Vec<i64>> = HashMap::new();
+    for edge in edges {
+        downstream
+            .entry(edge.from_node_id)
+            .or_default()
+            .push(edge.to_node_id);
+        upstream
+            .entry(edge.to_node_id)
+            .or_default()
+            .push(edge.from_node_id);
+    }
+
+    let inputs = nodes.iter().filter(|n| matches!(n, Node::Input(_)));
+    let outputs = nodes.iter().filter(|n| matches!(n, Node::Output(_)));
+    let from_input = reachable(inputs.map(node_id_of).collect(), &downstream);
+    let to_output = reachable(outputs.map(node_id_of).collect(), &upstream);
+
+    let offending: Vec<String> = nodes
+        .iter()
+        .filter(|n| matches!(n, Node::Primitive(_) | Node::Composite(_)))
+        .filter_map(|node| {
+            let id = node_id_of(node);
+            let problem = match (from_input.contains(&id), to_output.contains(&id)) {
+                (true, true) => return None,
+                (false, true) => "no Input feeds it",
+                (true, false) => "it reaches no Output",
+                (false, false) => "no Input feeds it and it reaches no Output",
+            };
+            Some(format!(
+                "{} (node {id}): {problem}",
+                node_label(node, leaf_defs)
+            ))
+        })
+        .collect();
+    if offending.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "every node must be on a path from an Input to an Output: {}",
+        offending.join("; ")
+    ))
 }
 
 /// Checks every `Node::Primitive`/`Node::Composite` references a transform

@@ -13,5 +13,7 @@ pub struct TransformInfo {
     /// e.g. a `Node::Primitive` pointing at a transform whose actual kind
     /// is "composite").
     pub kind: String,
+    /// The transform's name, so errors can point at its nodes.
+    pub name: String,
     pub ports: Vec<PortMetadataJson>,
 }

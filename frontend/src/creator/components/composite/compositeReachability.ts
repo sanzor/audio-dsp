@@ -1,9 +1,9 @@
 // Client-side-only reachability check backing the composite canvas's
 // on-node enable/disable coloring (agents/decisions/0005-composite-node-inspector.md,
-// Phase 3). No equivalent exists in composite_validator.rs — that validator
-// only does flat set-membership checks (every referenced node/port exists),
-// never a graph traversal — and this deliberately doesn't grow into one:
-// it's a UI affordance, not a save/publish-blocking rule.
+// Phase 3). A UI affordance, not a blocking rule: the backend's
+// graph_validator separately rejects (on Validate and Publish, never Save) any
+// node that isn't on an Input -> Output path, following edge direction with
+// cycles allowed, as this does.
 //
 // For each node, answers: "if this node were disabled right now, would any
 // exposed-input -> exposed-output path that's currently connected stop being
