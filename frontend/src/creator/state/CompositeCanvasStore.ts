@@ -22,6 +22,9 @@ export interface CanvasLeafNode {
   node_id: number;
   node_kind: "leaf";
   transform_id: number;
+  // The kind the draft was loaded with. A transform's kind never changes, so it
+  // is saved back even while the leaf's definition isn't loaded.
+  loaded_kind?: "primitive" | "composite";
   position: { x: number; y: number };
 }
 
@@ -62,14 +65,8 @@ export interface EditingCompositeGraph {
   transformId: number;
   nodes: Map<number, CanvasNode>;
   edges: Map<string, CompositeEdge>;
-  // Session-only "temporarily excluded from the compiled graph" flag — no
-  // backend concept, no field on CompositeNode/CompositeGraphDefinition (see
-  // agents/decisions/0005-composite-node-inspector.md). Reset whenever a
-  // composite is (re)opened via beginEditingCompositeGraph. A disabled node
-  // and its incident edges are stripped out of toGraphDefinition()'s output
-  // (so Save persists the graph as if the node were removed) and out of the
-  // Preview/Play compile input (composite-canvas.tsx) — never out of `nodes`/
-  // `edges` themselves, so the node stays visible (grayed out) on the canvas.
+  // Excluded from preview, Validate and Publish, with its wires, but stored
+  // with the draft (`disabled` on the wire) and kept on the canvas, grayed out.
   disabledNodes: Set<number>;
   nextNodeId: number;
   revision: number;
@@ -143,10 +140,13 @@ interface CompositeCanvasState {
   dragStart: GraphSnapshot | null;
   arrowKeyHeld: boolean;
 
+  // `unsavedRevision`: `initial` is content not saved yet, read at that
+  // revision, so the graph opens as unsaved.
   beginEditingCompositeGraph: (
     transformId: number,
     initial: CompositeGraphDefinition | undefined,
-    positions: Map<number, { x: number; y: number }>
+    positions: Map<number, { x: number; y: number }>,
+    unsavedRevision?: number
   ) => void;
   addNode: (transformId: number, position: { x: number; y: number }) => number;
   addIoNode: (direction: "input" | "output", position: { x: number; y: number }) => number;
@@ -193,7 +193,8 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
   dragStart: null,
   arrowKeyHeld: false,
 
-  beginEditingCompositeGraph: (transformId, initial, positions) => {
+  beginEditingCompositeGraph: (transformId, initial, positions, unsavedRevision) => {
+    const disabledNodes = new Set((initial?.nodes ?? []).filter((n) => n.disabled).map((n) => n.node_id));
     const nodes = new Map<number, CanvasNode>();
     let maxNodeId = 0;
     for (const n of initial?.nodes ?? []) {
@@ -206,7 +207,13 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
       // latter doesn't narrow the else branch to CompositeIoNode reliably
       // since CompositeLeafNode.node_kind is itself a two-value union.
       if ("transform_id" in n) {
-        nodes.set(n.node_id, { node_id: n.node_id, node_kind: "leaf", transform_id: n.transform_id, position });
+        nodes.set(n.node_id, {
+          node_id: n.node_id,
+          node_kind: "leaf",
+          transform_id: n.transform_id,
+          loaded_kind: n.node_kind,
+          position,
+        });
       } else {
         nodes.set(n.node_id, { node_id: n.node_id, node_kind: n.node_kind, name: n.name, position });
       }
@@ -222,10 +229,10 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
         transformId,
         nodes,
         edges,
-        disabledNodes: new Set(),
+        disabledNodes,
         nextNodeId: maxNodeId + 1,
-        revision,
-        savedRevision: revision,
+        revision: unsavedRevision ?? revision,
+        savedRevision: unsavedRevision == null ? revision : 0,
       },
       selectedNodeId: null,
       flowSelection: emptySelection(),
@@ -356,10 +363,6 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
 
   selectNode: (nodeId) => set({ selectedNodeId: nodeId }),
 
-  // Toggling bumps revision (marks the graph dirty) even though the
-  // flag itself is never persisted — Save's payload genuinely changes shape
-  // (the node and its incident edges drop out, see toGraphDefinition below),
-  // so the dirty indicator must reflect that real consequence.
   toggleNodeDisabled: (nodeId) => {
     const graph = get().editingGraph;
     if (!graph?.nodes.has(nodeId)) return;
@@ -381,37 +384,27 @@ export const useCompositeCanvasStore = create<CompositeCanvasState>()((set, get)
     return graph != null && graph.revision !== graph.savedRevision;
   },
 
-  // Disabled nodes are filtered out here (and their incident edges with
-  // them) — Save persists the graph as though they'd been removed. There's
-  // no persisted "disabled" state to round-trip; re-opening this composite
-  // later starts every node enabled again.
+  // The whole graph, disabled nodes included (flagged): what is saved. The
+  // backend leaves them out when validating and publishing.
   toGraphDefinition: () => {
     const graph = get().editingGraph;
     if (!graph) return { nodes: [], edges: [] };
-    const enabledNodes = [...graph.nodes.values()].filter((n) => !graph.disabledNodes.has(n.node_id));
-    const enabledIds = new Set(enabledNodes.map((n) => n.node_id));
-    const nodes: CompositeNode[] = enabledNodes.map((n) =>
-      n.node_kind === "leaf"
+    const nodes: CompositeNode[] = [...graph.nodes.values()].map((n) => {
+      const flag = graph.disabledNodes.has(n.node_id) ? { disabled: true } : {};
+      return n.node_kind === "leaf"
         ? {
             node_id: n.node_id,
-            // The wire tag must be the referenced transform's own kind
-            // (see CompositeGraphDefinition.ts) — falls back to
-            // "primitive" if its definition hasn't been resolved into
-            // useTransformStore yet (shouldn't happen in practice: the
-            // canvas resolves every referenced leaf's definition to render
-            // its ports in the first place), rather than failing save
-            // outright; a wrong guess surfaces as a clear validate/publish
-            // error server-side instead of a silent save failure.
-            node_kind: useTransformStore.getState().definitions.get(n.transform_id)?.kind ?? "primitive",
+            // The wire tag must be the referenced transform's own kind. A node
+            // added here comes from the palette, which only lists primitives.
+            node_kind:
+              n.loaded_kind ?? useTransformStore.getState().definitions.get(n.transform_id)?.kind ?? "primitive",
             transform_id: n.transform_id,
             position: n.position,
+            ...flag,
           }
-        : { node_id: n.node_id, node_kind: n.node_kind, name: n.name, position: n.position }
-    );
-    return {
-      nodes,
-      edges: [...graph.edges.values()].filter((e) => enabledIds.has(e.from_node_id) && enabledIds.has(e.to_node_id)),
-    };
+        : { node_id: n.node_id, node_kind: n.node_kind, name: n.name, position: n.position, ...flag };
+    });
+    return { nodes, edges: [...graph.edges.values()] };
   },
 
   reset: () =>

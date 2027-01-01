@@ -55,7 +55,10 @@ export function usePlaybackGraphs(): void {
       const graph = graphs.get(entry.graphId)
       return [
         entry,
-        graph?.nodes.map(({ id, nodeType, transformId, params }) => [id, nodeType, transformId, params]),
+        // Params sorted: a saved graph comes back with its keys reordered.
+        graph?.nodes.map(({ id, nodeType, transformId, params }) => [
+          id, nodeType, transformId, Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+        ]),
         graph?.edges.map(({ fromNodeId, toNodeId, fromPortId, toPortId }) => [fromNodeId, toNodeId, fromPortId, toPortId]),
       ]
     }),

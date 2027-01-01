@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -14,6 +14,8 @@ import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCompositeCanvasStore, type CanvasNode, type EditingCompositeGraph } from "@/creator/state/CompositeCanvasStore";
 import { useSelectedTransformDefinition, useTransformAccess } from "@/creator/api/transform-drafts/queries";
 import { useTransformDraftController } from "@/creator/controllers/TransformDraftController";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
+import { CompositeSaveStatus } from "./composite-save-status";
 import { useLeafDefinitions } from "./useLeafDefinitions";
 import { ToolbarButton } from "../toolbar-button";
 import { PublishControls } from "../publish-controls";
@@ -88,7 +90,6 @@ function isConnectionAllowed(
 function CompositeCanvasInner() {
   const selectedId = useCreatorStore((s) => s.selectedTransformId);
   const editingMetadata = useCreatorStore((s) => s.editingTransformMetadata);
-  const markTransformMetadataSaved = useCreatorStore((s) => s.markTransformMetadataSaved);
   const { data: definition, error: definitionError } = useSelectedTransformDefinition(selectedId);
   const { screenToFlowPosition } = useReactFlow();
   const access = useTransformAccess(selectedId);
@@ -109,26 +110,35 @@ function CompositeCanvasInner() {
   const canUndo = useCompositeCanvasStore((s) => s.history.past.length > 0);
   const canRedo = useCompositeCanvasStore((s) => s.history.future.length > 0);
   const addIoNode = useCompositeCanvasStore((s) => s.addIoNode);
-  const markSaved = useCompositeCanvasStore((s) => s.markSaved);
   const isDirty = useCompositeCanvasStore((s) => s.isDirty());
   const toGraphDefinition = useCompositeCanvasStore((s) => s.toGraphDefinition);
   const selectedNodeId = useCompositeCanvasStore((s) => s.selectedNodeId);
   const selectNode = useCompositeCanvasStore((s) => s.selectNode);
 
   const {
-    handleSave: saveDraft,
-    saveMutation,
     handleValidateGraph,
     validateGraphMutation: validateMutation,
     handlePublish: publishDraft,
     publishMutation,
   } = useTransformDraftController(selectedId ?? -1);
-  const metadataDirty = isMetadataDirty(editingMetadata?.transformId === selectedId ? editingMetadata : null);
+  const metadata = editingMetadata?.transformId === selectedId ? editingMetadata : null;
+  const metadataDirty = isMetadataDirty(metadata);
+  const blankName = metadata != null && metadata.name.trim().length === 0;
+  const saveStatus = useSyncExternalStore(compositeAutosaver.subscribe, () =>
+    compositeAutosaver.status(selectedId ?? -1)
+  );
+  const saveError = useSyncExternalStore(compositeAutosaver.subscribe, () =>
+    compositeAutosaver.error(selectedId ?? -1)
+  ) as Error | null;
+  const revision = useCompositeCanvasStore((s) => s.editingGraph?.revision);
+  // Publish saves first, so unsaved edits don't hold it back.
   const publishGate = usePublishGate({
     transformId: selectedId,
-    unsaved: isDirty || metadataDirty,
-    saving: saveMutation.isPending,
+    unsaved: false,
+    saving: false,
     published: publishMutation.data,
+    blocker: blankName ? "Name cannot be empty" : null,
+    contentKey: JSON.stringify([revision, metadata?.name, metadata?.description]),
   });
 
   // Last validate-graph result, shown transiently next to the button —
@@ -147,11 +157,14 @@ function CompositeCanvasInner() {
     if (selectedId == null || definition == null || definition.transform_id !== selectedId) return;
     if (editingGraph != null && editingGraph.transformId === selectedId) return;
 
+    // Edits that are not stored yet (a running or failed save) win over what was loaded.
+    const unsaved = compositeAutosaver.unsaved(selectedId);
+    const graph = unsaved?.graph_definition ?? definition.graph_definition;
     const positions = new Map<number, { x: number; y: number }>();
-    (definition.graph_definition?.nodes ?? []).forEach((n, i) => {
+    (graph?.nodes ?? []).forEach((n, i) => {
       positions.set(n.node_id, n.position ?? { x: (i % 4) * 260, y: Math.floor(i / 4) * 200 });
     });
-    beginEditingCompositeGraph(selectedId, definition.graph_definition, positions);
+    beginEditingCompositeGraph(selectedId, graph, positions, unsaved?.revision);
   }, [selectedId, definition, editingGraph, beginEditingCompositeGraph]);
 
   const { rfNodes, rfEdges, hasExposedInput, hasExposedOutput, setNodeSizes } = useCompositeGraphView(
@@ -263,33 +276,9 @@ function CompositeCanvasInner() {
     }
   }
 
+  // "Save now". A failure stays in the autosaver, which shows it.
   function handleSave() {
-    // name/description are optional fields folded into this same Save call
-    // (agents/decisions/0012-draft-name-description-editable.md) — only
-    // included when the properties panel's metadata buffer is actually
-    // dirty for this transform, mirroring code-editor.tsx's primitive-side
-    // handling, so an unrelated graph-only save doesn't uselessly re-send
-    // unchanged name/description. Skip a blank name rather than send one
-    // Save will reject anyway; the panel's own blur/Enter commit already
-    // surfaces the "Name cannot be empty" error for that case.
-    const metadataForSelected = editingMetadata?.transformId === selectedId ? editingMetadata : null;
-    const includeMetadata =
-      isMetadataDirty(metadataForSelected) && metadataForSelected != null && metadataForSelected.name.trim().length > 0;
-    const metadataPayload = includeMetadata
-      ? { name: metadataForSelected!.name, description: metadataForSelected!.description }
-      : {};
-
-    const sentRevision = useCompositeCanvasStore.getState().editingGraph!.revision;
-    saveDraft({ graph_definition: toGraphDefinition(), ...metadataPayload }, () => {
-      markSaved(sentRevision);
-      if (includeMetadata) {
-        markTransformMetadataSaved(
-          metadataForSelected!.transformId,
-          metadataForSelected!.name,
-          metadataForSelected!.description
-        );
-      }
-    });
+    if (selectedId != null) void compositeAutosaver.flush(selectedId).catch(() => {});
   }
 
   // Validates the live in-progress canvas graph (including uncommitted
@@ -334,10 +323,14 @@ function CompositeCanvasInner() {
               <ToolbarButton
                 variant="save"
                 onClick={handleSave}
-                disabled={(!isDirty && !metadataDirty) || saveMutation.isPending}
+                disabled={saveStatus === "saving" || (saveStatus === "saved" && !isDirty)}
               >
-                {saveMutation.isPending ? "Saving…" : "Save Draft"}
+                Save Draft
               </ToolbarButton>
+              <CompositeSaveStatus
+                status={saveStatus === "saved" && (isDirty || metadataDirty) ? "unsaved" : saveStatus}
+                error={saveError}
+              />
               <ToolbarButton
                 variant="validate"
                 onClick={handleValidate}
@@ -354,19 +347,19 @@ function CompositeCanvasInner() {
               <PublishControls
                 gate={publishGate}
                 onPublish={handlePublish}
-                title={publishMutation.error?.message ?? saveMutation.error?.message}
+                title={publishMutation.error?.message}
               />
-              {(saveMutation.isError || validateMutation.isError || publishMutation.isError) && (
+              {(saveError != null || validateMutation.isError || publishMutation.isError) && (
                 <span
                   className="font-mono text-[10px] max-w-[420px] truncate"
                   title={
-                    (saveMutation.error as Error | null)?.message
+                    saveError?.message
                     ?? (validateMutation.error as Error | null)?.message
                     ?? (publishMutation.error as Error | null)?.message
                   }
                   style={{ color: "#ff6b6b" }}
                 >
-                  {(saveMutation.error as Error | null)?.message
+                  {saveError?.message
                     ?? (validateMutation.error as Error | null)?.message
                     ?? (publishMutation.error as Error | null)?.message}
                 </span>

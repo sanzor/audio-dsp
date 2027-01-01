@@ -16,6 +16,8 @@ import {
   type RemoveRegionParams,
   type RemoveRegionResult,
 } from '@/editor/api/regions/RegionsService';
+import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
+import type { Suspension } from '@/editor/api/graphs/graphSaver';
 import { cascadeDeleteGraph } from '@/editor/api/graphs/mutations';
 import type { NormalizedTrackRegion } from '@/editor/domain/Region/NormalizedTrackRegion';
 import type { TrackRegion } from '@/editor/domain/Region/TrackRegion';
@@ -76,7 +78,10 @@ export const useCopyRegion = () => {
   const attachRegion = useRegionSetStore.getState().attachRegion;
 
   return useMutation<CopyRegionResult, Error, CopyRegionParams>({
-    mutationFn: (params) => apiCopyRegion(params),
+    mutationFn: async (params) => {
+      await saveBeforeCopy(graphIdsOfRegions([params.sourceRegionId]));
+      return apiCopyRegion(params);
+    },
     onSuccess: (data) => {
       const normalized = normalizeRegionWithCascade(data.region);
       addRegion(normalized);
@@ -111,17 +116,19 @@ export const useDeleteRegion = () => {
     RemoveRegionResult,
     Error,
     RemoveRegionParams,
-    { previousRegion?: NormalizedTrackRegion; previousRegionSetId?: number }
+    { previousRegion?: NormalizedTrackRegion; previousRegionSetId?: number; pending: Suspension }
   >({
     mutationFn: (params) => apiRemoveRegion(params),
     onMutate: (params) => {
       const regionId = params.regionId;
+      const pending = graphSaver.suspend(graphIdsOfRegions([regionId]));
       const prev = getRegion(regionId);
       const previousRegionSetId = prev?.regionSetId;
       if (prev) cascadeDeleteRegion(regionId);
-      return { previousRegion: prev, previousRegionSetId };
+      return { previousRegion: prev, previousRegionSetId, pending };
     },
-    onSuccess: (data) => {
+    onSuccess: (data, _params, ctx) => {
+      ctx.pending.discard();
       const normalized = normalizeRegionSetWithCascade(data.regionSet);
       addRegionSet(normalized);
     },
@@ -130,6 +137,7 @@ export const useDeleteRegion = () => {
         useRegionStore.getState().addRegion(ctx.previousRegion);
         useRegionSetStore.getState().attachRegion(ctx.previousRegion.regionSetId, ctx.previousRegion.regionId);
       }
+      ctx?.pending.resume();
     },
   });
 };

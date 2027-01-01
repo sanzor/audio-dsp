@@ -12,4 +12,7 @@ pub struct Primitive {
     pub transform_id: TransformId,
     #[serde(default)]
     pub position: NodePosition,
+    /// See `GraphDefinition::enabled`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }

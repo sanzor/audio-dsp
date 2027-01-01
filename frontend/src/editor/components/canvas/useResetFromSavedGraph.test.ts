@@ -118,7 +118,8 @@ describe("useResetFromSavedGraph", () => {
     settle(savedGraph());
     move(10);
     select();
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    // The content being saved is in the store from the moment it is sent.
+    settle(savedGraph({ x: 10 }));
     const result = settle(savedGraph({ x: 10, savedAt: 1 }));
     settle(savedGraph({ x: 10, savedAt: 1 }));
 
@@ -130,7 +131,7 @@ describe("useResetFromSavedGraph", () => {
   it("keeps edits made while a save was in flight, still unsaved", () => {
     settle(savedGraph());
     move(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    settle(savedGraph({ x: 10 }));
     move(20);
     const result = settle(savedGraph({ x: 10, savedAt: 1 }));
     settle(savedGraph({ x: 10, savedAt: 1 }));
@@ -142,7 +143,7 @@ describe("useResetFromSavedGraph", () => {
   it("keeps an edit that returns to the previously saved content during a save", () => {
     settle(savedGraph());
     move(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    settle(savedGraph({ x: 10 }));
     move(0);
     const result = settle(savedGraph({ x: 10, savedAt: 1 }));
 
@@ -153,7 +154,7 @@ describe("useResetFromSavedGraph", () => {
   it("tolerates float drift in what the server echoes back", () => {
     settle(savedGraph());
     move(123.45678901234567);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    settle(savedGraph({ x: 123.45678901234567 }));
 
     expect(settle(savedGraph({ x: 123.45678901234568, savedAt: 1 })).hasUnsavedEdits).toBe(false);
     expect(setNodes).toHaveBeenCalledTimes(1);
@@ -208,7 +209,7 @@ describe("useResetFromSavedGraph", () => {
   it("forgets the history on a switch or a change elsewhere, but not on a finished save", () => {
     settle(savedGraph());
     userMove(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    settle(savedGraph({ x: 10 }));
     settle(savedGraph({ x: 10, savedAt: 1 }));
     expect(history.canUndo).toBe(true);
 
@@ -262,7 +263,6 @@ describe("useResetFromSavedGraph", () => {
   it("loads on a graph or region switch, ignoring the previous graph's save", () => {
     settle(savedGraph());
     move(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
 
     const other = savedGraph({ id: 2, x: 30 });
     expect(render(other, { regionId: 2 }).canvasGraphId).toBe(1);
@@ -270,12 +270,12 @@ describe("useResetFromSavedGraph", () => {
     expect(nodes[0].position.x).toBe(30);
   });
 
-  it("shows a save that lands after the user came back to the graph", () => {
+  it("keeps the edits on coming back while their save is still running", () => {
     settle(savedGraph());
     move(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
+    // Left: the saver put the edit into the store, where it is found again.
     settle(savedGraph({ id: 2 }), { regionId: 2 });
-    settle(savedGraph());
+    settle(savedGraph({ x: 10 }));
     const result = settle(savedGraph({ x: 10, savedAt: 1 }));
 
     expect(nodes[0].position.x).toBe(10);
@@ -285,7 +285,6 @@ describe("useResetFromSavedGraph", () => {
   it("leaves another graph's canvas alone when a slow save finishes", () => {
     settle(savedGraph());
     move(10);
-    settle(savedGraph()).noteSaveSent(1, nodes, edges);
     const other = savedGraph({ id: 2, x: 30 });
     settle(other, { regionId: 2 });
     move(31);

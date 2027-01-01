@@ -84,26 +84,20 @@ impl Validator {
         let graph: GraphDefinition = serde_json::from_str(&input.metadata_json)
             .map_err(|e| format!("composite graph metadata is malformed JSON: {e}"))?;
 
+        // Ids must be unique across disabled nodes too: enabling one brings it back.
+        validate_unique_node_ids(&graph.nodes, &input.leaf_defs)?;
+        let graph = graph.enabled();
+
         if graph.nodes.is_empty() {
             return Err("a composite must contain at least one node".to_string());
         }
 
-        validate_unique_node_ids(&graph.nodes, &input.leaf_defs)?;
         let node_ports = build_node_ports(&graph.nodes, &input.leaf_defs)?;
         let touched = validate_edges(&graph.edges, &node_ports)?;
         validate_no_dangling_program_inputs(&graph.nodes, &node_ports, &touched)?;
         let ports = derive_io_ports(&graph.nodes, &graph.edges, &node_ports)?;
         validate_nodes_on_io_path(&graph.nodes, &graph.edges, &input.leaf_defs)?;
         Ok(ports)
-    }
-}
-
-fn node_id_of(node: &Node) -> i64 {
-    match node {
-        Node::Primitive(p) => p.node_id,
-        Node::Composite(c) => c.node_id,
-        Node::Input(i) => i.node_id,
-        Node::Output(o) => o.node_id,
     }
 }
 
@@ -131,7 +125,7 @@ fn validate_unique_node_ids(
     let mut labels_by_id: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for node in nodes {
         labels_by_id
-            .entry(node_id_of(node))
+            .entry(node.node_id())
             .or_default()
             .push(node_label(node, leaf_defs));
     }
@@ -189,14 +183,14 @@ fn validate_nodes_on_io_path(
 
     let inputs = nodes.iter().filter(|n| matches!(n, Node::Input(_)));
     let outputs = nodes.iter().filter(|n| matches!(n, Node::Output(_)));
-    let from_input = reachable(inputs.map(node_id_of).collect(), &downstream);
-    let to_output = reachable(outputs.map(node_id_of).collect(), &upstream);
+    let from_input = reachable(inputs.map(Node::node_id).collect(), &downstream);
+    let to_output = reachable(outputs.map(Node::node_id).collect(), &upstream);
 
     let offending: Vec<String> = nodes
         .iter()
         .filter(|n| matches!(n, Node::Primitive(_) | Node::Composite(_)))
         .filter_map(|node| {
-            let id = node_id_of(node);
+            let id = node.node_id();
             let problem = match (from_input.contains(&id), to_output.contains(&id)) {
                 (true, true) => return None,
                 (false, true) => "no Input feeds it",

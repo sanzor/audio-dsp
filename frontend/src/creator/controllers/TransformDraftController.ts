@@ -11,6 +11,9 @@
 // component can read its isPending/isError/error state inline exactly as
 // before, while the imperative trigger goes through a handle* method here.
 import { useCreatorStore } from "@/creator/state/CreatorStore";
+import { useCompositeCanvasStore } from "@/creator/state/CompositeCanvasStore";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
+import { dropSourceBackup } from "@/creator/state/sourceBackupSync";
 import {
   useCreateTransform,
   useDeleteTransform,
@@ -39,7 +42,6 @@ export function useTransformDraftController(transformId: number = -1) {
   const closeModal = useCreatorStore((state) => state.closeCreateTransform);
   const openModal = useCreatorStore((state) => state.openCreateTransform);
   const setSelectedTransformId = useCreatorStore((state) => state.setSelectedTransformId);
-  const selectedTransformId = useCreatorStore((state) => state.selectedTransformId);
 
   // Data and mutations
   const createTransformMutation = useCreateTransform();
@@ -79,7 +81,20 @@ export function useTransformDraftController(transformId: number = -1) {
     // agents/decisions/0002-transform-draft-lifecycle-decisions.md.
     handleDeleteTransform: async (transformIdToDelete: number) => {
       await deleteTransformMutation.mutateAsync(transformIdToDelete);
-      if (selectedTransformId === transformIdToDelete) {
+      // Before anything closes it, so closing doesn't save a deleted draft.
+      compositeAutosaver.cancel(transformIdToDelete);
+      dropSourceBackup(transformIdToDelete);
+      if (useCompositeCanvasStore.getState().editingGraph?.transformId === transformIdToDelete) {
+        useCompositeCanvasStore.getState().reset();
+      }
+      const { editingTransformSource, editingTransformMetadata } = useCreatorStore.getState();
+      if (editingTransformSource?.transformId === transformIdToDelete) {
+        useCreatorStore.setState({ editingTransformSource: null, sourceRestore: null });
+      }
+      if (editingTransformMetadata?.transformId === transformIdToDelete) {
+        useCreatorStore.setState({ editingTransformMetadata: null });
+      }
+      if (useCreatorStore.getState().selectedTransformId === transformIdToDelete) {
         setSelectedTransformId(null);
       }
     },

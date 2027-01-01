@@ -34,12 +34,15 @@ export async function saveSource(page: Page, source: string) {
   await expect(save).toBeDisabled(); // clean again => save succeeded
 }
 
-/** Saves the open composite graph. */
+/** The open composite's Saving… / Saved / Not saved. */
+export const saveStatus = (page: Page) => page.getByTestId("composite-save-status");
+
+/** Saves the open composite graph now, unless autosave got there first. */
 export async function saveGraph(page: Page) {
   const save = page.getByRole("button", { name: "Save Draft" });
-  await save.click();
-  await expect(page.getByRole("button", { name: "Saving…" })).toHaveCount(0, { timeout: 60_000 });
-  await expect(save).toBeDisabled();
+  // Autosave can disable the button between the check and the click.
+  if (await save.isEnabled()) await save.click({ timeout: 2_000 }).catch(() => {});
+  await expect(saveStatus(page)).toHaveText("Saved", { timeout: 60_000 });
 }
 
 export async function publishOpenTransform(page: Page) {

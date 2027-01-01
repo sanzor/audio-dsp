@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { useGraphSaveCache } from "@/editor/api/graphs/graphAutosave";
+import { SaveNotice } from "./save-notice";
 import { usePlaybackGraphs } from "@/editor/audio/hooks/usePlaybackGraphs";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -44,6 +46,7 @@ export function Dashboard() {
   const queryClient = useQueryClient();
   useHydrateActiveGraphTransforms();
   usePlaybackGraphs();
+  useGraphSaveCache();
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -88,6 +91,7 @@ export function Dashboard() {
       {/* Overlays — outside the grid so they don't occupy grid slots */}
       <GlobalContextMenu />
       <GlobalModal />
+      <SaveNotice />
 
       <div className="daw-layout">
         {/* Top header (56px row) */}

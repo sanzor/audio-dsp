@@ -10,6 +10,8 @@ export default defineConfig({
     // plain Node — no DOM/jsdom needed. Reuses this file's own `@` alias so
     // tests import with the same "@/..." convention as app code.
     environment: 'node',
+    // Not the developer's .env.local: the tests parse request URLs.
+    env: { VITE_API_BASE_URL: 'http://localhost:3080' },
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
    server: {

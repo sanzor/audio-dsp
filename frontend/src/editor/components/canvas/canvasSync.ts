@@ -28,18 +28,17 @@ interface SavedGraphArrival {
   // The canvas shows another region or graph, or the graph was deliberately replaced.
   replaced: boolean;
   // Content keys: what the canvas holds, the saved graph it was last in step
-  // with, the saved graph now, and what this canvas has sent to be saved.
+  // with, and the saved graph now.
   canvas: string;
   baseline: string;
   incoming: string;
-  sent: ReadonlySet<string>;
 }
 
 // Whether the canvas must be reloaded from the saved graph. Unsaved edits are
-// only discarded by a replacement; the echo of our own save never reloads, even
-// if the canvas has since returned to the earlier content.
-export function shouldLoadSavedGraph({ replaced, canvas, baseline, incoming, sent }: SavedGraphArrival): boolean {
+// only discarded by a replacement. The echo of our own save equals the baseline:
+// content being saved is shown as saved from the moment it is sent.
+export function shouldLoadSavedGraph({ replaced, canvas, baseline, incoming }: SavedGraphArrival): boolean {
   if (replaced) return true;
-  if (incoming === baseline || incoming === canvas || sent.has(incoming)) return false;
+  if (incoming === baseline || incoming === canvas) return false;
   return canvas === baseline;
 }

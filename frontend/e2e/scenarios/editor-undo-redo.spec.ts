@@ -4,11 +4,11 @@ import { connect, dragStoreItem, sourceHandle, targetHandle } from "../support/c
 import { editorCanvas, expectAudibleInEditor, finishSave, loaded, openRegion, selectRegion } from "../support/editor";
 import { expectGraph, graphState, redoButton, undoButton, walkHistory } from "../support/history";
 import { expectSustainedOutput } from "../support/levels";
-import { holdResponse, moveNodeBy, nodePosition } from "../support/saves";
+import { failSaves, holdSaves, moveNodeBy, nodePosition, saveStatus } from "../support/saves";
 import { uniqueName } from "../support/session";
 
 // Proves (KAN-58): undo / redo on the region graph canvas is one step per user
-// action, survives a save and Clear Nodes, belongs to the open graph only,
+// action, survives autosave, Save and Clear Nodes, belongs to the open graph only,
 // leaves typing and dialogs alone and reaches the running audio.
 
 test.use({ viewport: { width: 1800, height: 1000 } });
@@ -88,30 +88,37 @@ test("editor: undo while a save runs stays undone, unsaved and in history", asyn
   await dragStoreItem(page, "Low-Pass Filter", canvas);
   await expect(effect.locator('[data-handleid^="in-"]')).toHaveCount(1);
   const added = await graphState(canvas);
+  await expect(saveStatus(page)).toHaveText("Saved");
+
+  const held = await holdSaves(page, { applyFirst: true });
   await moveNodeBy(page, input, 0, -60);
   const moved = await graphState(canvas);
-
-  const held = await holdResponse(page, /\/graphs\/save-state$/);
   await save.click();
-  await held.applied;
+  await expect.poll(held.count).toBe(1);
   await page.keyboard.press("Control+z");
   await expectGraph(canvas, added);
 
-  await finishSave(page, held.release);
+  // The server now holds `moved`; the canvas must keep what undo made.
+  await finishSave(page, () => held.release(0));
   await expectGraph(canvas, added);
   await expect(area).toHaveAttribute("data-unsaved", "true");
+  await expect(undoButton(page)).toBeEnabled();
+  await expect(redoButton(page)).toBeEnabled();
+  await expect.poll(held.count).toBe(2);
+  held.stop();
+  await expect(area).toHaveAttribute("data-unsaved", "false");
+  await expectGraph(canvas, added);
+
+  // The history survived both saves.
   await redoButton(page).click();
   await expectGraph(canvas, moved);
-  await expect(area).toHaveAttribute("data-unsaved", "false");
   await undoButton(page).click();
   await undoButton(page).click();
   await expectGraph(canvas, empty);
-  await expect(area).toHaveAttribute("data-unsaved", "true");
   await redoButton(page).click();
   await expectGraph(canvas, added);
 
   const undone = await nodePosition(input);
-  await save.click();
   await expect(area).toHaveAttribute("data-unsaved", "false");
   await page.reload();
   await open();
@@ -134,6 +141,8 @@ test("editor: undo after Clear Nodes brings back what was shown", async ({ page 
   await connect(page, sourceHandle(input), targetHandle(effect));
   await save.click();
   await expect(area).toHaveAttribute("data-unsaved", "false");
+  // From here until Clear Nodes nothing new reaches the server.
+  const fault = await failSaves(page, 500);
   await connect(page, sourceHandle(effect), targetHandle(output));
   await expect(wires).toHaveCount(2);
   await moveNodeBy(page, input, 0, -60);
@@ -141,6 +150,7 @@ test("editor: undo after Clear Nodes brings back what was shown", async ({ page 
   await expect(area).toHaveAttribute("data-unsaved", "true");
   const shown = await graphState(canvas);
 
+  await fault.stop();
   await clear();
   await expect(nodes).toHaveCount(2);
   await expect(wires).toHaveCount(0);
@@ -150,7 +160,7 @@ test("editor: undo after Clear Nodes brings back what was shown", async ({ page 
   await page.keyboard.press("Control+z");
   await expectGraph(canvas, shown);
   await expectParam(page, effect, "0.5");
-  await expect(area).toHaveAttribute("data-unsaved", "true");
+  await expect(area).toHaveAttribute("data-unsaved", "false");
   await redoButton(page).click();
   await expectGraph(canvas, cleared);
   await expect(area).toHaveAttribute("data-unsaved", "false");
@@ -233,11 +243,12 @@ test("editor: keys leave fields and dialogs alone, another region starts a new h
   await page.keyboard.press("Control+Shift+Z");
   await expectGraph(canvas, added);
 
+  // Region `a` comes back with its effect: leaving it saved it.
   for (const region of [b, a]) {
     await test.step(`selecting ${region === a ? "the first" : "another"} region clears history`, async () => {
       await selectRegion(page, region);
-      await loaded(canvas, 2);
-      await expect(effect).toHaveCount(0);
+      await loaded(canvas, region === a ? 3 : 2);
+      await expect(effect).toHaveCount(region === a ? 1 : 0);
       await expect(undoButton(page)).toBeDisabled();
       await expect(redoButton(page)).toBeDisabled();
       const before = await graphState(canvas);
@@ -252,11 +263,14 @@ test("editor: undoing a param change reaches the running graph", async ({ page }
   test.setTimeout(120_000);
   const { canvas, nodes, input, output, wires } = await openGraph(page);
   const gain = nodes.filter({ hasText: /^Gain/ });
+  const binary = page.waitForResponse(/\/transforms\/binaries$/);
   await dragStoreItem(page, /^Gain$/, canvas);
   await expect(gain.locator('[data-handleid^="in-"]')).toHaveCount(1);
   await connect(page, sourceHandle(input), targetHandle(gain));
   await connect(page, sourceHandle(gain), targetHandle(output));
   await expect(wires).toHaveCount(2);
+  // Compile does not retry when a binary arrives after it was pressed.
+  await (await binary).finished();
   await page.getByRole("button", { name: "Compile", exact: true }).click();
   await expect(page.getByText("Playable: yes")).toBeVisible({ timeout: 30_000 });
   await expectAudibleInEditor(page);

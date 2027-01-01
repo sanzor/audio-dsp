@@ -31,16 +31,16 @@ describe("contentKey", () => {
 });
 
 describe("shouldLoadSavedGraph", () => {
-  const arrival = { replaced: false, canvas: "a", baseline: "a", incoming: "b", sent: new Set<string>() };
+  const arrival = { replaced: false, canvas: "a", baseline: "a", incoming: "b" };
 
   it("loads a replacement, and a change elsewhere into an unedited canvas", () => {
     expect(shouldLoadSavedGraph({ ...arrival, replaced: true, canvas: "edited" })).toBe(true);
     expect(shouldLoadSavedGraph(arrival)).toBe(true);
   });
 
-  it("never loads over unsaved edits or for the echo of a save", () => {
+  it("never loads over unsaved edits or for what the canvas or baseline already holds", () => {
     expect(shouldLoadSavedGraph({ ...arrival, canvas: "edited" })).toBe(false);
-    expect(shouldLoadSavedGraph({ ...arrival, sent: new Set(["b"]) })).toBe(false);
+    expect(shouldLoadSavedGraph({ ...arrival, canvas: "b" })).toBe(false);
     expect(shouldLoadSavedGraph({ ...arrival, incoming: "a" })).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { useCreatorStore, isSourceDirty, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
@@ -11,6 +11,11 @@ import { useTransformDraftController } from "@/creator/controllers/TransformDraf
 import { usePublishGate } from "@/creator/controllers/usePublishGate";
 import { PublishControls } from "./publish-controls";
 import { validateTransformSource } from "./validateTransformSource";
+import { SourceRestoreBanner } from "./source-restore-banner";
+import { useSavesRunning } from "@/creator/api/transform-drafts/mutations";
+import { restoreOffer } from "@/creator/domain/sourceBackup";
+import { backupStorage } from "@/creator/state/sourceBackupSync";
+import { useAuthStore } from "@/shared/auth/stores/authStore";
 import { ToolbarButton } from "./toolbar-button";
 import { PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE } from "./primitive-transform-template";
 
@@ -60,12 +65,23 @@ export function CreatorCodeEditor() {
   const access = useTransformAccess(selectedId);
   const canEdit = access === "owner";
   const editingForSelected = canEdit && editing?.transformId === selectedId ? editing : null;
+  // A save of this transform still running (it was left and reopened) decides
+  // what the saved source is, so the buffer waits for it.
+  const savesRunning = useSavesRunning(selectedId ?? -1);
+  const userId = useAuthStore((s) => s.user?.id);
   useEffect(() => {
     if (!canEdit || selectedId == null || editingForSelected != null) return;
-    if (isDraftLoading) return;
+    if (isDraftLoading || savesRunning > 0) return;
     if (draft?.transform_id !== selectedId) return;
-    beginEditingTransformSource(selectedId, draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE);
-  }, [canEdit, selectedId, draft, isDraftLoading, editingForSelected, beginEditingTransformSource]);
+    const saved = draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE;
+    beginEditingTransformSource(selectedId, saved);
+    const storage = backupStorage();
+    const offer = storage && userId != null ? restoreOffer(storage, userId, selectedId, saved) : null;
+    useCreatorStore.setState({ sourceRestore: offer && { ...offer, transformId: selectedId } });
+  }, [canEdit, selectedId, draft, isDraftLoading, savesRunning, userId, editingForSelected, beginEditingTransformSource]);
+  // Restoring into a mounted editor is an edit Monaco can undo.
+  const [editorMounted, setEditorMounted] = useState(false);
+  const editorRef = useRef<{ pushUndoStop: () => void } | null>(null);
 
   const savedCode =
     draft != null && draft.transform_id === selectedId ? draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE : "";
@@ -85,12 +101,12 @@ export function CreatorCodeEditor() {
   const metadataForSelected = editingMetadata?.transformId === selectedId ? editingMetadata : null;
   const metadataDirty = isMetadataDirty(metadataForSelected);
 
-  const { handleSave: saveDraft, saveMutation, handleCheckSource, checkMutation, handlePublish: publishDraft, publishMutation } =
+  const { handleSaveAsync: saveDraft, saveMutation, handleCheckSource, checkMutation, handlePublish: publishDraft, publishMutation } =
     useTransformDraftController(selectedId ?? -1);
   const publishGate = usePublishGate({
     transformId: selectedId,
     unsaved: isDirty || metadataDirty,
-    saving: saveMutation.isPending,
+    saving: saveMutation.isPending || savesRunning > 0,
     published: publishMutation.data,
   });
 
@@ -148,12 +164,18 @@ export function CreatorCodeEditor() {
       ? { name: metadataForSelected!.name, description: metadataForSelected!.description }
       : {};
 
-    saveDraft({ source_code: source, ...metadataPayload }, () => {
-      markTransformSourceSaved(selectedId, source);
-      if (includeMetadata) {
-        markTransformMetadataSaved(selectedId, metadataForSelected!.name, metadataForSelected!.description);
-      }
-    });
+    // Not a mutate callback: those are dropped if the Creator is left meanwhile.
+    saveDraft({ source_code: source, ...metadataPayload }).then(
+      () => {
+        markTransformSourceSaved(selectedId, source);
+        if (includeMetadata) {
+          markTransformMetadataSaved(selectedId, metadataForSelected!.name, metadataForSelected!.description);
+        }
+        // A switch the prompt was holding for what is now saved.
+        useCreatorStore.getState().resolvePendingTransformActionIfSaved();
+      },
+      () => {} // shown from saveMutation.error
+    );
   }
 
   function handleCheck() {
@@ -283,6 +305,18 @@ export function CreatorCodeEditor() {
         </div>
       </div>
 
+      {canEdit && activeTab !== "output" && selectedId != null && (
+        <SourceRestoreBanner
+          transformId={selectedId}
+          ready={editorMounted && editingForSelected != null}
+          onRestore={(source) => {
+            // Its own undo step, apart from anything typed before.
+            editorRef.current?.pushUndoStop();
+            updateEditingTransformSource(source);
+          }}
+        />
+      )}
+
       {/* Monaco editor / output panel */}
       <div className="flex-1 min-h-0">
         {activeTab === "output" && canEdit ? (
@@ -299,6 +333,11 @@ export function CreatorCodeEditor() {
             height="100%"
             language={tabs.find((t) => t.id === activeTab)?.language ?? "rust"}
             value={code}
+            onMount={(editor) => {
+              editorRef.current = editor;
+              setEditorMounted(true);
+              editor.onDidDispose(() => setEditorMounted(false));
+            }}
             onChange={(value) => {
               if (canEdit) updateEditingTransformSource(value ?? "");
             }}

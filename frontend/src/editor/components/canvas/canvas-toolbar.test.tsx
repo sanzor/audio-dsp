@@ -1,4 +1,5 @@
 import { isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasToolbar } from "./canvas-toolbar";
 
@@ -55,5 +56,32 @@ describe("CanvasToolbar", () => {
 
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler.mock.calls[0]).toEqual([]);
+  });
+});
+
+// The status is its own component, so it is found by type and called.
+function statusText(saveStatus: Parameters<typeof CanvasToolbar>[0]["saveStatus"]): string {
+  const noop = () => {};
+  const tree = CanvasToolbar({
+    selectedGraphId: 1, hasClearableNodes: true, isSaving: false, effectsEnabled: false,
+    graphPlaybackState: { compiled: false, playable: false, reason: null }, canActivate: false,
+    onCompile: noop, onActivate: noop, onSave: noop, onToggleEffects: noop, onFitView: noop,
+    onClearNodes: noop, onRename: noop, onDelete: noop, onCopy: noop,
+    canUndo: false, canRedo: false, onUndo: noop, onRedo: noop, saveStatus,
+  });
+  return renderToStaticMarkup(tree).match(/aria-label="Save status"[^>]*>(.*?)<\/span>/)?.[1] ?? "";
+}
+
+describe("CanvasToolbar save status", () => {
+  const status = { status: null, failure: null, failedElsewhere: false };
+
+  it.each([
+    [{ ...status, status: "saving" as const }, "Saving…"],
+    [{ ...status, status: "saved" as const }, "Saved"],
+    [{ ...status, status: "failed" as const, failure: "Forbidden" }, "Not saved: Forbidden"],
+    [{ ...status, status: "saved" as const, failedElsewhere: true }, "Not saved: another graph"],
+    [status, ""],
+  ])("%o reads %s", (saveStatus, text) => {
+    expect(statusText(saveStatus)).toBe(text);
   });
 });

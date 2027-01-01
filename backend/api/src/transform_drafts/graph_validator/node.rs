@@ -14,3 +14,23 @@ pub enum Node {
     Input(Input),
     Output(Output),
 }
+
+impl Node {
+    pub fn node_id(&self) -> i64 {
+        match self {
+            Node::Primitive(p) => p.node_id,
+            Node::Composite(c) => c.node_id,
+            Node::Input(i) => i.node_id,
+            Node::Output(o) => o.node_id,
+        }
+    }
+
+    pub fn is_disabled(&self) -> bool {
+        match self {
+            Node::Primitive(p) => p.disabled,
+            Node::Composite(c) => c.disabled,
+            Node::Input(i) => i.disabled,
+            Node::Output(o) => o.disabled,
+        }
+    }
+}

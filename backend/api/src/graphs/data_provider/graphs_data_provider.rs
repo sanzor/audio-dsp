@@ -1,3 +1,4 @@
+use crate::domain::data_error::DataError;
 use domain::{
     db::{
         db_graph::{DbGraph, GraphId},
@@ -31,7 +32,7 @@ pub trait GraphsDataProvider: Send + Sync {
         &self,
         params: SaveGraphStateParams,
         workspace_id: i32,
-    ) -> Result<DbGraph, String>;
+    ) -> Result<DbGraph, DataError>;
     async fn delete_graph(
         &self,
         params: DeleteGraphParams,

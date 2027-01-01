@@ -45,28 +45,55 @@ describe("finished saves of the source and metadata buffers", () => {
 });
 
 describe("resolvePendingTransformActionIfSaved", () => {
-  const openDirtyCompositeAndSwitch = () => {
-    composite().beginEditingCompositeGraph(1, undefined, new Map());
-    composite().addIoNode("input", { x: 0, y: 0 });
+  const openDirtySourceAndSwitch = () => {
+    store().beginEditingTransformSource(1, "a");
+    store().updateEditingTransformSource("ab");
     store().requestSelectTransform(2);
   };
 
   it("continues once everything is saved", () => {
-    openDirtyCompositeAndSwitch();
-    composite().markSaved(composite().editingGraph!.revision);
+    openDirtySourceAndSwitch();
+    store().markTransformSourceSaved(1, "ab");
     store().resolvePendingTransformActionIfSaved();
     expect(store().selectedTransformId).toBe(2);
     expect(store().pendingTransformAction).toBeNull();
   });
 
-  it("keeps the graph open when it changed after the save was sent", () => {
-    openDirtyCompositeAndSwitch();
-    const sent = composite().editingGraph!.revision;
-    composite().removeNode(1);
-    composite().markSaved(sent);
+  it("keeps the source open when it changed after the save was sent", () => {
+    openDirtySourceAndSwitch();
+    store().updateEditingTransformSource("abc");
+    store().markTransformSourceSaved(1, "ab");
     store().resolvePendingTransformActionIfSaved();
     expect(store().selectedTransformId).toBe(1);
-    expect(composite().editingGraph?.transformId).toBe(1);
+    expect(store().pendingTransformAction).toEqual({ kind: "select", transformId: 2 });
+  });
+});
+
+describe("composite drafts", () => {
+  const openRenamedDirtyComposite = () => {
+    composite().beginEditingCompositeGraph(1, undefined, new Map());
+    composite().addIoNode("input", { x: 0, y: 0 });
+    store().beginEditingTransformMetadata(1, "a", "");
+    store().updateEditingTransformMetadata({ name: "b" });
+  };
+
+  it("never holds a switch or a create back: they are autosaved", () => {
+    openRenamedDirtyComposite();
+    store().requestSelectTransform(2);
+    expect(store().pendingTransformAction).toBeNull();
+    expect(store().selectedTransformId).toBe(2);
+
+    openRenamedDirtyComposite();
+    store().requestCreateTransform();
+    expect(store().pendingTransformAction).toBeNull();
+    expect(store().createTransformOpen).toBe(true);
+  });
+
+  it("still asks about a primitive's unsaved name", () => {
+    composite().reset();
+    store().beginEditingTransformMetadata(1, "a", "");
+    store().updateEditingTransformMetadata({ name: "b" });
+    store().requestSelectTransform(2);
     expect(store().pendingTransformAction).toEqual({ kind: "select", transformId: 2 });
   });
 });

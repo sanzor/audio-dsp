@@ -156,6 +156,8 @@ export function useSaveCompileFlow({
         saveHideTimerRef.current = null;
       }, 550);
     } catch (error) {
+      // Shown here and in the save status; onClick has nobody to throw to.
+      console.error("Failed to save graph:", error);
       clearSaveTimers();
       setSaveState("error");
       setSaveProgress(100);
@@ -164,7 +166,6 @@ export function useSaveCompileFlow({
         setSaveProgress(0);
         saveHideTimerRef.current = null;
       }, 1800);
-      throw error;
     }
   }, [graphId, nodes, edges, handleSaveGraph, saveState, clearCompileWaitTimer, clearSaveTimers]);
 

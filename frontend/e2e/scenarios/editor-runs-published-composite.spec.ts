@@ -42,6 +42,7 @@ test("editor: a published composite is audible in a region graph", async ({ page
   const workletProblems = collectConsole(page, /MODULE_ERROR|RUNTIME_ERROR|Failed to initialize/);
   const overlayProblem = page.getByText(/failed to load|crashed during playback|plays dry/);
   await page.goto("/dashboard");
+  const binary = page.waitForResponse(/\/transforms\/binaries$/);
 
   await test.step("wire Input -> composite -> Output in the region's graph", async () => {
     await openRegion(page, `${regionName}-set`, regionName);
@@ -63,6 +64,8 @@ test("editor: a published composite is audible in a region graph", async ({ page
 
   await test.step("save, compile and hear it with the region selected", async () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
+    // Compile does not retry when a binary arrives after it was pressed (older than KAN-57).
+    await (await binary).finished();
     await page.getByRole("button", { name: "Compile", exact: true }).click();
     await expect(page.getByText("Compiled: yes")).toBeVisible({ timeout: 30_000 });
     // Effects are on by default: the toggle offers to turn them off.

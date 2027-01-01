@@ -11,4 +11,7 @@ pub struct Input {
     pub name: String,
     #[serde(default)]
     pub position: NodePosition,
+    /// See `GraphDefinition::enabled`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }

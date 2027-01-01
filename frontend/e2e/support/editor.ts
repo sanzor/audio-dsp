@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { waitForStableViewport } from "./canvas";
+import { connect, dragStoreItem, sourceHandle, targetHandle, waitForStableViewport } from "./canvas";
 import { expectSustainedOutput } from "./levels";
 
 // Editor surface (/dashboard) steps.
@@ -51,4 +51,25 @@ export async function finishSave(page: Page, release: () => void) {
   release();
   await (await refetch).finished();
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+/** Drops a Gain node and wires Input -> Gain -> Output in the open, empty graph. Returns the Gain node. */
+export async function wireGain(page: Page) {
+  const { canvas, nodes, input, output, wires } = editorCanvas(page);
+  const gain = nodes.filter({ hasText: /^Gain/ });
+  await dragStoreItem(page, /^Gain$/, canvas);
+  await expect(gain.locator('[data-handleid^="in-"]')).toHaveCount(1);
+  await connect(page, sourceHandle(input), targetHandle(gain));
+  await connect(page, sourceHandle(gain), targetHandle(output));
+  await expect(wires).toHaveCount(2);
+  return gain;
+}
+
+/** Sets a node's first parameter through its details dialog. */
+export async function setFirstParam(page: Page, node: Locator, value: string) {
+  await node.dblclick();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#param-value-0").fill(value);
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(dialog).toHaveCount(0);
 }

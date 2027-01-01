@@ -1,4 +1,5 @@
 import type React from "react";
+import type { SaveStatus } from "@/editor/api/graphs/graphSaver";
 import type { GraphPlaybackState } from "@/editor/state/WorkletStore";
 
 interface CanvasToolbarProps {
@@ -11,6 +12,7 @@ interface CanvasToolbarProps {
   onCompile: () => void;
   onActivate: () => void;
   onSave: () => void;
+  saveStatus?: { status: SaveStatus | null; failure: string | null; failedElsewhere: boolean };
   onToggleEffects: () => void;
   onFitView: () => void;
   onClearNodes: () => void;
@@ -33,6 +35,7 @@ export function CanvasToolbar({
   onCompile,
   onActivate,
   onSave,
+  saveStatus,
   onToggleEffects,
   onFitView,
   onClearNodes,
@@ -152,6 +155,7 @@ export function CanvasToolbar({
       <button style={hasGraph && !isSaving ? btnBase : btnDisabled} disabled={!hasGraph || isSaving} onClick={() => onSave()}>
         {isSaving ? "Saving..." : "Save"}
       </button>
+      <SaveStatusText saveStatus={hasGraph ? saveStatus : undefined} />
       <button style={canUndo ? btnBase : btnDisabled} disabled={!canUndo} onClick={() => onUndo()} title="Ctrl/Cmd+Z">
         Undo
       </button>
@@ -174,5 +178,28 @@ export function CanvasToolbar({
         Copy
       </button>
     </div>
+  );
+}
+
+const STATUS_TEXT: Record<SaveStatus, string> = { saving: "Saving…", saved: "Saved", failed: "Not saved" };
+
+function SaveStatusText({ saveStatus }: Pick<CanvasToolbarProps, "saveStatus">) {
+  if (!saveStatus) return null;
+  const { status, failure, failedElsewhere } = saveStatus;
+  const elsewhere = status !== "failed" && failedElsewhere;
+  if (!status && !elsewhere) return null;
+  const reason = failure ? (failure.length > 60 ? `${failure.slice(0, 60)}…` : failure) : null;
+
+  return (
+    <span
+      role="status"
+      aria-label="Save status"
+      title={failure ?? undefined}
+      // A fixed floor, so that Saving…/Saved doesn't move the buttons after it.
+      style={{ display: "inline-block", minWidth: "4.5em", fontSize: "0.72rem", color: status === "failed" || elsewhere ? "#fecaca" : "var(--text-muted)" }}
+    >
+      {elsewhere ? "Not saved: another graph" : status && STATUS_TEXT[status]}
+      {reason && `: ${reason}`}
+    </span>
   );
 }

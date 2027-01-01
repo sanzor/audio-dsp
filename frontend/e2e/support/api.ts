@@ -46,6 +46,16 @@ export async function savedChainComposite(request: APIRequestContext, name: stri
   return draft.transform_id;
 }
 
+/** Saves a composite draft's graph. */
+export async function saveDraftGraph(request: APIRequestContext, id: number, graph: object) {
+  await send(request, "put", `/api/draft_transforms/${id}/save`, { data: { graph_definition: graph } });
+}
+
+/** A composite draft's stored graph. */
+export async function draftGraph(request: APIRequestContext, id: number) {
+  return JSON.parse((await send(request, "get", `/api/draft_transforms/${id}`)).metadata_json);
+}
+
 export async function draftSource(request: APIRequestContext, id: number): Promise<string> {
   return (await send(request, "get", `/api/draft_transforms/${id}`)).source_code;
 }

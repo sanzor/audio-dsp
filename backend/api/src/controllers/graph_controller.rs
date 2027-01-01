@@ -302,7 +302,10 @@ pub struct SaveGraphStateRequest {
     path = "/graphs/save-state",
     tag = "graphs",
     request_body = SaveGraphStateRequest,
-    responses((status = 200, description = "Graph state saved", body = serde_json::Value))
+    responses(
+        (status = 200, description = "Graph state saved", body = serde_json::Value),
+        (status = 404, description = "No such graph in this workspace")
+    )
 )]
 #[put("/save-state")]
 pub async fn save_graph_state(

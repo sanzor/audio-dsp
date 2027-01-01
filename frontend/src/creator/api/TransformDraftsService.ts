@@ -109,11 +109,13 @@ export async function apiDeleteTransform(transform_id: number): Promise<void> {
 // rejected (nothing persisted) if it doesn't compile/isn't well-formed.
 export async function apiSaveTransform(
   transform_id: number,
-  params: SaveDraftParams
+  params: SaveDraftParams,
+  signal?: AbortSignal
 ): Promise<TransformDraftDefinition> {
   return http.put<TransformDraftDefinition, SaveDraftParams>(
     `/draft_transforms/${transform_id}/save`,
-    params
+    params,
+    signal
   );
 }
 
@@ -176,10 +178,12 @@ export async function apiValidateCompositeGraph(
 // PublishDraftParams above).
 export async function apiPublishTransform(
   transform_id: number,
-  params: PublishDraftParams
+  params: PublishDraftParams,
+  signal?: AbortSignal
 ): Promise<PublishDraftResponse> {
   return http.post<PublishDraftResponse, PublishDraftParams>(
     `/draft_transforms/${transform_id}/publish`,
-    params
+    params,
+    signal
   );
 }

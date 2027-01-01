@@ -12,6 +12,8 @@ import {
   type CreateRegionSetResult,
   type RemoveRegionSetParams,
 } from '@/editor/api/region-sets/RegionSetsService';
+import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
+import type { Suspension } from '@/editor/api/graphs/graphSaver';
 import { normalizeRegionWithCascade, cascadeDeleteRegion } from '@/editor/api/regions/mutations';
 import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackRegionSet } from '@/editor/domain/RegionSet/NormalizedTrackRegionSet';
@@ -131,6 +133,9 @@ export const cascadeDeleteRegionSet = (setId: number): void => {
   removeRegionSet(setId);
 };
 
+const graphIdsOfRegionSet = (setId: number) =>
+  graphIdsOfRegions(useRegionSetStore.getState().getRegionSet(setId)?.region_ids ?? []);
+
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
 export const useCreateRegionSet = () => {
@@ -158,7 +163,10 @@ export const useCopyRegionSet = () => {
   const attachRegionSet = useTrackStore.getState().attachRegionSet;
 
   return useMutation<CreateRegionSetResult, Error, CopyRegionSetParams>({
-    mutationFn: (params) => apiCopyRegionSet(params),
+    mutationFn: async (params) => {
+      await saveBeforeCopy(graphIdsOfRegionSet(params.regionSetId));
+      return apiCopyRegionSet(params);
+    },
     onSuccess: (data) => {
       const normalized = normalizeRegionSetWithCascade(data);
       addRegionSet(normalized);
@@ -180,19 +188,22 @@ export const useDeleteRegionSet = () => {
     void,
     Error,
     RemoveRegionSetParams,
-    { previousSet?: NormalizedTrackRegionSet; previousRegions: NormalizedTrackRegion[] }
+    { previousSet?: NormalizedTrackRegionSet; previousRegions: NormalizedTrackRegion[]; pending: Suspension }
   >({
     mutationFn: (params) => apiRemoveRegionSet(params),
     onMutate: async (params) => {
+      // Before the await: a timer must not fire during it.
+      const pending = graphSaver.suspend(graphIdsOfRegionSet(params.regionSetId));
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.regionSets.byId(params.regionSetId) });
       const previousSet = getRegionSet(params.regionSetId);
       const previousRegions = previousSet
         ? previousSet.region_ids.map((id) => getRegion(id)).filter((r): r is NormalizedTrackRegion => Boolean(r))
         : [];
       if (previousSet) cascadeDeleteRegionSet(params.regionSetId);
-      return { previousSet, previousRegions };
+      return { previousSet, previousRegions, pending };
     },
     onSuccess: (_data, params, ctx) => {
+      ctx.pending.discard();
       if (ctx?.previousSet) {
         removeRegionSetFromCaches(queryClient, ctx.previousSet.trackId, params.regionSetId);
       }
@@ -207,6 +218,7 @@ export const useDeleteRegionSet = () => {
         attachRegionSet(ctx.previousSet.trackId, ctx.previousSet.id);
         ctx.previousRegions.forEach((r) => addRegion(r));
       }
+      ctx?.pending.resume();
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.regionSets.byId(params.regionSetId) });
       if (ctx?.previousSet) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.regionSets.byTrack(ctx.previousSet.trackId) });

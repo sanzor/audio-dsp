@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useCreatorStore } from "@/creator/state/CreatorStore";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import { primitiveParamKey, seedParamValues, sortedByParamOrder } from "@/creator/domain/primitiveParams";
 import type { TransformPort } from "@/shared/domain/Transform/TransformPort";
@@ -148,7 +149,12 @@ function MetadataEditor({ transformId, initialName, initialDescription }: Metada
   const editingForSelected = editing?.transformId === transformId ? editing : null;
   useEffect(() => {
     if (editingForSelected != null) return;
-    beginEditingTransformMetadata(transformId, initialName, initialDescription);
+    beginEditingTransformMetadata(
+      transformId,
+      initialName,
+      initialDescription,
+      compositeAutosaver.unsaved(transformId) ?? undefined
+    );
   }, [transformId, initialName, initialDescription, editingForSelected, beginEditingTransformMetadata]);
 
   const name = editingForSelected?.name ?? initialName;

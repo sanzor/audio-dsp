@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { savedChainComposite, savedPrimitiveDraft, seededTransformId } from "../support/api";
 import { connect, dragPaletteItem, sourceHandle, targetHandle, waitForStableViewport } from "../support/canvas";
-import { sidebarRow } from "../support/creator";
+import { saveGraph, saveStatus, sidebarRow } from "../support/creator";
 import { expectGraph, graphState, redoButton, undoButton, walkHistory } from "../support/history";
 import { holdResponse, moveNodeBy, nodePosition } from "../support/saves";
 import { uniqueName } from "../support/session";
@@ -30,7 +30,6 @@ async function openComposite(page: Page) {
     nodes,
     wires: canvas.locator(".react-flow__edge"),
     node: (id: number) => canvas.locator(`.react-flow__node[data-id="${id}"]`),
-    save: page.getByRole("button", { name: "Save Draft" }),
   };
 }
 
@@ -39,7 +38,7 @@ const clickTitle = (node: Locator, modifiers?: ["Control"]) => node.click({ posi
 
 test("creator: every composite action is one step, back to the start and forward again", async ({ page }) => {
   test.setTimeout(180_000);
-  const { canvas, nodes, wires, node, save } = await openComposite(page);
+  const { name, canvas, nodes, wires, node } = await openComposite(page);
   const [input, leaf, added] = [node(1), node(2), node(4)];
   await expect(undoButton(page)).toBeDisabled();
   const states = [await graphState(canvas)];
@@ -92,19 +91,27 @@ test("creator: every composite action is one step, back to the start and forward
   await walkHistory(page, canvas, states);
 
   await test.step("undo while a save runs", async () => {
+    await saveGraph(page);
     const held = await holdResponse(page, SAVE_DRAFT);
-    await save.click();
-    await held.applied;
-    await page.keyboard.press("Control+z");
-    await expectGraph(canvas, states.at(-2)!);
-    held.release();
-    await expect(page.getByRole("button", { name: "Saving…" })).toHaveCount(0);
-    await expect(save).toBeEnabled();
-    await expectGraph(canvas, states.at(-2)!);
-    await redoButton(page).click();
-    await expectGraph(canvas, states.at(-1)!);
     await undoButton(page).click();
+    await held.applied; // the autosave of that undo
+    // Newer than what is being saved.
+    await page.keyboard.press("Control+z");
+    await expectGraph(canvas, states.at(-3)!);
+    held.release();
+    await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
+    await expectGraph(canvas, states.at(-3)!);
+    await redoButton(page).click();
     await expectGraph(canvas, states.at(-2)!);
+    await page.keyboard.press("Control+z");
+    await expectGraph(canvas, states.at(-3)!);
+    await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
+
+    // And it is what was stored.
+    await page.reload();
+    await sidebarRow(page, name).click();
+    await expect(nodes.locator('[data-handleid="in-In"]').first()).toBeVisible({ timeout: 30_000 });
+    await expectGraph(canvas, states.at(-3)!);
   });
 });
 
@@ -112,7 +119,7 @@ test("creator: undo keys leave fields, dialogs and the code editor alone", async
   test.setTimeout(180_000);
   const primitive = uniqueName("gain");
   await savedPrimitiveDraft(page.request, primitive);
-  const { name, canvas, node, save } = await openComposite(page);
+  const { name, canvas, node } = await openComposite(page);
   await moveNodeBy(page, node(2), 0, 80);
   const moved = await graphState(canvas);
   const unchanged = async () => {
@@ -138,18 +145,17 @@ test("creator: undo keys leave fields, dialogs and the code editor alone", async
     await page.getByTitle("Close", { exact: true }).click();
   });
 
-  await test.step("the unsaved-changes dialog", async () => {
-    await sidebarRow(page, primitive).click();
-    const prompt = page.getByRole("dialog").filter({ hasText: "Unsaved Composite Graph" });
-    await expect(prompt).toBeVisible();
+  await test.step("a dialog", async () => {
+    await page.getByRole("button", { name: "Sources" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
     await unchanged();
-    await prompt.getByRole("button", { name: "Stay" }).click();
-    await expect(prompt).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
   });
 
   await test.step("the primitive's code editor undoes text only", async () => {
-    await save.click();
-    await expect(save).toBeDisabled();
+    await saveGraph(page);
     await sidebarRow(page, primitive).click();
     const code = page.locator(".monaco-editor .view-lines").first();
     await expect(code).toContainText("fn ", { timeout: 30_000 });

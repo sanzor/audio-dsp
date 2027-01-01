@@ -11,6 +11,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 // ----------------------------------------------------
 
 type GraphCache = Map<number, Graph>;
+export type GraphContent = Pick<Graph, 'nodes' | 'edges'>;
 
 interface GraphState {
     graphs: GraphCache;
@@ -18,6 +19,9 @@ interface GraphState {
     // Bumped when a saved graph is deliberately replaced, so that an open
     // canvas reloads it even over unsaved edits.
     revisions: ReadonlyMap<number, number>;
+    // Content not yet confirmed saved (graphSaver). It lies over whatever the
+    // server sends, so `graphs` always shows the newest content handed over.
+    unsaved: ReadonlyMap<number, GraphContent>;
 }
 
 interface GraphActions {
@@ -28,10 +32,17 @@ interface GraphActions {
     removeGraph: (graphId: number) => void;
     updateGraph: (graphId: number, updates: Partial<Graph>) => void;
     markReplaced: (graphId: number) => void;
+    setUnsaved: (graphId: number, content: GraphContent) => void;
+    dropUnsaved: (graphId: number) => void;
     clear: () => void;
 }
 
 type GraphStore = GraphState & GraphActions;
+
+function overlaid(graph: Graph, unsaved: ReadonlyMap<number, GraphContent>): Graph {
+    const content = unsaved.get(graph.id);
+    return content ? { ...graph, ...content } : graph;
+}
 
 // ----------------------------------------------------
 // 2. Zustand Store Implementation
@@ -41,12 +52,13 @@ export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphSt
     graphs: new Map(),
     loading: true,
     revisions: new Map(),
+    unsaved: new Map(),
 
     // --- CRUD ---
 
     setAllGraphs: (newGraphs: Graph[]) => {
         const setMap = new Map<number, Graph>();
-        newGraphs.forEach(s => setMap.set(s.id, s));
+        newGraphs.forEach(s => setMap.set(s.id, overlaid(s, get().unsaved)));
         set({ graphs: setMap, loading: false });
     },
 
@@ -56,7 +68,7 @@ export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphSt
 
     addGraph: (graphToAdd: Graph) => set((state: GraphState) => {
         const newMap = new Map(state.graphs);
-        newMap.set(graphToAdd.id, graphToAdd);
+        newMap.set(graphToAdd.id, overlaid(graphToAdd, state.unsaved));
         return { graphs: newMap };
     }),
 
@@ -71,7 +83,7 @@ export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphSt
         if (!setEntity) return state;
 
         const newMap = new Map(state.graphs);
-        newMap.set(graphId, { ...setEntity, ...updates });
+        newMap.set(graphId, overlaid({ ...setEntity, ...updates }, state.unsaved));
         return { graphs: newMap };
     }),
 
@@ -79,5 +91,19 @@ export const useGraphStore: UseBoundStore<StoreApi<GraphStore>> = create<GraphSt
         revisions: new Map(state.revisions).set(graphId, (state.revisions.get(graphId) ?? 0) + 1),
     })),
 
+    setUnsaved: (graphId: number, content: GraphContent) => set((state: GraphState) => {
+        const unsaved = new Map(state.unsaved).set(graphId, content);
+        const graph = state.graphs.get(graphId);
+        return graph ? { unsaved, graphs: new Map(state.graphs).set(graphId, { ...graph, ...content }) } : { unsaved };
+    }),
+
+    dropUnsaved: (graphId: number) => set((state: GraphState) => {
+        const unsaved = new Map(state.unsaved);
+        unsaved.delete(graphId);
+        return { unsaved };
+    }),
+
+    // `unsaved` survives: the stores are cleared whenever the dashboard is
+    // opened, and the edits must still be there.
     clear: () => set({ graphs: new Map(), loading: true, revisions: new Map() }),
 }));

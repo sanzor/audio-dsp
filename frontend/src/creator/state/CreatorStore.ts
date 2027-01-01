@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useCompositeCanvasStore } from "@/creator/state/CompositeCanvasStore";
+import type { RestoreOffer } from "@/creator/domain/sourceBackup";
 
 export interface EditingTransformSource {
   transformId: number;
@@ -40,9 +41,18 @@ interface CreatorState {
   // buffer — lets code-editor.tsx's Save Draft button flush a pending
   // metadata edit without a callback into the sibling panel component.
   editingTransformMetadata: EditingTransformMetadata | null;
-  beginEditingTransformMetadata: (transformId: number, initialName: string, initialDescription: string) => void;
+  // `unsaved` holds values typed earlier and not stored yet (composites).
+  beginEditingTransformMetadata: (
+    transformId: number,
+    initialName: string,
+    initialDescription: string,
+    unsaved?: { name?: string; description?: string }
+  ) => void;
   updateEditingTransformMetadata: (patch: Partial<{ name: string; description: string }>) => void;
   markTransformMetadataSaved: (transformId: number, savedName: string, savedDescription: string) => void;
+
+  // A browser backup of unsaved source, offered for the open primitive.
+  sourceRestore: (RestoreOffer & { transformId: number }) | null;
 
   // Set when a select/create action was blocked by unsaved source changes;
   // the confirm modal resolves or cancels it.
@@ -73,19 +83,26 @@ export const isMetadataDirty = (editing: EditingTransformMetadata | null) =>
   editing != null &&
   (editing.name !== editing.originalName || editing.description !== editing.originalDescription);
 
+// A composite's name/description is autosaved with its graph, so only a
+// primitive's holds a switch back.
+function metadataNeedsPrompt(editing: EditingTransformMetadata | null): boolean {
+  const composite = useCompositeCanvasStore.getState().editingGraph;
+  return isMetadataDirty(editing) && composite?.transformId !== editing?.transformId;
+}
+
 export const useCreatorStore = create<CreatorState>()((set, get) => {
+  const closed = {
+    editingTransformSource: null,
+    editingTransformMetadata: null,
+    sourceRestore: null,
+    pendingTransformAction: null,
+  };
   const applyTransformAction = (action: PendingTransformAction) => {
     useCompositeCanvasStore.getState().reset();
     if (action.kind === "select") {
-      set({
-        selectedTransformId: action.transformId,
-        editingTransformSource: null,
-        editingTransformMetadata: null,
-        pendingTransformAction: null,
-      });
+      set({ selectedTransformId: action.transformId, ...closed });
     } else {
-      set({ editingTransformSource: null, editingTransformMetadata: null, pendingTransformAction: null });
-      set({ createTransformOpen: true });
+      set({ ...closed, createTransformOpen: true });
     }
   };
 
@@ -108,14 +125,14 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
           }),
 
         editingTransformMetadata: null,
-        beginEditingTransformMetadata: (transformId, initialName, initialDescription) =>
+        beginEditingTransformMetadata: (transformId, initialName, initialDescription, unsaved) =>
           set({
             editingTransformMetadata: {
               transformId,
               originalName: initialName,
               originalDescription: initialDescription,
-              name: initialName,
-              description: initialDescription,
+              name: unsaved?.name ?? initialName,
+              description: unsaved?.description ?? initialDescription,
             },
           }),
         updateEditingTransformMetadata: (patch) =>
@@ -135,10 +152,12 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
             };
           }),
 
+        sourceRestore: null,
         pendingTransformAction: null,
         createTransformOpen: false,
         openCreateTransform: () => set({ createTransformOpen: true }),
         closeCreateTransform: () => set({ createTransformOpen: false }),
+        // Composite drafts never hold a switch back: they are saved on leaving.
         requestSelectTransform: (transformId) => {
           const state = get();
           if (state.selectedTransformId === transformId) return;
@@ -146,16 +165,12 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
           const editing = state.editingTransformSource;
           const leavingEditedTransform = editing != null && editing.transformId !== transformId;
 
-          const compositeGraph = useCompositeCanvasStore.getState().editingGraph;
-          const leavingEditedComposite = compositeGraph != null && compositeGraph.transformId !== transformId;
-
           const editingMetadata = state.editingTransformMetadata;
           const leavingEditedMetadata = editingMetadata != null && editingMetadata.transformId !== transformId;
 
           if (
             (leavingEditedTransform && isSourceDirty(editing)) ||
-            (leavingEditedComposite && useCompositeCanvasStore.getState().isDirty()) ||
-            (leavingEditedMetadata && isMetadataDirty(editingMetadata))
+            (leavingEditedMetadata && metadataNeedsPrompt(editingMetadata))
           ) {
             set({ pendingTransformAction: { kind: "select", transformId } });
             return;
@@ -164,13 +179,8 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
         },
 
         requestCreateTransform: () => {
-          const editing = get().editingTransformSource;
-          const editingMetadata = get().editingTransformMetadata;
-          if (
-            isSourceDirty(editing) ||
-            useCompositeCanvasStore.getState().isDirty() ||
-            isMetadataDirty(editingMetadata)
-          ) {
+          const { editingTransformSource, editingTransformMetadata } = get();
+          if (isSourceDirty(editingTransformSource) || metadataNeedsPrompt(editingTransformMetadata)) {
             set({ pendingTransformAction: { kind: "create" } });
             return;
           }
@@ -184,13 +194,7 @@ export const useCreatorStore = create<CreatorState>()((set, get) => {
 
         resolvePendingTransformActionIfSaved: () => {
           const { editingTransformSource, editingTransformMetadata, resolvePendingTransformAction } = get();
-          if (
-            isSourceDirty(editingTransformSource) ||
-            useCompositeCanvasStore.getState().isDirty() ||
-            isMetadataDirty(editingTransformMetadata)
-          ) {
-            return;
-          }
+          if (isSourceDirty(editingTransformSource) || metadataNeedsPrompt(editingTransformMetadata)) return;
           resolvePendingTransformAction();
         },
 

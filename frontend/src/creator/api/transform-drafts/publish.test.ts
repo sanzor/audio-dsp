@@ -1,9 +1,13 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { publishTransformOptions } from "./mutations";
-import { apiPublishTransform, type PublishDraftResponse } from "@/creator/api/TransformDraftsService";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
+import { apiPublishTransform, apiSaveTransform, type PublishDraftResponse } from "@/creator/api/TransformDraftsService";
 
-vi.mock("@/creator/api/TransformDraftsService", () => ({ apiPublishTransform: vi.fn() }));
+vi.mock("@/creator/api/TransformDraftsService", () => ({
+  apiPublishTransform: vi.fn(),
+  apiSaveTransform: vi.fn(),
+}));
 
 const response = (transformId: number): PublishDraftResponse => ({
   transform_id: transformId,
@@ -62,5 +66,36 @@ describe.each(["primitive", "composite"] as const)("publishing a %s, then select
     select();
     expect(observer.getCurrentResult().data).toBeUndefined();
     end();
+  });
+});
+
+describe("publishing a composite with unsaved edits", () => {
+  const draft = { graph_definition: { nodes: [], edges: [] }, revision: 1 };
+
+  it("saves them first, and publishes nothing if that fails", async () => {
+    const calls: string[] = [];
+    vi.mocked(apiSaveTransform).mockImplementation(async () => {
+      calls.push("save");
+      throw new Error("offline");
+    });
+    vi.mocked(apiPublishTransform).mockImplementation(async () => {
+      calls.push("publish");
+      return response(3);
+    });
+    const qc = new QueryClient();
+    compositeAutosaver.update(3, draft, "1");
+
+    const run = () => new MutationObserver(qc, publishTransformOptions(qc, 3)).mutate({ kind: "composite" });
+    await expect(run()).rejects.toThrow("offline");
+    expect(calls).toEqual(["save"]);
+
+    vi.mocked(apiSaveTransform).mockImplementation(async () => {
+      calls.push("save");
+      return { transform_id: 3 } as Awaited<ReturnType<typeof apiSaveTransform>>;
+    });
+    await run();
+    expect(calls).toEqual(["save", "save", "publish"]);
+    compositeAutosaver.reset();
+    qc.clear();
   });
 });

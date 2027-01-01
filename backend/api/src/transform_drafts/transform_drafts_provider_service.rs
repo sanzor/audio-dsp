@@ -394,9 +394,12 @@ impl TransformDraftsProviderService {
             })
             .map_err(ServiceError::Validation)?;
 
-        let graph: GraphDefinition = serde_json::from_str(&graph_json).map_err(|e| {
-            ServiceError::Internal(format!("graph validated but failed to re-parse: {e}"))
-        })?;
+        // The published version holds no disabled node or wire.
+        let graph = serde_json::from_str::<GraphDefinition>(&graph_json)
+            .map_err(|e| {
+                ServiceError::Internal(format!("graph validated but failed to re-parse: {e}"))
+            })?
+            .enabled();
         let metadata = TransformMetadataJson {
             name: draft.name.clone().unwrap_or_default(),
             description: draft.description.clone(),

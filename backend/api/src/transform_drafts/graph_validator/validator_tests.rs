@@ -81,6 +81,7 @@ fn primitive(node_id: i64, transform_id: i64) -> Node {
         node_id,
         transform_id: TransformId(transform_id),
         position: NodePosition::default(),
+        disabled: false,
     })
 }
 
@@ -89,6 +90,7 @@ fn composite(node_id: i64, transform_id: i64) -> Node {
         node_id,
         transform_id: TransformId(transform_id),
         position: NodePosition::default(),
+        disabled: false,
     })
 }
 
@@ -97,6 +99,7 @@ fn input(node_id: i64, name: &str) -> Node {
         node_id,
         name: name.to_string(),
         position: NodePosition::default(),
+        disabled: false,
     })
 }
 
@@ -105,6 +108,7 @@ fn output(node_id: i64, name: &str) -> Node {
         node_id,
         name: name.to_string(),
         position: NodePosition::default(),
+        disabled: false,
     })
 }
 
@@ -550,4 +554,71 @@ fn accepts_parallel_branches_that_merge() {
         ],
     };
     validate(graph, mixed_leaves()).expect("merging parallel branches is valid");
+}
+
+fn disabled(node: Node) -> Node {
+    match node {
+        Node::Primitive(mut p) => {
+            p.disabled = true;
+            Node::Primitive(p)
+        }
+        Node::Composite(mut c) => {
+            c.disabled = true;
+            Node::Composite(c)
+        }
+        Node::Input(mut i) => {
+            i.disabled = true;
+            Node::Input(i)
+        }
+        Node::Output(mut o) => {
+            o.disabled = true;
+            Node::Output(o)
+        }
+    }
+}
+
+#[test]
+fn ignores_disabled_nodes_and_their_wires() {
+    // A disabled leaf that is unknown, unwired to any Output and fed a second
+    // time into a single-cardinality port would fail every check.
+    let graph = chain_plus(
+        vec![disabled(primitive(9, 999))],
+        vec![edge(10, "signal", 9, "in"), edge(9, "out", 1, "in")],
+    );
+
+    assert_eq!(graph.referenced_transform_ids().len(), 1);
+    assert!(validate(graph.clone(), mixed_leaves()).is_ok());
+    let enabled = graph.enabled();
+    assert!(enabled.nodes.iter().all(|n| n.node_id() != 9));
+    assert!(enabled
+        .edges
+        .iter()
+        .all(|e| e.from_node_id != 9 && e.to_node_id != 9));
+}
+
+#[test]
+fn a_disabled_node_still_holds_its_id() {
+    let graph = chain_plus(vec![disabled(primitive(1, 2))], vec![]);
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert!(error.starts_with("node ids must be unique"), "{error}");
+}
+
+#[test]
+fn a_graph_with_everything_disabled_is_empty() {
+    let graph = GraphDefinition {
+        nodes: vec![disabled(primitive(1, 10))],
+        edges: vec![],
+    };
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert_eq!(error, "a composite must contain at least one node");
+}
+
+#[test]
+fn disabled_is_omitted_when_false_and_defaults_to_false() {
+    let enabled = serde_json::to_value(primitive(1, 10)).unwrap();
+    assert!(enabled.get("disabled").is_none());
+    let parsed: Node = serde_json::from_value(enabled).unwrap();
+    assert!(!parsed.is_disabled());
+    let off = serde_json::to_value(disabled(primitive(1, 10))).unwrap();
+    assert_eq!(off["disabled"], serde_json::Value::Bool(true));
 }

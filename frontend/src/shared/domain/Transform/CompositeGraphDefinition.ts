@@ -49,6 +49,9 @@ export interface CompositeLeafNode {
   // Canvas position, persisted server-side. Old saved composites predating
   // this field deserialize it as `{x:0, y:0}` (backend `serde(default)`).
   position: { x: number; y: number };
+  // Kept in the draft but treated as absent, with its wires, by Validate,
+  // Publish and preview; never in a published version. Omitted when false.
+  disabled?: boolean;
 }
 
 export interface CompositeIoNode {
@@ -62,6 +65,7 @@ export interface CompositeIoNode {
   // Canvas position, persisted server-side. Old saved composites predating
   // this field deserialize it as `{x:0, y:0}` (backend `serde(default)`).
   position: { x: number; y: number };
+  disabled?: boolean;
 }
 
 export interface CompositeEdge {

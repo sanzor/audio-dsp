@@ -11,6 +11,8 @@ use domain::{
 };
 use sqlx::PgPool;
 
+use crate::domain::data_error::DataError;
+
 use super::graphs_data_provider::GraphsDataProvider;
 
 pub struct PostgresGraphsDataProvider {
@@ -119,8 +121,8 @@ impl GraphsDataProvider for PostgresGraphsDataProvider {
         &self,
         params: SaveGraphStateParams,
         workspace_id: i32,
-    ) -> Result<DbGraph, String> {
-        sqlx::query_as::<_, DbGraph>(
+    ) -> Result<DbGraph, DataError> {
+        let saved = sqlx::query_as::<_, DbGraph>(
             r#"
             UPDATE graphs g
             SET graph_state = $2,
@@ -136,9 +138,13 @@ impl GraphsDataProvider for PostgresGraphsDataProvider {
         .bind(params.graph_id)
         .bind(params.state)
         .bind(workspace_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|e| e.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        // No row: there is no such graph in this workspace.
+        match saved {
+            Some(graph) => Ok(graph),
+            None => Err(DataError::NotFound),
+        }
     }
 
     async fn delete_graph(

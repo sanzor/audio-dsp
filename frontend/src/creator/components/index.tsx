@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
+import { startCreatorSaving } from "@/creator/state/creatorSaving";
 import { CreatorHeader } from "./header";
 import { TransformsSidebar } from "./transforms-sidebar";
 import { CreatorWorkspace } from "./creator-workspace";
@@ -14,6 +17,13 @@ type BuildTab = "build" | "test" | "deploy";
 export function CreatorShell() {
   const [activeTab, setActiveTab] = useState<BuildTab>("build");
   const [sourcesOpen, setSourcesOpen] = useState(false);
+
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    startCreatorSaving(queryClient);
+    // Leaving the Creator saves at once.
+    return () => compositeAutosaver.flushAll();
+  }, [queryClient]);
 
   return (
     <div

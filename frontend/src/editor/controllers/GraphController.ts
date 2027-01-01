@@ -1,10 +1,10 @@
 // hooks/useGraphController.ts
 
 import { useUIStore } from "@/editor/state/UIStore";
-import { useDeleteGraph, useEditGraph, useSaveGraphState } from "@/editor/api/graphs/mutations";
+import { useDeleteGraph, useEditGraph } from "@/editor/api/graphs/mutations";
 import { useGraphStore } from "@/editor/state/GraphStore";
-import type { Node as RFNode, Edge as RFEdge } from "reactflow";
-import { flowToGraphRepr } from "@/editor/audio/pipeline/flowToGraphRepr";
+import { graphSaver, saveContent, showSaveNotice, useSaveNoticeStore } from "@/editor/api/graphs/graphAutosave";
+import { useProjectStore } from "@/shared/auth/stores/projectStore";
 
 export function useGraphController() {
   // Zustand selectors
@@ -17,7 +17,6 @@ export function useGraphController() {
   const graphMap = useGraphStore(x => x.graphs);
   const deleteGraphMutation = useDeleteGraph();
   const renameGraphMutation = useEditGraph();
-  const saveGraphStateMutation = useSaveGraphState();
 
   return {
     // ============================================
@@ -86,10 +85,8 @@ export function useGraphController() {
     // ============================================
     // SAVE GRAPH STATE
     // ============================================
-    handleSaveGraph: async (graphId: number, nodes: RFNode[], edges: RFEdge[]) => {
-      const repr = flowToGraphRepr(nodes, edges);
-      await saveGraphStateMutation.mutateAsync({ graphId, state: JSON.stringify(repr) });
-    },
+    // Save now. The canvas has already given the saver its content.
+    handleSaveGraph: (graphId: number) => graphSaver.save(graphId, { refetch: true }),
 
     handleUpdateNodeParams: (nodeId: number, params: Record<string, number>) => {
       for (const graph of graphMap.values()) {
@@ -122,8 +119,12 @@ export function useGraphController() {
 
     handleConfirmClearGraphNodes: async (graphId: number) => {
       const graph = graphMap.get(graphId);
-      if (!graph) return;
-      const structuralNodes = graph.nodes.filter(
+      const workspaceId = useProjectStore.getState().activeProject?.project_id;
+      if (!graph || workspaceId == null) return;
+      // Input and Output stay where they are now, saved or not.
+      const pending = graphSaver.pendingState(graphId);
+      const current: typeof graph.nodes = pending ? JSON.parse(pending).nodes : graph.nodes;
+      const structuralNodes = current.filter(
         (n) => n.nodeType === "source" || n.nodeType === "sink"
       );
       const repr = {
@@ -138,8 +139,13 @@ export function useGraphController() {
         edges: [],
       };
       // The canvas must take this even over unsaved edits.
-      await saveGraphStateMutation.mutateAsync({ graphId, state: JSON.stringify(repr), replacesCanvas: true });
-      closeModal();
+      useSaveNoticeStore.setState({ message: null });
+      try {
+        await graphSaver.replace(graphId, saveContent(graphId, repr), workspaceId);
+        closeModal();
+      } catch (error) {
+        showSaveNotice("The graph was not cleared", error);
+      }
     },
   };
 }

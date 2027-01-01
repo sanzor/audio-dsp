@@ -74,8 +74,8 @@ export interface EditGraphResult {
 export interface SaveGraphStateParams {
   graphId: number;
   state: string;
-  // The open canvas must be replaced by what was saved (Clear Nodes).
-  replacesCanvas?: boolean;
+  // The graph's workspace, which need not be the active one any more.
+  workspaceId: number;
 }
 export interface SaveGraphStateResult {
   graph: Graph;
@@ -170,10 +170,11 @@ export async function apiUpdateGraph(params: EditGraphParams): Promise<EditGraph
   return { graph: mapGraph(response.graph) };
 }
 
-export async function apiSaveGraphState(params: SaveGraphStateParams): Promise<SaveGraphStateResult> {
+export async function apiSaveGraphState(params: SaveGraphStateParams, signal?: AbortSignal): Promise<SaveGraphStateResult> {
   const response = await http.put<{ graph: ApiGraphResult }, { graphId: number; state: string }>(
-    projectApiPath("/graphs/save-state"),
+    projectApiPath("/graphs/save-state", params.workspaceId),
     { graphId: params.graphId, state: params.state },
+    signal,
   );
   return { graph: mapGraph(response.graph) };
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCompositeCanvasStore } from "./CompositeCanvasStore";
+import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 
 const store = () => useCompositeCanvasStore.getState();
 const open = (transformId: number) => store().beginEditingCompositeGraph(transformId, undefined, new Map());
@@ -62,5 +63,29 @@ describe("CompositeCanvasStore.markSaved", () => {
     store().markSaved(sentRevision());
     store().markSaved(older);
     expect(store().isDirty()).toBe(false);
+  });
+});
+
+describe("CompositeCanvasStore and the stored graph", () => {
+  beforeEach(() => store().reset());
+
+  const draft: CompositeGraphDefinition = {
+    nodes: [
+      { node_id: 1, node_kind: "input", name: "in", position: { x: 0, y: 0 } },
+      { node_id: 2, node_kind: "composite", transform_id: 9, position: { x: 1, y: 0 }, disabled: true },
+      { node_id: 3, node_kind: "primitive", transform_id: 8, position: { x: 2, y: 0 } },
+    ],
+    edges: [{ from_node_id: 1, from_port: "signal", to_node_id: 2, to_port: "In" }],
+  };
+
+  it("keeps disabled nodes with their wires, and each leaf's loaded kind", () => {
+    // No leaf definition is loaded here.
+    store().beginEditingCompositeGraph(1, draft, new Map(draft.nodes.map((n) => [n.node_id, n.position])));
+    expect([...store().editingGraph!.disabledNodes]).toEqual([2]);
+    expect(store().isDirty()).toBe(false);
+    expect(store().toGraphDefinition()).toEqual(draft);
+    // Omitted when enabled.
+    store().toggleNodeDisabled(2);
+    expect(store().toGraphDefinition().nodes[1]).not.toHaveProperty("disabled");
   });
 });

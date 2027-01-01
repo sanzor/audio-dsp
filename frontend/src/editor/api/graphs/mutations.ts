@@ -3,7 +3,6 @@ import {
   apiCopyGraph,
   apiCreateGraph,
   apiRemoveGraph,
-  apiSaveGraphState,
   apiUpdateGraph,
   type CopyGraphParams,
   type CopyGraphResult,
@@ -12,12 +11,11 @@ import {
   type EditGraphParams,
   type EditGraphResult,
   type RemoveGraphParams,
-  type SaveGraphStateParams,
-  type SaveGraphStateResult,
 } from "@/editor/api/graphs/GraphService";
 import { useGraphStore } from "@/editor/state/GraphStore";
-import { useProjectStore } from "@/shared/auth/stores/projectStore";
 import { useRegionStore } from "@/editor/state/RegionStore";
+import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from "@/editor/api/graphs/graphAutosave";
+import type { Suspension } from "@/editor/api/graphs/graphSaver";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
 import type { Graph } from "@/editor/domain/Graph/Graph";
 
@@ -51,7 +49,11 @@ export const useCopyGraph = () => {
   const setGraph = useRegionStore.getState().setGraph;
 
   return useMutation<CopyGraphResult, Error, CopyGraphParams>({
-    mutationFn: (params) => apiCopyGraph(params),
+    mutationFn: async (params) => {
+      // The source, and the graph the destination region already has.
+      await saveBeforeCopy([params.sourceGraphId, ...graphIdsOfRegions([params.destinationRegionId])]);
+      return apiCopyGraph(params);
+    },
     onSuccess: (data) => {
       addGraph(data.graph);
       setGraph(data.graph.regionId, data.graph.id);
@@ -68,21 +70,24 @@ export const useDeleteGraph = () => {
   const removeGraph = useGraphStore.getState().removeGraph;
   const updateRegion = useRegionStore.getState().updateRegion;
 
-  return useMutation<void, Error, RemoveGraphParams, { previousGraph?: Graph }>({
+  return useMutation<void, Error, RemoveGraphParams, { previousGraph?: Graph; pending: Suspension }>({
     mutationFn: (params) => apiRemoveGraph(params),
     onMutate: (params) => {
+      const pending = graphSaver.suspend([params.graph_id]);
       const previousGraph = getGraph(params.graph_id);
       if (previousGraph) {
         removeGraph(previousGraph.id);
         updateRegion(previousGraph.regionId, { graphId: null });
       }
-      return { previousGraph };
+      return { previousGraph, pending };
     },
+    onSuccess: (_data, _params, ctx) => ctx.pending.discard(),
     onError: (_error, _params, ctx) => {
       if (ctx?.previousGraph) {
         useGraphStore.getState().addGraph(ctx.previousGraph);
         useRegionStore.getState().updateRegion(ctx.previousGraph.regionId, { graphId: ctx.previousGraph.id });
       }
+      ctx?.pending.resume();
     },
   });
 };
@@ -97,26 +102,6 @@ export const useEditGraph = () => {
     },
     onError: (error) => {
       console.error('Failed to edit graph:', error);
-    },
-  });
-};
-
-export const useSaveGraphState = () => {
-  const queryClient = useQueryClient();
-  const updateGraph = useGraphStore.getState().updateGraph;
-
-  return useMutation<SaveGraphStateResult, Error, SaveGraphStateParams>({
-    mutationFn: (params) => apiSaveGraphState(params),
-    onSuccess: (data, params) => {
-      updateGraph(data.graph.id, data.graph);
-      // In the same tick: a render in between would take it for a change made
-      // elsewhere, which forgets the canvas's undo history.
-      if (params.replacesCanvas) useGraphStore.getState().markReplaced(data.graph.id);
-      const activeProjectId = useProjectStore.getState().activeProject?.project_id;
-      if (activeProjectId != null) {
-        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspace.byProject(activeProjectId) });
-      }
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.graphs.byId(data.graph.id) });
     },
   });
 };

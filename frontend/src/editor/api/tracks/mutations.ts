@@ -13,6 +13,8 @@ import {
   type RemoveTrackParams,
   type RemoveTrackResult,
 } from '@/editor/api/tracks/TracksService';
+import { graphIdsOfRegions, graphSaver, saveBeforeCopy } from '@/editor/api/graphs/graphAutosave';
+import type { Suspension } from '@/editor/api/graphs/graphSaver';
 import { normalizeRegionSetWithCascade, cascadeDeleteRegionSet } from '@/editor/api/region-sets/mutations';
 import { QUERY_KEYS } from '@/shared/api/queryKeys';
 import type { NormalizedTrackMeta } from '@/editor/domain/Track/NormalizedTrackMeta';
@@ -46,6 +48,12 @@ export const cascadeDeleteTrack = (trackId: number): void => {
   removeTrack(trackId);
 };
 
+const graphIdsOfTrack = (trackId: number) => {
+  const { getRegionSet } = useRegionSetStore.getState();
+  const setIds = useTrackStore.getState().getTrack(trackId)?.region_sets_ids ?? [];
+  return graphIdsOfRegions(setIds.flatMap((id) => getRegionSet(id)?.region_ids ?? []));
+};
+
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
 export const useCreateTrack = () => {
@@ -69,7 +77,10 @@ export const useCopyTrack = () => {
   const addTrack = useTrackStore.getState().addTrack;
 
   return useMutation<CopyTrackResult, Error, CopyTrackParams>({
-    mutationFn: (params) => apiCopyTrack(params),
+    mutationFn: async (params) => {
+      await saveBeforeCopy(graphIdsOfTrack(params.track_id));
+      return apiCopyTrack(params);
+    },
     onSuccess: (data) => {
       const normalized = normalizeTrackWithCascade(data.track);
       addTrack(normalized);
@@ -86,15 +97,18 @@ export const useDeleteTrack = () => {
   const queryClient = useQueryClient();
   const getTrack = useTrackStore.getState().getTrack;
 
-  return useMutation<RemoveTrackResult, Error, RemoveTrackParams, { previousTrack?: NormalizedTrackMeta }>({
+  return useMutation<RemoveTrackResult, Error, RemoveTrackParams, { previousTrack?: NormalizedTrackMeta; pending: Suspension }>({
     mutationFn: (params) => apiRemoveTrack(params),
     onMutate: async (params) => {
+      // Before the await: a timer must not fire during it.
+      const pending = graphSaver.suspend(graphIdsOfTrack(params.trackId));
       await queryClient.cancelQueries({ queryKey: QUERY_KEYS.tracks.byId(params.trackId) });
       const previousTrack = getTrack(params.trackId);
       if (previousTrack) cascadeDeleteTrack(params.trackId);
-      return { previousTrack };
+      return { previousTrack, pending };
     },
     onSuccess: (_data, params, ctx) => {
+      ctx.pending.discard();
       if (ctx?.previousTrack) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tracks.all() });
       }
@@ -102,6 +116,7 @@ export const useDeleteTrack = () => {
     },
     onError: (_error, params, ctx) => {
       console.error('Failed to delete track');
+      ctx?.pending.resume();
       if (ctx?.previousTrack) {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tracks.byId(params.trackId) });
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tracks.all() });

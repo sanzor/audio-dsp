@@ -86,3 +86,13 @@ describe("publishStatus", () => {
     });
   });
 });
+
+describe("publishStatus for an autosaved composite", () => {
+  it("is held back only by what saving cannot fix", () => {
+    expect(publishStatus(idle)).toMatchObject({ disabled: false, blockedReason: null });
+    expect(publishStatus({ ...idle, blocker: "Name cannot be empty" })).toMatchObject({
+      disabled: true,
+      blockedReason: "Name cannot be empty",
+    });
+  });
+});

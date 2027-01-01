@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   apiCreateTransform,
@@ -11,7 +12,9 @@ import {
   type PublishDraftParams,
   type PublishDraftResponse,
 } from "@/creator/api/TransformDraftsService";
-import type { TransformDraftDefinition } from "@/creator/domain/TransformDraftDefinition";
+import { applySavedDraft } from "./applySavedDraft";
+import { saveMutationKey } from "./saveMutationKey";
+import { compositeAutosaver } from "@/creator/state/compositeAutosave";
 import type { CompositeGraphDefinition } from "@/shared/domain/Transform/CompositeGraphDefinition";
 import { useTransformDraftStore } from "@/creator/state/TransformDraftStore";
 import { QUERY_KEYS } from "@/shared/api/queryKeys";
@@ -29,36 +32,27 @@ export function useCreateTransform() {
   });
 }
 
-// Bucket 2 — save. Takes a discriminated union: `{source_code}` compiles
-// synchronously server-side and rejects the whole save if it doesn't
-// build; `{graph_definition}` writes the working wiring graph
-// unconditionally, no validation. Both variants may optionally carry
-// `name`/`description` (folded in per
-// agents/decisions/0012-draft-name-description-editable.md, superseding the
-// removed standalone PATCH endpoint) — so a save that includes a rename
-// needs to invalidate every query key that could be backing a merged
-// draft+published view, same set the old PATCH mutation used to invalidate:
-// this draft's own byId key (the properties panel's useGetTransformDraft),
-// the bucket-3 byId key defensively, and *all*
-// transformDrafts.resolve(...) keys (the left sidebar's batched resolve,
-// keyed by the full sorted id list rather than this one id, so a predicate
-// match is used instead of an exact key).
-// Takes the id from the saved draft: React Query gives a pending mutation the
-// hook's latest options, so the hook's id may be a transform opened since.
-export function applySavedDraft(qc: QueryClient, draft: TransformDraftDefinition) {
-  const transformId = draft.transform_id;
-  useTransformDraftStore.getState().upsertDraft(draft);
-  // A closed transform isn't refetched until it is reopened, and it loads its
-  // edit buffer from whatever is cached then.
-  qc.setQueriesData({ queryKey: QUERY_KEYS.transformDrafts.byId(transformId) }, draft);
-  qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
-  qc.invalidateQueries({ queryKey: QUERY_KEYS.transformDrafts.byId(transformId) });
-  qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform-draft" && q.queryKey[1] === "resolve" });
+// Bucket 2 — save (primitive source, and what the unsaved-changes prompt
+// sends). Composite drafts save through compositeAutosaver instead.
+// `{source_code}` compiles synchronously server-side and rejects the whole save
+// if it doesn't build.
+export { applySavedDraft };
+
+// How many saves of this transform are running, also ones started before it was
+// last reopened. Not useIsMutating: that keeps the previous key's count until the
+// cache next changes.
+export function useSavesRunning(transformId: number) {
+  const qc = useQueryClient();
+  return useSyncExternalStore(
+    (onChange) => qc.getMutationCache().subscribe(onChange),
+    () => qc.isMutating({ mutationKey: saveMutationKey(transformId), exact: true }),
+  );
 }
 
 export function useSaveTransform(transformId: number) {
   const qc = useQueryClient();
   return useMutation({
+    mutationKey: saveMutationKey(transformId),
     mutationFn: (params: SaveDraftParams) => apiSaveTransform(transformId, params),
     onSuccess: (draft) => applySavedDraft(qc, draft),
   });
@@ -90,20 +84,55 @@ export function useValidateCompositeGraph(transformId: number) {
 // {kind: "composite"}.
 export const publishMutationKey = (transformId: number) => ["publish-transform", transformId];
 
+// The autosaver sends nothing for a composite until its publish ends, so one
+// with no answer is given up on.
+export const PUBLISH_TIMEOUT_MS = 60_000;
+
+class PublishUnansweredError extends Error {
+  constructor() {
+    super(
+      "Publishing got no answer from the server. It may still have been published: check the version before trying again.",
+    );
+  }
+}
+
+async function publishWithTimeout(transformId: number, params: PublishDraftParams) {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(new PublishUnansweredError()), PUBLISH_TIMEOUT_MS);
+  try {
+    return await apiPublishTransform(transformId, params, abort.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function refreshPublished(qc: QueryClient, transformId: number) {
+  qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.all() });
+  qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
+  // Composite leaf definitions come from the batched resolve.
+  qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform" && q.queryKey[1] === "resolve" });
+}
+
 // The key makes React Query drop a publish result or error when the hook moves
 // to another transform, and leaves a pending publish with its own options.
 export function publishTransformOptions(qc: QueryClient, transformId: number) {
   return {
     mutationKey: publishMutationKey(transformId),
-    mutationFn: (params: PublishDraftParams) => apiPublishTransform(transformId, params),
+    // A composite is published as it is on screen: saved first, and nothing newer
+    // is sent until the publish is done.
+    mutationFn: (params: PublishDraftParams) =>
+      params.kind === "composite"
+        ? compositeAutosaver.saveThen(transformId, () => publishWithTimeout(transformId, params))
+        : apiPublishTransform(transformId, params),
     onSuccess: (published: PublishDraftResponse) => {
       // The catalog may hold the previous version, and nothing refetches a
       // definition it already has.
       useTransformStore.getState().upsertDefinition(normalizeTransformDefinition(published));
-      qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.all() });
-      qc.invalidateQueries({ queryKey: QUERY_KEYS.transforms.byId(transformId) });
-      // Composite leaf definitions come from the batched resolve.
-      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "transform" && q.queryKey[1] === "resolve" });
+      refreshPublished(qc, transformId);
+    },
+    onError: (error: Error) => {
+      // The server may have published all the same.
+      if (error instanceof PublishUnansweredError) refreshPublished(qc, transformId);
     },
   };
 }

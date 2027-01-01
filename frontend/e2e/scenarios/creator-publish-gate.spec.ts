@@ -1,11 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
-import { publish, savedChainComposite, savedPrimitiveDraft } from "../support/api";
-import { saveGraph, sidebarRow } from "../support/creator";
+import { draftGraph, publish, publishedTransform, savedChainComposite, savedPrimitiveDraft } from "../support/api";
+import { saveStatus, sidebarRow } from "../support/creator";
+import { holdResponse } from "../support/saves";
 import { uniqueName } from "../support/session";
 
-// Proves, for a primitive and a composite: Publish is held back while there are
-// unsaved edits; a publish is confirmed until the next edit or selection change;
-// and a publish finishing after the user moved on shows nothing on the new one.
+// Proves: a primitive's Publish is held back while there are unsaved edits; a
+// composite's saves them first and publishes exactly what was saved (decision
+// 0022), or nothing if that save fails. For both, a publish is confirmed until
+// the next edit or selection change, and one finishing after the user moved on
+// shows nothing on the new selection.
 
 test.use({ viewport: { width: 1800, height: 1000 } });
 
@@ -135,45 +138,84 @@ test("creator: publish gate and confirmation, composite", async ({ page }) => {
   await publish(page.request, leaf, "primitive");
   const name = uniqueName("chain");
   const other = uniqueName("chain-other");
-  await savedChainComposite(page.request, name, [leaf]);
+  const id = await savedChainComposite(page.request, name, [leaf]);
   await savedChainComposite(page.request, other, [leaf]);
   await page.goto("/creator");
   await open(page, name);
   await expect(page.locator(".react-flow__node")).toHaveCount(3, { timeout: 30_000 });
+  const inputNode = page.locator(".react-flow__node").first();
+  const SAVE_DRAFT = /\/draft_transforms\/\d+\/save$/;
+  const inputX = async () => (await draftGraph(page.request, id)).nodes[0].position.x as number;
+  const publishedX = async () =>
+    JSON.parse((await publishedTransform(page.request, id)).metadata_json).graph.nodes[0].position.x as number;
+  // Each arrow press moves the Input node, which is an unsaved change.
+  const edit = async () => {
+    await inputNode.click();
+    await page.keyboard.press("ArrowRight");
+  };
+  let publishes = 0;
+  page.on("request", (request) => {
+    if (/\/draft_transforms\/\d+\/publish/.test(request.url())) publishes += 1;
+  });
 
   await publishButton(page).click();
   await expect(confirmation(page)).toHaveText("Published ✓ v1");
 
-  await test.step("an unsaved graph edit holds Publish back; undo and save don't bring the confirmation back", async () => {
-    await page.locator(".react-flow__node").first().click();
-    await page.keyboard.press("ArrowRight");
-    await expect(publishButton(page)).toBeDisabled();
-    await expect(blocked(page)).toBeVisible();
+  await test.step("an edit drops the confirmation but does not hold Publish back", async () => {
+    await edit();
     await expect(confirmation(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(publishButton(page)).toBeDisabled();
-    await saveGraph(page);
     await expect(publishButton(page)).toBeEnabled();
-    await expect(blocked(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
     await expect(confirmation(page)).toHaveCount(0);
+    await expect(blocked(page)).toHaveCount(0);
   });
 
-  await test.step("an unsaved name holds Publish back", async () => {
-    await nameField(page).fill(`${name}-x`);
+  await test.step("a save that fails publishes nothing and says why", async () => {
+    await page.route(SAVE_DRAFT, (route) => route.fulfill({ status: 500, body: "save refused for the test" }));
+    await edit();
+    const before = publishes;
+    await publishButton(page).click();
+    await expect(page.getByText("save refused for the test")).toBeVisible();
+    await expect(saveStatus(page)).toHaveText("Not saved");
+    expect(publishes).toBe(before);
+    await page.unroute(SAVE_DRAFT);
+    await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
+  });
+
+  await test.step("Publish saves first; an edit made meanwhile is not published", async () => {
+    const held = await holdResponse(page, SAVE_DRAFT);
+    await edit();
+    const before = publishes;
+    await publishButton(page).click();
+    await held.applied;
+    const clicked = await inputX();
+    await edit();
+    expect(publishes).toBe(before);
+    await expect(publishing(page)).toBeDisabled();
+    held.release();
+    await expect(publishButton(page)).toBeEnabled({ timeout: 30_000 });
+    expect(await publishedX()).toBe(clicked);
+    await expect(confirmation(page)).toHaveCount(0);
+    await expect(saveStatus(page)).toHaveText("Saved", { timeout: 30_000 });
+    expect(await inputX()).toBeGreaterThan(clicked);
+  });
+
+  await test.step("a blank name holds Publish back", async () => {
+    await nameField(page).fill("");
     await expect(publishButton(page)).toBeDisabled();
-    await expect(blocked(page)).toBeVisible();
     await nameField(page).fill(name);
     await expect(publishButton(page)).toBeEnabled();
   });
 
   await test.step("selecting another transform drops the confirmation", async () => {
     await publishButton(page).click();
-    await expect(confirmation(page)).toHaveText("Published ✓ v2");
+    await expect(confirmation(page)).toHaveText("Published ✓ v3");
     await open(page, other);
     await expect(confirmation(page)).toHaveCount(0);
     await open(page, name);
     await expect(confirmation(page)).toHaveCount(0);
   });
 
-  await publishAndLeave(page, name, other, 3);
+  await publishAndLeave(page, name, other, 4);
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { Edge, Node } from "reactflow";
 import type { Graph } from "@/editor/domain/Graph/Graph";
 import { savedGraphToFlow, type SavedGraphContent } from "@/editor/audio/pipeline/savedGraphToFlow";
@@ -64,8 +64,8 @@ interface Baseline {
 //
 // `canvasGraphId` is the graph the canvas holds; it changes in the same render
 // as the canvas nodes and edges. `hasUnsavedEdits` is about that graph: whether
-// Save would persist something other than what is saved. `noteSaveSent` must be
-// called with what a save is about to send.
+// the canvas differs from the saved graph the store shows. `canvasKey` and
+// `savedKey` are those two as content keys.
 export function useResetFromSavedGraph({
   regionId,
   graphId,
@@ -82,7 +82,6 @@ export function useResetFromSavedGraph({
   const definitions = useTransformStore((s) => s.definitions);
   const [canvasGraphId, setCanvasGraphId] = useState<number | null>(null);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
-  const sentRef = useRef(new Set<string>());
   // Read by the effect, which must not run on canvas edits.
   const canvasRef = useRef({ nodes, edges });
   canvasRef.current = { nodes, edges };
@@ -103,16 +102,10 @@ export function useResetFromSavedGraph({
       canvas: contentKey(canvasRef.current.nodes, canvasRef.current.edges, definitions),
       baseline: contentKey(previous.nodes, previous.edges, definitions),
       incoming,
-      sent: sentRef.current,
     });
     setBaseline({ regionId, graphId, revision, savedKey });
 
-    if (!load) {
-      sentRef.current.delete(incoming);
-      return;
-    }
-    // A save sent before this load is, from here on, a change like any other.
-    sentRef.current.clear();
+    if (!load) return;
     onLoad?.(flow, cleared);
     // Undo can bring back ids the saved graph no longer has: never count back up.
     const seed = nextTempIdSeed(saved);
@@ -130,10 +123,10 @@ export function useResetFromSavedGraph({
   }, [baseline?.savedKey, definitions]);
   const canvasKey = useMemo(() => contentKey(nodes, edges, definitions), [nodes, edges, definitions]);
 
-  const noteSaveSent = useCallback((savingGraphId: number, sentNodes: Node[], sentEdges: Edge[]) => {
-    if (savingGraphId !== graphId) return;
-    sentRef.current.add(contentKey(sentNodes, sentEdges, useTransformStore.getState().definitions));
-  }, [graphId]);
-
-  return { canvasGraphId, hasUnsavedEdits: baseline != null && canvasKey !== baselineKey, noteSaveSent };
+  return {
+    canvasGraphId,
+    hasUnsavedEdits: baseline != null && canvasKey !== baselineKey,
+    canvasKey,
+    savedKey: baselineKey,
+  };
 }
