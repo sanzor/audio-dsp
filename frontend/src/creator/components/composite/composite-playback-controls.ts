@@ -1,5 +1,6 @@
 import { useCompositeCanvasStore, type CanvasLeafNode } from "@/creator/state/CompositeCanvasStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
+import { useCreatorStore } from "@/creator/state/CreatorStore";
 import { apiGetPrimitiveDraftBinary } from "@/creator/api/TransformDraftsService";
 import { splitBinarySources } from "@/creator/domain/leafDefinitions";
 import { useDraftLeafDefinitions, useLeafDefinitions } from "./useLeafDefinitions";
@@ -48,10 +49,12 @@ export function useCompositePlaybackControls(transformId: number) {
     const { draftIds, publishedIds } = splitBinarySources(distinctTransformIds, draftDefs);
     // The version each leaf's ports and params were read from.
     const published = publishedIds.map((id) => ({ id, version: definitions.get(id)?.version }));
+    const isLatestPress = useCreatorPlaybackStore.getState().claimStart();
     const [publishedBinaries, draftBinaries] = await Promise.all([
       published.length > 0 ? apiGetTransformBinaries(published) : Promise.resolve([]),
       Promise.all(draftIds.map(async (id) => [id, await apiGetPrimitiveDraftBinary(id)] as const)),
     ]);
+    if (!isLatestPress() || useCreatorStore.getState().selectedTransformId !== transformId) return;
     const binaries: Record<number, Uint8Array> = {};
     for (const { transform_id, bytes } of publishedBinaries) binaries[transform_id] = bytes;
     for (const [id, bytes] of draftBinaries) binaries[id] = bytes;
