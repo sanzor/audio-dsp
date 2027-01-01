@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { useCreatorStore, isMetadataDirty } from "@/creator/state/CreatorStore";
+import { useCreatorStore, isSourceDirty, isMetadataDirty } from "@/creator/state/CreatorStore";
 import { useCreatorPlaybackStore } from "@/creator/state/CreatorPlaybackStore";
 import {
   useGetTransformDraft,
@@ -70,7 +70,12 @@ export function CreatorCodeEditor() {
   const savedCode =
     draft != null && draft.transform_id === selectedId ? draft.source_code || PRIMITIVE_TRANSFORM_TEMPLATE_SOURCE : "";
   const code = canEdit ? (editingForSelected?.source ?? "") : savedCode;
-  const isDirty = editingForSelected != null && editingForSelected.source !== editingForSelected.originalSource;
+  const isDirty = isSourceDirty(editingForSelected);
+  // The Monaco model must be created from the loaded source. Any text pushed
+  // into an existing model is an undoable edit, so undo would go back to an
+  // empty buffer or another transform's source, with the model's line endings.
+  const isSourceLoaded =
+    selectedId == null || (canEdit ? editingForSelected != null : draft?.transform_id === selectedId);
 
   // Mirrors editingForSelected/isDirty above, for the properties panel's
   // name/description buffer — lets Save Draft flush a pending metadata edit
@@ -287,8 +292,10 @@ export function CreatorCodeEditor() {
           >
             {diagnosticsMessage ?? "No output."}
           </pre>
-        ) : (
+        ) : isSourceLoaded ? (
           <Editor
+            // One editor and model per transform; unmounting disposes both.
+            key={selectedId ?? "none"}
             height="100%"
             language={tabs.find((t) => t.id === activeTab)?.language ?? "rust"}
             value={code}
@@ -309,7 +316,7 @@ export function CreatorCodeEditor() {
               scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4 },
             }}
           />
-        )}
+        ) : null}
       </div>
     </div>
   );

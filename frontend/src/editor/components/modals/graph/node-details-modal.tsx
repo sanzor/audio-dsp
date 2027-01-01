@@ -9,7 +9,7 @@ import { Button } from "@/shared/ui/button";
 import { useTransformStore } from "@/shared/catalog/TransformStore";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useGetTransformDefinition } from "@/shared/catalog/queries";
 
 interface NodeDetailsModalProps {
@@ -33,29 +33,24 @@ export function NodeDetailsModal({ nodeId, position, initialParams, transformId,
 
   const inputs = transform?.ports.filter((p) => p.direction === "input") ?? [];
   const outputs = transform?.ports.filter((p) => p.direction === "output") ?? [];
-  const [paramEntries, setParamEntries] = useState<Array<{ key: string; value: string }>>([]);
+  // Only what the user typed is state. Every other field shows the node's
+  // current value, so a late definition, a refetch or an undo can't overwrite
+  // typing. The canvas remounts the dialog for each node and opening.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const current = Object.keys(initialParams).length > 0
+    ? initialParams
+    : Object.fromEntries(
+        [...(transform?.params ?? [])]
+          .sort((a, b) => a.param_order - b.param_order)
+          .map((param) => [param.name, param.default_value]),
+      );
+  const paramEntries = Object.entries(current).map(([key, value]) => ({
+    key,
+    value: typed[key] ?? String(value),
+  }));
 
-  useEffect(() => {
-    const source = Object.keys(initialParams).length > 0
-      ? initialParams
-      : Object.fromEntries(
-          [...(transform?.params ?? [])]
-            .sort((a, b) => a.param_order - b.param_order)
-            .map((param) => [param.name, param.default_value]),
-        );
-    const entries = Object.entries(source).map(([key, value]) => ({
-      key,
-      value: String(value),
-    }));
-    setParamEntries(entries.length > 0 ? entries : [{ key: "", value: "" }]);
-  }, [initialParams, open, nodeId, transform]);
-
-  const handleParamChange = (index: number, field: "key" | "value", value: string) => {
-    setParamEntries((current) =>
-      current.map((entry, entryIndex) =>
-        entryIndex === index ? { ...entry, [field]: value } : entry
-      )
-    );
+  const handleParamChange = (key: string, value: string) => {
+    setTyped((previous) => ({ ...previous, [key]: value }));
   };
 
 
@@ -136,7 +131,7 @@ export function NodeDetailsModal({ nodeId, position, initialParams, transformId,
 
             <div className="space-y-2">
               {paramEntries.map((entry, index) => (
-                <div key={`${nodeId ?? "node"}-param-${index}`} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                <div key={entry.key} className="grid grid-cols-[1fr_1fr_auto] gap-2">
                   <div className="space-y-1">
                     <Label htmlFor={`param-key-${index}`}>Name</Label>
                     <Label htmlFor={`param-key-${index}`}>{entry.key}</Label>
@@ -151,7 +146,7 @@ export function NodeDetailsModal({ nodeId, position, initialParams, transformId,
                     <Input
                       id={`param-value-${index}`}
                       value={entry.value}
-                      onChange={(event) => handleParamChange(index, "value", event.target.value)}
+                      onChange={(event) => handleParamChange(entry.key, event.target.value)}
                       placeholder="1.25"
                       inputMode="decimal"
                     />

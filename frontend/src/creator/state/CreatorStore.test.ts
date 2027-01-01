@@ -70,3 +70,32 @@ describe("resolvePendingTransformActionIfSaved", () => {
     expect(store().pendingTransformAction).toEqual({ kind: "select", transformId: 2 });
   });
 });
+
+describe("source dirtiness and line endings", () => {
+  const editing = (originalSource: string, source: string) => ({ transformId: 1, originalSource, source });
+
+  it.each([
+    ["LF saved, CRLF in the editor", "a\nb\n", "a\r\nb\r\n"],
+    ["CRLF saved, LF in the editor", "a\r\nb\r\n", "a\nb\n"],
+    ["mixed endings saved, one style in the editor", "a\r\nb\nc\n", "a\nb\nc\n"],
+    ["a lone CR saved", "a\rb", "a\r\nb"],
+  ])("is clean: %s", (_name, saved, current) => {
+    expect(isSourceDirty(editing(saved, current))).toBe(false);
+  });
+
+  it.each([
+    ["changed text", "a\nb\n", "a\r\nbx\r\n"],
+    ["an added blank line", "a\nb", "a\r\n\r\nb"],
+    ["a removed line break", "a\nb", "ab"],
+  ])("is dirty: %s", (_name, saved, current) => {
+    expect(isSourceDirty(editing(saved, current))).toBe(true);
+  });
+
+  it("switches transforms without asking when only line endings differ", () => {
+    store().beginEditingTransformSource(1, "a\nb\n");
+    store().updateEditingTransformSource("a\r\nb\r\n");
+    store().requestSelectTransform(2);
+    expect(store().pendingTransformAction).toBeNull();
+    expect(store().selectedTransformId).toBe(2);
+  });
+});

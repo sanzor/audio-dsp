@@ -1,7 +1,6 @@
 import { useCallback, useRef, type RefObject } from 'react'
 import type WaveSurfer from 'wavesurfer.js'
 import { useWorkletStore } from '@/editor/state/WorkletStore'
-import { useAudioEffectsStore } from '@/editor/state/AudioEffectsStore'
 import { attachTransportSync } from '@/editor/audio/transport/transportSync'
 import { GRAPH_WORKLET_NODE_OPTIONS } from '@/shared/worklet/graphWorkletNodeOptions'
 
@@ -63,10 +62,6 @@ export function useWorkletSetup(outputProbeRef?: RefObject<HTMLElement | null>) 
           () => context.currentTime,
           (transport) => graphController.syncTransport(transport),
         )
-        // A new worklet starts bypassed; it only goes live once there is a
-        // graph for it to run, not merely because effects are switched on.
-        const hasGraph = useAudioEffectsStore.getState().compiledGraph != null
-        graphController.setEffects(hasGraph && useWorkletStore.getState().effectsEnabled)
       } catch (error) {
         if (disposed) return
         if (error instanceof DOMException && error.name === 'InvalidStateError') return
@@ -88,9 +83,5 @@ export function useWorkletSetup(outputProbeRef?: RefObject<HTMLElement | null>) 
     }
   }, [graphController, outputProbeRef])
 
-  const setEffects = useCallback((enabled: boolean) => {
-    graphController.setEffects(enabled)
-  }, [graphController])
-
-  return { onWaveformBound, setEffects }
+  return { onWaveformBound }
 }

@@ -26,6 +26,24 @@ export async function holdResponse(page: Page, url: RegExp) {
   return { applied, release };
 }
 
+/**
+ * Holds the response to every request matching `url` until `release()`.
+ * `applied` resolves once the server has answered the first of them.
+ */
+export async function holdResponses(page: Page, url: RegExp) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let answered!: () => void;
+  const applied = new Promise<void>((resolve) => (answered = resolve));
+  await page.route(url, async (route) => {
+    const response = await route.fetch();
+    answered();
+    await gate;
+    await route.fulfill({ response });
+  });
+  return { applied, release };
+}
+
 /** A React Flow node's position in graph coordinates (independent of pan and zoom). */
 export async function nodePosition(node: Locator): Promise<{ x: number; y: number }> {
   const style = (await node.getAttribute("style")) ?? "";

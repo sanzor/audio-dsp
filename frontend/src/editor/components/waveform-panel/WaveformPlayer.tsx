@@ -39,7 +39,7 @@ export function WaveformPlayer() {
   const waveRef = useRef<WaveSurfer | null>(null);
   const playback = useWaveSurferPlaybackControls(waveRef);
   const outputProbeRef = useRef<HTMLSpanElement>(null);
-  const { onWaveformBound, setEffects } = useWorkletSetup(outputProbeRef);
+  const { onWaveformBound } = useWorkletSetup(outputProbeRef);
   const activeGraphId = useActiveGraphId();
   const effectsEnabled = useWorkletStore((s) => s.effectsEnabled);
   const setEffectsEnabled = useWorkletStore((s) => s.setEffectsEnabled);
@@ -73,10 +73,6 @@ export function WaveformPlayer() {
     const cleanupEffects = onWaveformBound(ws);
     return () => { cleanupPlayback(); cleanupEffects(); };
   }, [bindPlaybackWaveform, onWaveformBound]);
-
-  useEffect(() => {
-    setEffects(hasGraph && effectsEnabled);
-  }, [setEffects, hasGraph, effectsEnabled]);
 
   useEffect(() => {
     if (!createMode) {
