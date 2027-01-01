@@ -37,6 +37,7 @@ fn port(
 fn gain_leaf() -> TransformInfo {
     TransformInfo {
         kind: "primitive".to_string(),
+        name: "Gain".to_string(),
         ports: vec![
             port(
                 "in",
@@ -57,6 +58,7 @@ fn gain_leaf() -> TransformInfo {
 fn nested_composite_leaf() -> TransformInfo {
     TransformInfo {
         kind: "composite".to_string(),
+        name: "Chain".to_string(),
         ports: vec![
             port(
                 "in",
@@ -380,4 +382,172 @@ fn validates_hand_written_json_directly() {
     });
     let ports = result.expect("expected a valid hand-written JSON graph to validate");
     assert_eq!(ports.len(), 2);
+}
+
+/// A two-input leaf whose second input is a sidechain, and a source leaf
+/// (no inputs at all) — ids 2 and 3, next to `gain_leaf` at 1.
+fn mixed_leaves() -> HashMap<TransformId, TransformInfo> {
+    let program = |name: &str, direction| {
+        port(
+            name,
+            direction,
+            PortKindJson::Program,
+            PortCardinalityJson::Single,
+        )
+    };
+    let mixer = TransformInfo {
+        kind: "primitive".to_string(),
+        name: "Mixer".to_string(),
+        ports: vec![
+            program("in", DirectionJson::Input),
+            port(
+                "side",
+                DirectionJson::Input,
+                PortKindJson::Sidechain,
+                PortCardinalityJson::Single,
+            ),
+            program("out", DirectionJson::Output),
+        ],
+    };
+    let noise = TransformInfo {
+        kind: "primitive".to_string(),
+        name: "Noise".to_string(),
+        ports: vec![program("out", DirectionJson::Output)],
+    };
+    HashMap::from([
+        (TransformId(1), gain_leaf()),
+        (TransformId(2), mixer),
+        (TransformId(3), noise),
+    ])
+}
+
+/// Input(10) -> gain(1) -> Output(11), plus whatever a test adds.
+fn chain_plus(nodes: Vec<Node>, edges: Vec<Edge>) -> GraphDefinition {
+    let mut graph = GraphDefinition {
+        nodes: vec![input(10, "in"), primitive(1, 1), output(11, "out")],
+        edges: vec![edge(10, "signal", 1, "in"), edge(1, "out", 11, "signal")],
+    };
+    graph.nodes.extend(nodes);
+    graph.edges.extend(edges);
+    graph
+}
+
+#[test]
+fn rejects_duplicate_node_ids_naming_both_nodes() {
+    let graph = chain_plus(vec![primitive(1, 2)], vec![]);
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert_eq!(
+        error,
+        "node ids must be unique: id 1 is used by Gain, Mixer"
+    );
+}
+
+#[test]
+fn rejects_a_leaf_id_shared_with_an_io_node() {
+    let graph = chain_plus(vec![primitive(10, 1)], vec![]);
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert_eq!(
+        error,
+        "node ids must be unique: id 10 is used by Input 'in', Gain"
+    );
+}
+
+#[test]
+fn rejects_a_dead_end_leaf() {
+    // Fed by the Input, but its output goes nowhere.
+    let graph = chain_plus(vec![primitive(2, 1)], vec![edge(10, "signal", 2, "in")]);
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert_eq!(
+        error,
+        "every node must be on a path from an Input to an Output: Gain (node 2): it reaches no Output"
+    );
+}
+
+#[test]
+fn rejects_a_source_leaf_that_no_input_feeds() {
+    // The Editor drops it, although it is wired into a live leaf.
+    let graph = GraphDefinition {
+        nodes: vec![
+            input(10, "in"),
+            primitive(1, 2),
+            primitive(2, 3),
+            output(11, "out"),
+        ],
+        edges: vec![
+            edge(10, "signal", 1, "in"),
+            edge(2, "out", 1, "side"),
+            edge(1, "out", 11, "signal"),
+        ],
+    };
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert_eq!(
+        error,
+        "every node must be on a path from an Input to an Output: Noise (node 2): no Input feeds it"
+    );
+}
+
+#[test]
+fn names_every_leaf_of_a_detached_loop() {
+    let graph = chain_plus(
+        vec![primitive(2, 1), primitive(3, 1)],
+        vec![edge(2, "out", 3, "in"), edge(3, "out", 2, "in")],
+    );
+    let error = validate(graph, mixed_leaves()).unwrap_err();
+    assert!(error.contains("Gain (node 2): no Input feeds it and it reaches no Output"));
+    assert!(error.contains("Gain (node 3): no Input feeds it and it reaches no Output"));
+}
+
+#[test]
+fn accepts_a_feedback_loop_on_the_io_path() {
+    // Input -> Mixer -> Output, with Mixer -> Gain -> Mixer's sidechain. The
+    // Gain is only on a path through the loop.
+    let graph = GraphDefinition {
+        nodes: vec![
+            input(10, "in"),
+            primitive(1, 2),
+            primitive(2, 1),
+            output(11, "out"),
+        ],
+        edges: vec![
+            edge(10, "signal", 1, "in"),
+            edge(1, "out", 2, "in"),
+            edge(2, "out", 1, "side"),
+            edge(1, "out", 11, "signal"),
+        ],
+    };
+    validate(graph, mixed_leaves()).expect("a feedback loop on the path is valid");
+}
+
+#[test]
+fn accepts_a_self_loop_on_the_io_path() {
+    let graph = GraphDefinition {
+        nodes: vec![input(10, "in"), primitive(1, 2), output(11, "out")],
+        edges: vec![
+            edge(10, "signal", 1, "in"),
+            edge(1, "out", 1, "side"),
+            edge(1, "out", 11, "signal"),
+        ],
+    };
+    validate(graph, mixed_leaves()).expect("a self-loop on the path is valid");
+}
+
+#[test]
+fn accepts_parallel_branches_that_merge() {
+    let graph = GraphDefinition {
+        nodes: vec![
+            input(10, "in"),
+            primitive(1, 1),
+            primitive(2, 1),
+            primitive(3, 2),
+            output(11, "out"),
+        ],
+        edges: vec![
+            edge(10, "signal", 1, "in"),
+            edge(10, "signal", 2, "in"),
+            edge(1, "out", 3, "in"),
+            edge(2, "out", 3, "side"),
+            edge(3, "out", 11, "signal"),
+        ],
+    };
+    validate(graph, mixed_leaves()).expect("merging parallel branches is valid");
 }
